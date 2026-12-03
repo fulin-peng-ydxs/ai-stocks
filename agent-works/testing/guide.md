@@ -4,7 +4,6 @@
 
 参考：
 
-- [通用测试与门禁维护](~/ai-agent-config/config/force/testing-standards.md#验证选择与门禁维护)
 - [项目命令与环境识别](../../AGENTS.md) · [环境配置](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](../multi-tenant-rbac/test-users.md)
 - [设计规则](../../DESIGN.md) · [页面实施模板](../configurable-layout-system/page-template.md) · [布局运行机制](../architecture/frontend-layout.md) · [显示比例策略](../configurable-layout-system/display-scale-policy.md)
 - [E2E 准入与生命周期](../e2e-automation/guide.md)
@@ -12,7 +11,7 @@
 
 ## 验证选择与完成条件
 
-通用的风险分层、正常/异常覆盖、断言维护、证据复用和完成判据沿用头部所引全局测试规范。本项目按以下入口落实：
+按改动影响和风险选择以下入口，覆盖适用的正常、异常及边界场景并维护有效断言；复用证据须对应被测版本和范围，未验证项不能记为通过：
 
 1. 后端领域、服务及 API 使用定向 pytest；前端布局、配置、权限消费和组件行为使用定向 Vitest。计算、采集、质检、回测涉及真实终态或落表时，叠加相应服务/API 或数据链路；页面呈现与可达性按下方「页面与响应式实测」核对。
 2. 按总维护清单同步项目实现、测试和领域正文，并按[CI 接入流程](../architecture/continuous-integration.md#接入扩展与变更影响)确认测试的实际归属与执行。用例与报告记录实际项目/视口或规模参数；临时页面复核、原生测试和 CI 专项分别说明范围。
@@ -22,7 +21,7 @@
 
 ### 设计规范变更与门禁覆盖
 
-DESIGN 规则的通用验证要求沿用全局规范。本项目新增设计检查器接入 `check:design`，共享行为测试按 [CI 接入要求](../architecture/continuous-integration.md#接入扩展与变更影响)进入实际套件；按实际消费覆盖组件别名、包装、条件分支和局部覆盖，技术例外绑定所属规则的对象、条件和原因。
+本项目新增设计检查器接入 `check:design`，共享行为测试按 [CI 接入要求](../architecture/continuous-integration.md#接入扩展与变更影响)进入实际套件；按实际消费覆盖组件别名、包装、条件分支和局部覆盖，技术例外绑定所属规则的对象、条件和原因。
 
 下表记录当前已实现的部分门禁及其验证边界，供查找入口；未列入表的新增规则同样执行上述维护要求，按总维护清单中的对应类别补齐验证。表中记录不代表全部设计规则已自动覆盖。
 
