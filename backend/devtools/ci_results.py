@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 from xml.etree import ElementTree
 
-from backend.devtools.isolated_environment import artifact_scope
+from backend.devtools.isolated_environment import artifact_scope, ci_artifact_root
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -43,7 +43,7 @@ def results_directory(path: Path | None = None) -> Path:
         run = os.environ.get("GITHUB_RUN_ID")
         attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
         suffix = f"{run}-{attempt}" if run and run.isdigit() and attempt.isdigit() else uuid4().hex
-        path = ROOT / ".local/tmp/ai-agent" / f"ci-results-{suffix}"
+        path = ci_artifact_root() / f"ci-results-{suffix}"
     path = path.resolve()
     path.mkdir(parents=True, exist_ok=True)
     return path

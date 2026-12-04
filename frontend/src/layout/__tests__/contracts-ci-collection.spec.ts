@@ -1,15 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
 // 真实运行 package 脚本与生产配置；独立夹具不污染工作树，也不递归运行本测试。
 it('本地契约快检收集共享目录任意深度的新测试，失败能够阻断命令', () => {
   const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-  const temporaryRoot = resolve(frontend, '../.local/tmp/ai-agent')
+  const temporaryRoot = resolve(tmpdir(), 'ai-agent', 'ai-stocks')
   mkdirSync(temporaryRoot, {recursive:true})
-  const fixture = mkdtempSync(resolve(temporaryRoot, 'contracts-collection-'))
+  const fixture = realpathSync(mkdtempSync(resolve(temporaryRoot, 'contracts-collection-')))
   const write = (path: string, source: string) => {
     const full = resolve(fixture,path)
     mkdirSync(dirname(full), {recursive:true})

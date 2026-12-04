@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -9,7 +10,7 @@ if (!['run', 'test'].includes(action) || process.argv.length !== 3) {
   throw new Error('CI 入口仅接受 run/test，不透传测试筛选参数')
 }
 const parent = process.env.AI_STOCKS_CI_ARTIFACT_DIR
-  || resolve(frontend, '../.local/tmp/ai-agent')
+  || resolve(tmpdir(), 'ai-agent', 'ai-stocks')
 mkdirSync(parent, { recursive: true })
 const artifacts = mkdtempSync(resolve(parent, 'ci-frontend-'))
 const build = resolve(artifacts, 'dist')
