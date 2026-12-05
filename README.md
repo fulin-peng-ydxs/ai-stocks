@@ -226,4 +226,4 @@ cd frontend && npm run build && cd ..
 | [数据管理](agent-works/architecture/data-management.md) | 数据目录、质量策略、问题台账和修复复检；源协议归对应采集专题 |
 | [E2E 指南](agent-works/e2e-automation/guide.md)／[测试用户](agent-works/multi-tenant-rbac/test-users.md) | 验证准入、执行生命周期／固定调试身份 |
 
-领域主题从上方功能表进入，各事实正文只维护所属内容。开发阶段文档保留原有历史与未决状态，归档识别及停止同步统一遵守全局协作约束。
+领域主题从上方功能表进入，各事实正文只维护所属内容。开发阶段文档保留原有历史与未决状态。
