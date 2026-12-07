@@ -52,29 +52,11 @@
 
 ### 当前受控字段目录
 
-下表承接当前实现的字段与开放层级摘要；可用字段、页面 slot、候选及适用性以 `COMPONENT_FIELD_DEFS`、slot `config` 和 `componentMeta` 为事实源。字段变更同步此目录，`pageRegistry.spec.ts` 反查真实消费；目录不另外定义设计规则。
+字段、默认值、值域与最大开放层级统一查 [componentConfig.ts::COMPONENT_FIELD_DEFS](../../frontend/src/layout/componentConfig.ts)；页面候选与实例适用性查 [pageRegistry.ts](../../frontend/src/layout/pageRegistry.ts) 的 slot `config` / `componentMeta`，不在文档维护第二份完整目录。
 
-| 组件 | 字段 | 层级 | 归属事实源 |
-|---|---|---|---|
-| `filter-bar` | `commonFields` | page/user | 候选为 `componentMeta.searchFields`，默认组合在 slot.config；不足三个有效候选时运行时不提供编辑入口 |
-| `data-table` | `border` | page | 全部 `data-table` slot 自动继承；页面需实际消费 `tableBorder(slotId)` |
-| `data-table` | `pageSize` | page/user | slot `config.pagination=true` 时自动启用 |
-| `data-table` | `defaultSort` | page/user | 候选排序字段以 `componentMeta.sortFields` 为准 |
-| `data-table` | `hiddenColumns` | page/user | 候选列以 `componentMeta.columns` 为准 |
-| `wide-table` | `border` | page | 全部 `wide-table` slot 自动继承；页面需实际消费 `tableBorder(slotId)` |
-| `wide-table` | `pageSize` | page/user | slot `config.pagination=true` 时自动启用 |
-| `wide-table` | `defaultSort` | page/user | 候选排序字段以 `componentMeta.sortFields` 为准 |
-| `wide-table` | `hiddenColumns` | page/user | 候选列以 `componentMeta.columns` 为准 |
-| `section` | `visibleIndicatorFields` | page/user | 仅由指标快照分区明确开放，候选字段由受控组件定义提供 |
-| `chart` | `minHeight` | page/user | 图表 slot 以 `config.minHeight` 明确开放；自适应高度的工作台通过 `fieldApplicability.minHeight` 明确关闭并说明原因 |
-| `chart` | `klineRangePreferences` | user（全局偏好持久化） | 含 `config.stockChart` 的 K 线工作区自动启用；组件设置统一编辑跨页面共享的 K 线快捷范围与默认范围 |
-| `chart` | `stockAnalysis` | page/user | 联动股票走势工作台以 `config.stockAnalysis` 明确开放；默认模式、显示状态、对比周期、指数和指标统一由组件设置生成并单向投影到会话态 |
-| `chart` | `sectorAnalysis` | page/user | 联动板块走势工作台以 `config.sectorAnalysis` 明确开放；使用独立板块指标模型，默认模式、显示状态、对比指数、指标和周期由组件设置生成并单向投影到会话态 |
-| `tabs` | `defaultActive` | page/user | 仅在页面登记 tabs slot 且 `componentMeta.tabs` 提供候选时渲染 |
-| `settings-drawer` | `size` | page/user（全局偏好持久化） | `supportsPageSettings !== false` 的 registry 页面共享 `settings` overlay slot；具体 slotId 不作为存储判定条件 |
-| `settings-drawer` | `bodyScroll` | page | `supportsPageSettings !== false` 的 registry 页面共享 `settings` overlay slot |
-| `config-panel` | `collapsibleSections` | page | `config-system.configPanel` |
-| `config-panel` | `defaultCollapsed`、`showGroupDescription`、`showSectionDescription` | page/user | `config-system.configPanel`、`trade-discipline.stockConditions`（仅默认折叠适用）；分区候选以 `componentMeta.collapseSections` 为准 |
+新增字段按 [DESIGN §7.3](../../DESIGN.md#73-组件特性配置治理) 同步定义、前后端校验、安全渲染器、策略与真实消费者；仅页面使用已有字段时，仍须核对适用性及配置到运行时的绑定。`pageRegistry.spec.ts` 反查真实消费，登记或自动继承不等于页面已经应用字段。
+
+普通布局用户层、专用全局偏好、页面业务偏好的落点分别遵守下方[持久化路由](#专用字段的持久化路由)和[默认值到会话值的投影](#默认值到会话值的投影)，不能根据字段允许 user 层就推断存储目标。
 
 ## 页面、设置控件与会话值如何生效
 
@@ -163,7 +145,7 @@ K 线范围偏好走另一条链路：[useKlinePrefs](../../frontend/src/composa
 
 边框与中性分段的派生分别集中在 `themeSurfaces.ts::themeBorderVariables(tokens, mode)` 与 `themeSelectionVariables(tokens, mode)`，`useLayoutPreset` 在同一次主题提交内应用。控件边框直接取预设原值，表面轻边框、分隔线向当前内容面混合；暗色使用独立比例。分组、分段、表格和普通面板按语义消费，首屏 CSS 兜底与默认预设一致；派生角色不进入后端预设字段或配置持久化。普通表面由 `borders.css` 的 `.app-surface` 及具名修饰类承接，交互卡片的宿主只保留透明占位，由共享伪元素绘制外沿；页面不复制普通材质配方。配置面板、权限树和设置组的标题共用 `app-section-header`；含复选框的权限标题通过原生 `app-section-header__trigger` 委托整行交互状态，折叠与授权操作保持独立。`design-contracts.json::segmentedRoles` 登记需要主色或页签的真实任务角色，`check-borders.mjs` 同时核对登记、消费和普通表面接入。
 
-普通 DOM 消费 CSS 变量；Canvas 需显式重新取色，[chartTheme.ts::useResponsiveEChartsTheme](../../frontend/src/components/chartTheme.ts) 监听整套 token 提交后的 `themeRevision`，股票图表再通过 `useStockChartTheme` 复用。明暗模式变化也会重新应用当前预设。
+普通 DOM 消费 CSS 变量；ECharts 需显式重新取色，[chartTheme.ts::useResponsiveEChartsTheme](../../frontend/src/components/chartTheme.ts) 监听整套 token 提交后的 `themeRevision`，股票图表再通过 `useStockChartTheme` 复用。明暗模式变化也会重新应用当前预设。
 
 以下状态不能混称为一份已云端同步的“主题”：
 

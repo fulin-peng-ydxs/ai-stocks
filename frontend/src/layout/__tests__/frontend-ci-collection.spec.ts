@@ -1,15 +1,17 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
 // 使用真实 CI 脚本和配置，夹具只含探针，避免递归执行本测试或请求在线后端。
 it('完整前端 CI 自动收集业务目录，并拒绝失败、skip/todo、only、空集合和筛选参数', () => {
   const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-  const parent = resolve(frontend, '../.local/tmp/ai-agent')
+  const parent = resolve(tmpdir(), 'ai-agent', 'ai-stocks')
   mkdirSync(parent, { recursive: true })
-  const fixture = mkdtempSync(resolve(parent, 'frontend-ci-probe-'))
+  // macOS 的系统临时目录可能经 /var 别名进入，报告器使用真实路径。
+  const fixture = realpathSync(mkdtempSync(resolve(parent, 'frontend-ci-probe-')))
   const write = (path: string, contents: string) => {
     const file = resolve(fixture, path)
     mkdirSync(dirname(file), { recursive: true })
@@ -30,13 +32,20 @@ it('完整前端 CI 自动收集业务目录，并拒绝失败、skip/todo、onl
     // 未被导入的业务文件也必须进入覆盖率分母；纯测试文件不能充当覆盖率材料。
     write('src/utils/uncovered.ts', 'export const uncovered = (value: number) => value + 1')
     const artifacts = resolve(fixture, 'artifacts')
-    const run = (extra: string[] = []) => spawnSync('npm', ['run', 'test:ci', '--', ...extra], {
-      cwd: fixture, encoding: 'utf8', timeout: 30000,
-      env: { ...process.env, AI_STOCKS_CI_ARTIFACT_DIR: artifacts },
-    })
-    const first = run()
+    const systemTemp = resolve(fixture, 'system-temp')
+    const run = (extra: string[] = [], explicitDirectory = true) => {
+      const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: systemTemp }
+      delete env.AI_STOCKS_CI_ARTIFACT_DIR
+      if (explicitDirectory) env.AI_STOCKS_CI_ARTIFACT_DIR = artifacts
+      return spawnSync('npm', ['run', 'test:ci', '--', ...extra], {
+        cwd: fixture, encoding: 'utf8', timeout: 30000, env,
+      })
+    }
+    const first = run([], false)
     expect(first.status, first.stdout + first.stderr).toBe(0)
     const directory = first.stdout.match(/前端 CI 临时产物：([^\n]+)/)![1]!.trim()
+    expect(dirname(directory)).toBe(resolve(systemTemp, 'ai-agent', 'ai-stocks'))
+    expect(existsSync(resolve(fixture, '.local'))).toBe(false)
     const report = JSON.parse(readFileSync(resolve(directory, 'ci-frontend.json'), 'utf8'))
     expect(report.testResults.map((file: { name: string }) => file.name.replace(fixture + '/', '')).sort())
       .toEqual([...paths].sort())
@@ -44,6 +53,10 @@ it('完整前端 CI 自动收集业务目录，并拒绝失败、skip/todo、onl
     const measured = JSON.parse(readFileSync(resolve(directory, 'coverage/coverage-final.json'), 'utf8'))
     expect(Object.keys(measured).map(path => path.replace(fixture + '/', '')))
       .toEqual(['src/utils/uncovered.ts'])
+    const explicit = run()
+    expect(explicit.status, explicit.stdout + explicit.stderr).toBe(0)
+    const explicitReport = explicit.stdout.match(/前端 CI 临时产物：([^\n]+)/)![1]!.trim()
+    expect(dirname(explicitReport)).toBe(artifacts)
     for (const source of [
       pass.replace('toBe(true)', 'toBe(false)'),
       pass.replace('it(', 'it.skip('),
@@ -53,6 +66,8 @@ it('完整前端 CI 自动收集业务目录，并拒绝失败、skip/todo、onl
       write(paths[0], source)
       const result = run()
       expect(result.status, result.stdout + result.stderr).toBe(1)
+      const failedDirectory = result.stdout.match(/前端 CI 临时产物：([^\n]+)/)![1]!.trim()
+      expect(existsSync(failedDirectory)).toBe(true)
     }
     write(paths[0], pass)
     expect(run(['--testNamePattern=probe']).status).toBe(1)

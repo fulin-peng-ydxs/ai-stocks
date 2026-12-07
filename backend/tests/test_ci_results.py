@@ -3,12 +3,13 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 import pytest
 
-from backend.devtools import ci, ci_results
+from backend.devtools import ci, ci_results, isolated_environment
 
 IDENTITY = {"commit": "a" * 40, "sha256": "b" * 64}
 
@@ -16,6 +17,93 @@ IDENTITY = {"commit": "a" * 40, "sha256": "b" * 64}
 @pytest.fixture
 def fixed_source(monkeypatch):
     monkeypatch.setattr(ci_results, "source_identity", lambda: IDENTITY.copy())
+
+
+def test_ci_reports_follow_runtime_tmpdir_and_keep_explicit_targets(tmp_path, monkeypatch):
+    """修改 TMPDIR 后立即生效，不能沿用 tempfile 缓存或回落到仓库目录。"""
+    monkeypatch.setattr(isolated_environment.tempfile, "tempdir", str(tmp_path / "cached"))
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    for name in ("first", "second"):
+        temporary = tmp_path / name
+        monkeypatch.setenv("TMPDIR", str(temporary))
+        report = isolated_environment.create_ci_artifact_dir()
+        result = ci_results.results_directory()
+        expected = temporary / "ai-agent" / "ai-stocks"
+        assert report.parent == result.parent == expected
+        assert report.is_dir() and result.is_dir()
+        assert not report.is_relative_to(ci.ROOT)
+        assert result.name == "ci-results-123-2"
+        assert isolated_environment.create_ci_artifact_dir() != report
+    explicit = tmp_path / "explicit-results"
+    assert ci_results.results_directory(explicit) == explicit
+
+
+def test_ci_reports_use_system_fallback_and_keep_failure_diagnostics(tmp_path, monkeypatch):
+    monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.setattr(isolated_environment.tempfile, "gettempdir", lambda: str(tmp_path))
+    root = tmp_path / "ai-agent" / "ai-stocks"
+    report = isolated_environment.create_ci_artifact_dir()
+    assert report.parent == ci_results.results_directory().parent == root
+    scoped = tmp_path / "receipt-artifacts"
+    with (
+        pytest.raises(RuntimeError, match="probe"),
+        isolated_environment.artifact_scope(scoped),
+    ):
+        diagnostic = isolated_environment.create_ci_artifact_dir()
+        (diagnostic / "failure.log").write_text("probe failure")
+        raise RuntimeError("probe")
+    assert (diagnostic / "failure.log").read_text() == "probe failure"
+    assert isolated_environment.create_ci_artifact_dir().parent == root
+
+
+def test_downloaded_evidence_reconciles_after_system_temp_relocation(tmp_path, monkeypatch):
+    """模拟矩阵报告收集合并，移动后仍按相对路径和摘要拒绝证据缺失。"""
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "runner-temp"))
+    monkeypatch.setenv("GITHUB_RUN_ID", "321")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    directory = ci_results.results_directory()
+    plan = ci_results.execution_plan("frontend")
+    ci_results.save_json(directory / "ci-plan.json", plan)
+    paths = frontend_material(directory)
+    write_receipt(directory, plan, paths)
+    collected = directory.parent / "ci-collected" / directory.name
+    shutil.copytree(directory, collected)
+    downloaded_plan = json.loads((collected / "ci-plan.json").read_text())
+    command = [sys.executable, "-m", "backend.devtools.ci", "result", "--results-dir", str(collected)]
+    passed = subprocess.run(command, cwd=ci.ROOT, capture_output=True, text=True, check=False)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    assert json.loads((collected / "ci-result.json").read_text())["status"] == "passed"
+    assert downloaded_plan == plan
+    (collected / paths[0].relative_to(directory)).unlink()
+    missing = subprocess.run(command, cwd=ci.ROOT, capture_output=True, text=True, check=False)
+    assert missing.returncode == 1, missing.stdout + missing.stderr
+    assert json.loads((collected / "ci-result.json").read_text())["status"] == "not-completed"
+
+
+def test_workflow_report_paths_use_runner_temp_and_keep_failure_uploads():
+    import yaml
+
+    workflows = {
+        name: yaml.safe_load((ci.ROOT / f".github/workflows/{name}.yml").read_text())
+        for name in ("ci", "ci-suite")
+    }
+    for name, job in (("ci", "plan"), ("ci-suite", "check")):
+        steps = workflows[name]["jobs"][job]["steps"]
+        run = next(step for step in steps if "backend.devtools.ci" in step.get("run", ""))
+        assert run["env"]["TMPDIR"] == "${{ runner.temp }}"
+    for workflow in workflows.values():
+        for job in workflow["jobs"].values():
+            for step in job.get("steps", []):
+                if step.get("uses", "").startswith(("actions/upload-artifact@", "actions/download-artifact@")):
+                    assert all(path.startswith("${{ runner.temp }}/ai-agent/ai-stocks/")
+                               for path in step["with"]["path"].splitlines())
+    result_steps = workflows["ci"]["jobs"]["result"]["steps"]
+    reconcile = next(step for step in result_steps if "backend.devtools.ci result" in step.get("run", ""))
+    assert '$RUNNER_TEMP/ai-agent/ai-stocks/ci-collected/ci-results-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT' in reconcile["run"]
+    assert reconcile["if"] == "always()"
+    upload = workflows["ci-suite"]["jobs"]["check"]["steps"][-1]
+    assert upload["if"] == "always()" and upload["with"]["retention-days"] == 7
 
 
 def frontend_material(directory):

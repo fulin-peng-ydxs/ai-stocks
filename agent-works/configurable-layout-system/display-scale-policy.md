@@ -1,21 +1,21 @@
 # 界面比例与自动缩放策略
 
-本文说明自动比例公式、尺寸档案匹配、用户偏好同步及配置验证。实现入口为 `frontend/src/layout/displayScalePolicy.ts`、`displayScaleProfiles.ts` 和 `frontend/src/composables/useDisplayScale.ts`。
+本文维护自动/自定义比例的适用边界、偏好归属及缩放坐标契约；公式、常量和匹配算法见对应实现，不在消费页面复制。
 
 参考：[设计规范](../../DESIGN.md) · [前端布局实现](../architecture/frontend-layout.md) · [环境配置](../architecture/environment-configuration.md) · [页面检查](responsive-pages.md) · [组件清单](responsive-components.md)。
 
 ## 自动比例
 
-自动缩放指数是系统外观配置 `ui.display.auto_scale_exponent`，默认 `0.10`，范围 `0～1`，设置步长 `0.01`；缺项或非法运行时值回退默认。保存与首屏缓存恢复均应用同一指数，手动模式不受指数变化影响。它不属于视觉预设，切换颜色或圆角预设不得改变界面比例策略。
+自动缩放指数使用系统外观配置 `ui.display.auto_scale_exponent`；后端默认与值域以 [app_config.py](../../backend/storage/app_config.py) 元数据为准，前端非法值回退由 [displayScalePolicy.ts](../../frontend/src/layout/displayScalePolicy.ts) 承接。
 
-计算为 `round(100 × (屏幕可用 CSS 面积 / (2560 × 1440)) ^ 指数)`，结果限制在 90%～110%。指数为零时自动比例保持 100%。1920×1080 可用面积在默认指数下为 94%，2560×1440 为 100%，3360×1890 为 106%。
+自动模式按屏幕可用 CSS 面积连续缩放，公式、基准面积与上下限统一在 [useDisplayScale.ts::calculateAutoDisplayScalePercent](../../frontend/src/composables/useDisplayScale.ts) 维护。保存与首屏缓存恢复应用同一指数，指数为零时保持原始设计比例；手动模式不受指数变化影响。比例不属于视觉预设，切换颜色或圆角不得改变比例策略。
 
 ## 自定义尺寸档案
 
-自定义比例为 `50%～150%`，按 `1%` 微调；100% 表示原始设计尺寸。「恢复100%」进入自定义模式。
+自定义比例的范围与整数归一化由 [useDisplayScale.ts](../../frontend/src/composables/useDisplayScale.ts) 维护；100% 表示原始设计尺寸，「恢复100%」进入自定义模式。
 
 - 用户调整自定义比例时保存 `{width, height, percent}`；尺寸来源与自动模式相同，不使用物理像素、DPR、设备名称或浏览器窗口尺寸。
-- 当前宽高均在档案 `±15%` 内时采用综合相对距离最近的档案；`5%` 内重复调整更新原档案，无匹配时回退最近一次自定义比例。
+- 档案匹配与更新统一消费 [displayScaleProfiles.ts](../../frontend/src/layout/displayScaleProfiles.ts) 和 [sizeProfileMatching.ts](../../frontend/src/layout/sizeProfileMatching.ts)，不复制容差和距离算法；宽高均满足匹配条件时取最近档案，接近原档案的调整更新原项，无匹配时回退最近一次自定义比例。
 - 从自动切到自定义时继承当前自动比例并保存当前尺寸档案；恢复 100% 同样更新当前档案。
 - 档案仅属于当前用户，不直接暴露档案管理界面；随既有 `display-scale` 全局用户偏好同步到 PostgreSQL；旧偏好没有档案时保持原 `customPercent` 行为。
 
@@ -24,7 +24,7 @@
 - 系统设置表单由 `backend/storage/app_config.py` 元数据驱动，沿用现有系统设置权限、API、审计和 `app_config` 覆盖层。
 - 后端只接受范围内有限数值，拒绝布尔值、无法转换的字符串、越界和非有限数值。
 - 登录公开配置以独立字段 `auto_scale_exponent` 下发，登录前后共用；本地安全缓存用于接口暂时不可用时的首屏恢复。
-- 历史预设字段在幂等迁移中导入该系统配置；优先使用启用的内置预设值，缺失时使用 `0.10`。
+- 历史预设字段在幂等迁移中导入该系统配置；优先使用启用的内置预设值，缺失时使用系统元数据默认值。
 
 ## 应用缩放、坐标与浮层
 

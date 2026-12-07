@@ -405,7 +405,9 @@ def test_fresh_database_fixture(installed):
     assert len(reports) == 1
     report = reports[0]
     assert report.is_file()
-    assert report.parent.parent == ci.ROOT / ".local/tmp/ai-agent"
+    from backend.devtools.isolated_environment import ci_artifact_root
+
+    assert report.parent.parent == ci_artifact_root()
     assert Path(targets["log_dir"]) == report.parent
     assert list(report.parent.glob("ci-redis-*.log"))
     assert set((ci.ROOT / "logs").glob("*")) == service_files

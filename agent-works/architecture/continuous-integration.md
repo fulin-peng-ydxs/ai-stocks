@@ -4,7 +4,7 @@
 
 - 读者与技术问题：
 
-  通用验证遵循[全局测试规范](~/ai-agent-config/config/force/testing-standards.md)。开发者在这里维护常用/专项 CI 的触发、选择、隔离、报告验收及新增测试接入。日常按改动选择验证和本地命令见[开发验证规范](../testing/guide.md)，浏览器准入与原生 runner 见 [E2E 指南](../e2e-automation/guide.md)，数据库验收语义见[数据库专题](database-lifecycle.md)。
+  开发者在这里维护常用/专项 CI 的触发、选择、隔离、报告验收及新增测试接入。日常按改动选择验证和本地命令见[开发验证规范](../testing/guide.md)，浏览器准入与原生 runner 见 [E2E 指南](../e2e-automation/guide.md)，数据库验收语义见[数据库专题](database-lifecycle.md)。
 
 - 依据范围与当前结论：
 
@@ -164,7 +164,7 @@
 
 - 失败与资源边界：
 
-  未知套件、失效登记、过期文档/锁直接失败。GitHub 每个检查最多 30 分钟，不用自动重试掩盖断言失败；前端 JSON、Python JUnit、覆盖率、安全报告与隔离存储日志归档 7 天。有回执的执行写入 Git 忽略的 `.local/tmp/ai-agent/ci-results-{unique}/`；远端各矩阵使用同一 run ID / attempt 的目录名合并，原始诊断位于其 `artifacts/<套件>/ci-{unique}/`。直接调用底层门禁仍使用原独立目录。入口输出实际目录；退出后保留供排错或上传，可按临时产物清理，不作为长期依赖。
+  未知套件、失效登记、过期文档/锁直接失败。GitHub 每个检查最多 30 分钟，不用自动重试掩盖断言失败；前端 JSON、Python JUnit、覆盖率、安全报告与隔离存储日志归档 7 天。临时产物默认位于运行时系统临时目录下的 `ai-agent/ai-stocks/`：优先读取 `TMPDIR`，未设置时使用系统临时目录；有回执的执行使用 `ci-results-{unique}/`，原始诊断位于其 `artifacts/<套件>/ci-{unique}/`。路径解析与显式目录/套件作用域分别由 [ci_artifact_root / create_ci_artifact_dir](../../backend/devtools/isolated_environment.py)、[results_directory](../../backend/devtools/ci_results.py) 和[前端执行器](../../frontend/scripts/run-ci.mjs) 承接。`--results-dir`、`AI_STOCKS_CI_ARTIFACT_DIR` 及套件内报告归属保持有效；入口输出实际目录，正常或失败退出均保留报告，不新增定时扫除或任务收尾清空。系统临时目录不保证长期保存，需要留存的证据另行归档。GitHub 运行步骤将 `TMPDIR` 设为 `runner.temp`，上传、下载及最终回读沿同一根目录；各矩阵仍使用相同 run ID / attempt 合并，相对路径和摘要验收不变。工具缓存仍在 `.local/ci-tools`，备份不作为临时产物处理，构建产物、隔离数据库/进程与 E2E 夹具继续执行原资源清理。
 
 - 局部风险与复核：
 
@@ -443,7 +443,7 @@
 
 - 局部风险与复核：
 
-  `test_ci_markdown.py` 验证纯说明、程序输入、混改、未知/空范围、重命名、登记优先级和正式入口的成功/失败报告。远端复验选择已有分支上的纯说明 Markdown 提交，核对规划集合、实际回执和最终状态，并分别保留代码提交的完整变更验收结果。轻量仅证明所选检查完成，文档语义、引用和事实仍按全局文档规范审查。
+  `test_ci_markdown.py` 验证纯说明、程序输入、混改、未知/空范围、重命名、登记优先级和正式入口的成功/失败报告。远端复验选择已有分支上的纯说明 Markdown 提交，核对规划集合、实际回执和最终状态，并分别保留代码提交的完整变更验收结果。轻量仅证明所选检查完成，文档语义、引用和事实仍须按[开发验证规范](../testing/guide.md#总维护清单)的纯文档要求复核。
 
 ## 接入、扩展与变更影响
 

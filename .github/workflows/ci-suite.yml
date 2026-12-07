@@ -76,6 +76,7 @@ jobs:
           fi
       - name: Run registered suite
         env:
+          TMPDIR: ${{ runner.temp }}
           CI_SUITE: ${{ inputs.suite }}
           CI_SCALE_STOCKS: ${{ inputs.scale_stocks }}
           CI_BASE_REVISION: ${{ inputs.base_revision }}
@@ -95,20 +96,20 @@ jobs:
         with:
           name: ci-${{ inputs.suite }}-${{ github.run_attempt }}
           path: |
-            .local/tmp/ai-agent/ci-results-*/**
-            .local/tmp/ai-agent/ci-*/ci-*.xml
-            .local/tmp/ai-agent/ci-*/ci-redis-*.log
-            .local/tmp/ai-agent/ci-*/database-gate-*.log
-            .local/tmp/ai-agent/ci-*/**/ci-frontend.json
-            .local/tmp/ai-agent/ci-*/**/coverage*
-            .local/tmp/ai-agent/ci-*/audit-*.json
-            .local/tmp/ai-agent/ci-*/secrets-*.json
-            .local/tmp/ai-agent/ci-*/ci-test-manifest.json
-            .local/tmp/ai-agent/ci-*/scale-execution.json
-            .local/tmp/ai-agent/ci-*/e2e-*.json
-            .local/tmp/ai-agent/ci-*/e2e-backend.log
-            .local/tmp/ai-agent/ci-*/e2e-results/**
-            .local/tmp/ai-agent/ci-*/e2e-html/**
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-results-*/**
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/ci-*.xml
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/ci-redis-*.log
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/database-gate-*.log
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/**/ci-frontend.json
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/**/coverage*
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/audit-*.json
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/secrets-*.json
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/ci-test-manifest.json
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/scale-execution.json
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/e2e-*.json
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/e2e-backend.log
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/e2e-results/**
+            ${{ runner.temp }}/ai-agent/ai-stocks/ci-*/e2e-html/**
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

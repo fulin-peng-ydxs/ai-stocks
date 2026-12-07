@@ -47,7 +47,7 @@ config/secrets.yaml
 
 # 后端运行时日志与 PID（start.sh 产物）
 logs/
-# 本地临时产物（含隔离 CI 诊断，不作为长期依赖）
+# 兼容忽略历史临时产物；新产物默认写入系统临时目录。
 /.local/tmp/
 # 本地 CI 工具与解释器缓存，不进入源码或服务数据。
 /.local/ci-tools/

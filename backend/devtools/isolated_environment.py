@@ -25,9 +25,15 @@ def artifact_scope(parent: Path):
         ARTIFACT_PARENT.reset(token)
 
 
+def ci_artifact_root() -> Path:
+    """运行时解析系统临时根；显式 TMPDIR 不受 tempfile 首次解析缓存影响。"""
+    temporary_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).resolve()
+    return temporary_root / "ai-agent" / "ai-stocks"
+
+
 def create_ci_artifact_dir() -> Path:
     """每次执行独立保存临时诊断，退出后供排错/CI 上传，不混入服务日志。"""
-    parent = ARTIFACT_PARENT.get() or ROOT / ".local/tmp/ai-agent"
+    parent = ARTIFACT_PARENT.get() or ci_artifact_root()
     parent.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="ci-", dir=parent))
     print(f"CI 临时产物：{directory}", flush=True)
