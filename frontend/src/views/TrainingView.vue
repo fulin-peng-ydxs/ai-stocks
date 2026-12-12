@@ -343,6 +343,7 @@ const sellAll = () => placeSell(posHands.value)
 const sellHalf = () => placeSell(halfPosHands.value)
 const sellPreset = (p: number) => placeSell(presetHands(p))
 async function doCancel() {
+  if (!round.value?.pending) return
   await runTrainingAction(async () => { view.value = await cancelIntent(view.value!.id, pageErrorRequest) })
 }
 async function nextDay() {
@@ -725,7 +726,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 
           <div v-if="round.pending" class="pending">
             <span>待成交（次日开盘）：<b :class="round.pending.side === 'buy' ? 'up' : 'down'">{{ round.pending.side === 'buy' ? '买入' : '卖出' }} {{ formatNumber(round.pending.hands, 'quantity') }} 手</b></span>
-            <el-button text type="info" size="small" @click="doCancel">撤单</el-button>
+            <el-button text type="info" size="small" :disabled="actionPending || loading" @click="doCancel">撤单</el-button>
           </div>
 
           <template v-if="!isLast">
@@ -928,6 +929,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
   <PageSettingsDrawer
     v-model="settingsOpen"
     title="盘感训练"
+    :resettable-session="!!chartPreferences.draftRatios.value"
     :dirty="isDirty || layoutDirty"
     page-key="training"
     :config="drawerConfig"

@@ -352,6 +352,21 @@ describe('LimitLadderView polling deadline', () => {
     })
   })
 
+  it('导出要求已应用当前搜索词且有匹配股票', async () => {
+    const data = readyResult()
+    data.summary.stock_count = 1
+    vi.mocked(limitLadderApi.getLimitLadder).mockResolvedValue(data)
+    const wrapper = await mountView()
+    const button = wrapper.get('[data-testid="limit-ladder-export"]')
+    expect(button.attributes('disabled')).toBe('false')
+    const bar = wrapper.findComponent(LimitLadderFilters)
+    vi.mocked(limitLadderApi.getLimitLadder).mockResolvedValue(readyResult())
+    bar.vm.$emit('update:filters', { ...bar.props('filters'), keyword: '无匹配' })
+    await flushPromises()
+    expect(limitLadderApi.getLimitLadder).toHaveBeenLastCalledWith('2026-08-28', expect.objectContaining({ keyword: '无匹配' }))
+    expect(button.attributes('disabled')).toBe('true')
+  })
+
   it('工具栏排序只更新当前 Tab 会话，不改写用户默认设置', async () => {
     vi.mocked(limitLadderApi.getLimitLadder).mockResolvedValue(readyResult())
     const wrapper = await mountView()

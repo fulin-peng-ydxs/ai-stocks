@@ -58,6 +58,8 @@
 - 对比指数时统一从首个共同有效日期起算并据此计算超额，个别序列上市较晚只缩短基准期、不否决整体；纯股票间对比时各序列从自身首个有效值起算、上市前留空，不因个别序列缺起点而否决整体。完全没有共同有效日期时显示不可比较状态。日历失败或为空时进入可重试错误态，重试只重拉日历；单只股票失败时保留已成功曲线，重试只请求失败股票。
 
 ### 分组篮子：跨页多选累积与导航
+
+股票列表和榜单共用 `StockGroupBatchActions`。加入已有分组须有可选分组，提交时校验目标仍存在。移出须有当前分组和已选股票。请求期间互斥，成功只清除本次提交的选择。
 - 选择购物车（`StocksView.vue` `cart`）在前端维护，按 code 去重，跨分页/跨搜索/跨普通查询与分组视图累积，切换上下文（切分组）才清空（`StocksView.vue`）。表头全选只对「当前页」做并/差集（`toggleAllCur`，`StocksView.vue`）。
 - 进入详情时把「当前集合」写入 `stockSet` store（`frontend/src/stores/stockSet.ts`）：来源可为分组成员、列表当前页或勾选集，记录有序 `items`、`query`（可续拉）、`total`、`loadedPages`、`pageSize`。通过 `pageSessionStorage` 按租户、用户隔离写入当前 Tab 的 sessionStorage；刷新可恢复，关闭 Tab、退出登录或切换身份时清理，并移除旧 localStorage 快照。存储失败的降级及共享机制见[布局专题的会话生命周期](frontend-layout.md#会话生命周期与返回现场)。
 - 上一只/下一只导航（`StockDetailView.vue` `gotoNeighbor`）：先取集合内相邻 code；到达已加载边界且 `query` 存在时，按 `loadSetPage` 续拉上/下一页并合并（`appendPage` 按页号决定 unshift/push），实现跨页连续翻看。详情各数据通道通过 `beginRequest/isCurrentRequest` 取消旧请求并丢弃迟到响应，避免切股后旧数据覆盖当前股票。

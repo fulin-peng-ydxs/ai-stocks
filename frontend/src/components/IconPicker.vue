@@ -37,8 +37,9 @@ function choose(name: string) {
   emit('update:modelValue', name)
   visible.value = false
 }
+const canClear = computed(() => !props.disabled && !!props.modelValue)
 function clear() {
-  if (props.disabled) return
+  if (!canClear.value) return
   emit('update:modelValue', null)
   visible.value = false
 }
@@ -76,7 +77,7 @@ function clear() {
       />
       <div class="ip-actions">
         <span class="ip-count">{{ formatNumber(filtered.length, 'count') }} 个</span>
-        <el-button text size="small" :disabled="disabled" @click="clear">清除图标</el-button>
+        <el-button text size="small" :disabled="!canClear" @click="clear">清除图标</el-button>
       </div>
       <AppScrollArea class="ip-grid">
         <div

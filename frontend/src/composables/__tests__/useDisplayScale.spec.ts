@@ -74,6 +74,16 @@ function mockMatchMedia(): void {
 }
 
 describe('应用显示比例', () => {
+  it('回到手动 100% 后禁用恢复，自动模式仍可切回手动', () => {
+    setDisplayScaleMode('auto')
+    const scale = useDisplayScale()
+    expect(scale.canReset.value).toBe(true)
+    scale.reset()
+    expect(scale.canReset.value).toBe(false)
+    scale.setCustomPercent(110)
+    expect(scale.canReset.value).toBe(true)
+  })
+
   afterEach(() => { resetDisplayScaleForTests(); vi.useRealTimers() })
   beforeEach(() => {
     vi.useRealTimers()

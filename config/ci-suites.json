@@ -86,6 +86,12 @@
       "common": false,
       "description": "复用板块物理夹具 runner 的数据管理、质量反馈与工作台专项",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
+        "frontend/src/composables/useProfileCommands.ts",
+        "frontend/src/utils/assetVisibility.ts",
+        "frontend/src/components/AssetVisibilityActions.vue",
+        "frontend/src/composables/useResultScope.ts",
         "frontend/src/views/Sector*",
         "frontend/src/utils/sectorCompare.ts",
         "frontend/src/components/SectorAnalysisDefaultFields.vue",
@@ -147,6 +153,13 @@
       "common": false,
       "description": "走势关联页面、权限、系统结果及调度表单失败保留专项",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
+        "frontend/src/composables/useProfileCommands.ts",
+        "frontend/src/utils/assetVisibility.ts",
+        "frontend/src/components/AssetVisibilityActions.vue",
+        "frontend/src/composables/useResultScope.ts",
+        "frontend/src/components/StockGroupBatchActions.vue",
         "frontend/src/components/*RelatedBoard*",
         "backend/services/stock_board_correlation*",
         "scripts/run-stock-board-correlation-e2e.sh",
@@ -182,6 +195,7 @@
       "common": false,
       "description": "真实账户、成交流水与日结：初始化、持仓回读、修正撤回、历史、规则、权限与未保存保护",
       "impact_paths": [
+        "frontend/src/composables/useScopedConfirmation.ts",
         "frontend/src/views/TradeDiscipline*",
         "frontend/src/components/trade-discipline/*",
         "backend/services/trade_discipline*",
@@ -221,6 +235,9 @@
       "common": false,
       "description": "复用公开回测夹具与只读后端，验证浏览、加载和恢复",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
+        "frontend/src/components/AssetVisibilityActions.vue",
         "frontend/src/views/BacktestView.vue",
         "backend/services/backtest*",
         "backend/devtools/e2e_backtest_runs.py",
@@ -251,6 +268,11 @@
       "common": false,
       "description": "资产搜索跨账号浏览、复制与只读加载",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
+        "frontend/src/composables/useProfileCommands.ts",
+        "frontend/src/utils/assetVisibility.ts",
+        "frontend/src/components/AssetVisibilityActions.vue",
         "frontend/src/components/asset-search/*",
         "frontend/src/views/ScreenView.vue",
         "backend/api/profiles.py",
@@ -272,6 +294,7 @@
       "description": "页面设置分页接线、偏好持久化与恢复默认",
       "impact_paths": [
         "frontend/src/components/PageSettingsDrawer.vue",
+        "frontend/src/components/ComponentAutoSettings.vue",
         "frontend/src/composables/useDrawerPreferences.ts",
         "frontend/e2e/page-settings-drawer.spec.ts"
       ],
@@ -289,6 +312,9 @@
       "common": false,
       "description": "系统角色权限树键盘操作及菜单功能点装配",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
+        "frontend/src/components/IconPicker.vue",
         "frontend/src/views/system/RoleManageView.vue",
         "frontend/src/views/system/MenuResourceView.vue",
         "frontend/e2e/role-permission-tree-accessibility.spec.ts",
@@ -314,6 +340,8 @@
       "common": false,
       "description": "调度真实保存、依赖条件、停用确认与服务端排序接线",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
         "frontend/src/views/data/ScheduleView.vue",
         "backend/api/data_admin.py",
         "backend/scheduler/*",
@@ -359,6 +387,7 @@
       "common": false,
       "description": "连板天梯筛选导出、分析返回、真实偏好及任务呈现；固定接口材料",
       "impact_paths": [
+        "frontend/src/composables/useResultScope.ts",
         "frontend/src/views/LimitLadderView.vue",
         "frontend/src/components/StockAnalysisPanel.vue",
         "frontend/src/components/StockAnalysisDefaultFields.vue",
@@ -394,6 +423,8 @@
       "common": false,
       "description": "个股查询与详情图表、返回现场、故障恢复及真实PG偏好隔离；隔离固定行情",
       "impact_paths": [
+        "frontend/src/composables/useResultScope.ts",
+        "frontend/src/components/StockGroupBatchActions.vue",
         "frontend/src/views/StockDetailView.vue",
         "frontend/src/views/StocksView.vue",
         "frontend/src/views/BoardView.vue",
@@ -438,6 +469,7 @@
       "common": false,
       "description": "账户日结历史筛选、修订回看与快捷卡导航；固定接口材料验证页面接线",
       "impact_paths": [
+        "frontend/src/composables/useScopedConfirmation.ts",
         "frontend/src/views/TradeDisciplineView.vue",
         "frontend/src/views/trade-discipline/**/*",
         "frontend/src/components/trade-discipline/*",
@@ -462,6 +494,12 @@
       "common": false,
       "description": "列表操作与组件状态（标准、小屏），主表滚动归属（用例内固定两种高度）",
       "impact_paths": [
+        "frontend/src/composables/useCommandGuard.ts",
+        "frontend/src/composables/useScopedConfirmation.ts",
+        "frontend/src/views/system/TenantManageView.vue",
+        "backend/services/user_admin_service.py",
+        "backend/services/tenant_admin_service.py",
+        "frontend/src/views/layout/LayoutPagesView.vue",
         "frontend/src/views/system/UserManageView.vue",
         "frontend/src/views/system/AuditLogView.vue",
         "frontend/src/views/layout/LayoutComponentsView.vue",
@@ -572,7 +610,7 @@
     },
     "frontend/e2e/app-row-actions.spec.ts": {
       "suite": "e2e-layout",
-      "reason": "用户管理操作列折叠、菜单几何与键盘及外部关闭"
+      "reason": "用户管理密码重置校验、操作列折叠、菜单几何与键盘及外部关闭"
     },
     "frontend/e2e/asset-search-drawer.spec.ts": {
       "suite": "e2e-assets",

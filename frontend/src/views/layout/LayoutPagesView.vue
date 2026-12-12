@@ -405,20 +405,25 @@ async function savePageConfig() {
   }
 }
 
+const hasPageOverrides = computed(() => Object.keys(pageConfig.value?.config.values ?? {}).length > 0)
+const canResetPage = computed(() => !contextLocked.value && !pageLoadError.value && pageConfig.value
+  && (hasPageOverrides.value || pageConfigChanged.value))
 async function resetPageConfig() {
-  if (contextLocked.value) return
+  if (!canResetPage.value) return
   const pageKey = selectedPageKey.value
   const pageLabel = selectedPage.value.label
   pageResetting.value = true
   try {
     try {
       await ElMessageBox.confirm(
-        `确认将「${pageLabel}」的页面布局和组件默认配置恢复为系统初始值？这将影响所有用户的页面默认设置，并丢弃当前未保存修改；各用户的个性化覆盖会保留。`,
+        hasPageOverrides.value
+          ? `确认将「${pageLabel}」的页面布局和组件默认配置恢复为系统初始值？这将影响所有用户的页面默认设置，并丢弃当前未保存修改；各用户的个性化覆盖会保留。`
+          : `确认丢弃「${pageLabel}」未保存的修改并恢复系统默认？`,
         '恢复页面系统默认',
         { type: 'warning', confirmButtonText: '恢复默认', cancelButtonText: '取消', confirmButtonType: 'warning' },
       )
     } catch { return }
-    await resetLayoutConfig({ scope: 'page', pageKey })
+    if (hasPageOverrides.value) await resetLayoutConfig({ scope: 'page', pageKey })
     exportText.value = ''
     ElMessage.success('所选页面已恢复系统默认配置')
     if (pageKey === selectedPageKey.value) await loadPageConfig()
@@ -532,6 +537,7 @@ async function runValidationReport() {
   const layout = selectedPage.value.layout as unknown as Record<string, unknown>
   reportLoading.value = true
   reportError.value = ''
+  hasUserOverrides.value = false
   try {
     const [page, user, eff] = await Promise.all([
       getLayoutPageConfig(pageKey), getLayoutUserConfig(pageKey), getEffectiveLayoutConfig(pageKey),
@@ -541,6 +547,7 @@ async function runValidationReport() {
       validateLayoutConfig({ config: user.config, layout }),
     ])
     if (!reportRequest.isCurrent(requestId) || pageKey !== selectedPageKey.value) return
+    hasUserOverrides.value = Object.keys(user.config.values ?? {}).length > 0
     effectiveConfig.value = eff
     pageValidationErrors.value = pageResult.errors
     userValidationErrors.value = userResult.errors
@@ -553,8 +560,10 @@ async function runValidationReport() {
   }
 }
 
+const hasUserOverrides = ref(false)
+const canResetUser = computed(() => !contextLocked.value && reportReady.value && !reportError.value && hasUserOverrides.value)
 async function resetUserConfig() {
-  if (contextLocked.value) return
+  if (!canResetUser.value) return
   const pageKey = selectedPageKey.value
   const pageLabel = selectedPage.value.label
   let reset = false
@@ -568,6 +577,7 @@ async function resetUserConfig() {
       )
     } catch { return }
     await resetLayoutConfig({ scope: 'user', pageKey })
+    hasUserOverrides.value = false
     exportText.value = ''
     ElMessage.success('当前登录用户的覆盖已清除')
     reset = true
@@ -830,7 +840,7 @@ const menuPageTitle = useMenuPageTitle()
 
                 <div class="button-row cc-save-row">
                   <el-button v-permission="'layout:page-manage'" type="primary" :loading="pageSaving" :disabled="!pageConfigChanged || (operationBusy && !pageSaving)" @click="savePageConfig">保存页面配置</el-button>
-                  <el-button v-permission="'layout:page-manage'" type="warning" plain :loading="pageResetting" :disabled="operationBusy && !pageResetting" @click="resetPageConfig">恢复页面系统默认</el-button>
+                  <el-button v-permission="'layout:page-manage'" type="warning" plain :loading="pageResetting" :disabled="!pageResetting && !canResetPage" @click="resetPageConfig">恢复页面系统默认</el-button>
                 </div>
               </section>
             </AppScrollArea>
@@ -890,7 +900,7 @@ const menuPageTitle = useMenuPageTitle()
             <AppTabToolbar label="校验报告操作" actions-align="end">
               <template #actions>
                 <el-button v-permission="'layout:page-manage'" :loading="reportLoading" :disabled="operationBusy && !reportLoading" @click="runValidationReport">重新校验</el-button>
-                <el-button v-permission="'layout:page-manage'" type="danger" plain :loading="userResetting" :disabled="operationBusy && !userResetting" @click="resetUserConfig">清除用户覆盖</el-button>
+                <el-button v-permission="'layout:page-manage'" type="danger" plain :loading="userResetting" :disabled="!userResetting && !canResetUser" @click="resetUserConfig">清除用户覆盖</el-button>
               </template>
               <template #description>检查当前页面已保存的默认配置和当前登录用户的覆盖，并展示字段来源。</template>
             </AppTabToolbar>

@@ -39,7 +39,8 @@ async function openFixtureStocks(page: Page): Promise<void> {
 async function resetColumns(page: Page) {
   await page.getByTestId('page-settings-trigger').click()
   const drawer = page.getByTestId('page-settings-drawer')
-  await drawer.getByTestId('page-settings-reset').click()
+  const reset = drawer.getByTestId('page-settings-reset')
+  if (await reset.isEnabled()) await reset.click()
   await drawer.getByRole('button', { name: '关闭页面设置' }).click()
 }
 

@@ -9,6 +9,7 @@ import json
 import time
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from threading import Event
 
 import pandas as pd
 import pytest
@@ -194,16 +195,26 @@ def test_concurrency_mutex(client, monkeypatch):
 def test_quality_scan_and_repair_share_write_mutex(client, monkeypatch):
     svc = AsyncTaskService(client)
 
-    def slow_scan(self):
-        time.sleep(0.4)
+    started, release = Event(), Event()
+
+    def slow_scan(self, *, progress):
+        started.set()
+        assert release.wait(timeout=8)
         return {}
 
-    monkeypatch.setattr(DataIntegrityReport, "scan_quality_issues", slow_scan, raising=True)
+    monkeypatch.setattr(DataIntegrityReport, "scan_quality_issues", slow_scan)
+    monkeypatch.setattr(DataIntegrityReport, "scan_market_index_quality", lambda self, *, progress: {})
+    monkeypatch.setattr(DataIntegrityReport, "scan_board_quality", lambda self, *, progress: {})
 
     verify_id = svc.create("verify")
-    with pytest.raises(ConcurrentTaskError):
-        svc.create("fix", {"issue_type": "data_gap"})
-    _wait(svc, verify_id)
+    try:
+        assert started.wait(timeout=8)
+        with pytest.raises(ConcurrentTaskError):
+            svc.create("fix", {"issue_type": "data_gap"})
+    finally:
+        release.set()
+        result = _wait(svc, verify_id)
+    assert result["status"] == "done"
 
 
 # ── reconcile + 续跑（FR-DM-10）──
@@ -830,7 +841,7 @@ def test_board_task_partial_result_is_failed_and_resumable(client, monkeypatch):
 
 def test_quality_recover_batch_code_filter_keeps_other_conditions(client, monkeypatch):
     """板块名称 OR 分支不能越过 status/type；未匹配问题可按 detail.name 搜索。"""
-    from backend.api.data_admin import quality_recover_batch
+    from backend.api.data_admin import quality, quality_recover_batch
 
     client.execute("INSERT INTO board_dict (board_code, name, board_type) "
                    "VALUES ('309121','AI PC','concept')")
@@ -849,6 +860,16 @@ def test_quality_recover_batch_code_filter_keeps_other_conditions(client, monkey
         return f"task_{len(captured)}"
 
     monkeypatch.setattr(AsyncTaskService, "create", fake_create, raising=True)
+
+    # 列表状态、分页不改变批量范围。未提供有效对象边界时不得整库恢复。
+    scoped = quality(code="AI PC", severity="mid", status="ignored", size=1)
+    assert scoped.data["total"] == 0
+    assert scoped.data["batch_open_count"] == 2
+    assert quality(code="AI PC", issue_type="board_index_gap").data["batch_open_count"] == 1
+    assert quality(code="AI PC", severity="high").data["batch_open_count"] == 0
+    assert quality().data["batch_open_count"] == 0
+    assert quality_recover_batch({"code": "  ", "issue_type": [" "]}).code == 400
+    assert not captured
 
     r1 = quality_recover_batch({
         "issue_type": "board_member_incomplete", "code": "AI PC",

@@ -21,6 +21,10 @@ describe('StockGroupBatchActions', () => {
       },
     })
 
+    const add = wrapper.findAll('button').find(button => button.text() === '加入已有分组')!
+    expect(add.attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ groups: [{ id: 'group', name: '自选', member_count: 0, group_date: null, description: '', color: '', is_default: false, updated_at: '' }] })
+    expect(add.attributes('disabled')).toBeUndefined()
     expect(wrapper.text()).toContain('已选 2 只')
     await wrapper.findAll('button').find(button => button.text() === '逐个查看')!.trigger('click')
     expect(wrapper.emitted('view')).toHaveLength(1)

@@ -72,6 +72,8 @@ system-only 边界在数据层还有一道防线：`role_repository` 的 `system
 
 #### 资产发布授权与来源分段
 
+筛选、评分、买卖方案收窄公开范围或删除时固定方案引用，确认后复核可见性和可编辑状态。历史回测按发起时的记录引用回写，切换记录后不清空新选择。
+
 - **发布授权**：8 个 `*:publish-tenant` / `*:publish-public` 发布码属于 normal / tenant_admin 的默认业务授权（`backend/auth/constants.py`）；存量库通过 marker `migration.asset_publish_open_v2` 一次性补齐，并在同一事务内递增受影响用户的 `perm_ver`，使其重新登录。可见性接口仍为 owner-only，发布权限不能用于修改他人资产。回滚走确定性基线恢复 + tombstone（见 [发布授权迁移与回滚 SQL](../asset-ownership-refactor/asset-publish-open.sql)），不保留迁移后经角色页的人工增删。
 - **来源分段取数**：各资产下拉固定 `source=mine`（纯 owner，排除平台槽全部预设）；搜索抽屉按 `preset / tenant / public` 三来源互斥浏览——`preset` 严格 `is_preset AND visibility=public AND 平台槽 PUBLIC_BOARD_OWNER`（只读、永不泄露 private），`tenant / public` 排除自己且 `public` 强制补集排除平台槽公开预设。取数在 `visible_sql` 之上叠加来源条件，全程归属键 + opaque ref，owner 脱敏不回显真实 user_id。
 - **收回逃生口**：已发布资产的 owner 即使后来失去 publish 权限，仍可凭 view 基线把自己的资产收回为 private；发布到 tenant/public 继续要求对应 publish 权限。前端已发布标签保留收回入口，后端 `require_visibility_perm` 对 private 目标按 view 资源码守卫。
@@ -135,6 +137,8 @@ flowchart LR
 
 ### 1. 用户管理
 
+用户列表返回当前生效的 `min_password_len`。重置密码按该长度、字母与数字组合、两次输入一致性校验，后端仍以 `check_strength` 为准。用户及租户启停、解锁与删除在确认后复核目标、权限和状态，已有成员的租户禁止删除。
+
 用户管理用于维护租户内账号和角色关系。system 管理员可以按租户筛选与跨租户创建用户；租户管理员即使前端传入其它 `tenantId`，服务层也会固定到自己的租户。
 
 | 操作 | 权限码 |
@@ -149,6 +153,10 @@ flowchart LR
 用户状态变更存在两条入口：编辑弹窗的 `PUT /api/users/{id}` 和行内启停的 `POST /api/users/{id}/status`。两条入口都由服务层保护：任何用户不能通过更新、禁用、锁定或删除操作处理自己；system 管理员可以处理所有租户的其他用户；最后一个租户管理员不再作为特殊保护对象。
 
 ### 2. 角色管理
+
+还原修改读取成功后才替换当前角色的权限草稿和基线，失败保留勾选并允许重试。删除自定义角色要求关联用户数已确认且为零。
+
+权限树加载当前角色授权成功后，按可编辑叶子判断全选与清空。系统锁定和基线锁定项不参与计算。切换角色期间禁止沿用上一角色的授权状态。
 
 角色管理维护“角色 → 菜单 / 功能点”的授权关系。内置角色承担系统默认能力，自定义角色用于后续细分业务职责。授权变更会让拥有该角色的用户会话失效，下次请求需要重新登录获取新权限。
 

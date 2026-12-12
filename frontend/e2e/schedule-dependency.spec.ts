@@ -187,7 +187,10 @@ test('停用等待事件需确认且触发记录展示完整中文语义', async
   await expect(page.getByRole('dialog', { name: '停用调度任务' })).toContainText(
     '取消当前 2 条等待或触发中的事件',
   )
+  const run = row.getByRole('button', { name: '立即执行' })
+  await expect(run).toBeDisabled()
   await page.getByRole('button', { name: '取消' }).click()
+  await expect(run).toBeEnabled()
   expect(enabledCalls).toBe(0)
 
   await row.getByRole('button', { name: '更多' }).click()

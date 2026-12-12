@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useCommandGuard } from '@/composables/useCommandGuard'
 import { formatReturn, formatPercent, formatPercentPoints, marketValueClass } from '@/utils/marketValue'
 import { formatNumber, displayDirection, tinyValueHint } from '@/utils/numberFormat'
 import { downloadCsv } from '@/utils/csv'
@@ -390,7 +392,8 @@ const externalRunSummary = ref<RunSummary | null>(null)
 // 当前结果实际使用的评分方案 ref（P1-2）：doRun 用冻结 body、loadRun 用该 run params 写入；
 // 「查看买入当日榜单」以此为准（与回测口径一致），不用 mine 选择器值——避免加载公开/历史后选择器为空或仍 mine-A 时下钻错口径。
 const resultScoreRef = ref('')
-const runVisibilitySaving = ref(false)
+const confirmation = useScopedConfirmation()
+const runCommands = useCommandGuard()
 type RunViewSnapshot = {
   dateStart: string
   dateEnd: string
@@ -1031,41 +1034,42 @@ async function loadRun(id: string, summary?: RunSummary) {
 }
 
 // 删除当前选中的历史回测
+const runEditable = computed(() => !!selectedRun.value && !selectedRunReadonly.value
+  && !loading.value && !loadingRun.value && !historyError.value)
+const mayDeleteRun = computed(() => runEditable.value && hasPermission(auth.role, auth.permissions, 'backtest:delete'))
+const runAvailable = computed(() => runEditable.value && !runCommands.busy.value)
 async function removeCurrentRun() {
-  if (!selectedRun.value) return
+  const target = selectedRun.value
   const cur = selectedRunSummary.value
-  if (cur?.readonly) {
-    ElMessage.warning('公开回测记录为只读，不能删除')
-    return
-  }
-  const desc = cur ? `${cur.kind === 'strategy' ? '策略' : '评分验证'} ${formatDateOnly(cur.date_start)}~${formatDateOnly(cur.date_end)}` : selectedRun.value
-  try {
-    await ElMessageBox.confirm(`确认删除这次回测记录？\n${desc}\n删除后保留当前参数，便于重新运行。`, '删除历史回测', {
-      confirmButtonType: 'danger',
-      type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
-    })
-  } catch { return /* 取消 */ }
-  try {
-    const deletedRef = selectedRun.value
-    await deleteRun(deletedRef, pageErrorRequest)
-    invalidateRunViewOperation()
-    clearDisplayedRunResult()
-    nextRunSourceRef.value = ''
-    dirty.value = true
-    runHistory.value = runHistory.value.filter((r) => runKey(r) !== deletedRef && r.id !== deletedRef)
-    if (!(await loadHistory())) {
-      ElMessage.warning('记录已删除，但列表刷新失败，请稍后重试')
-      return
+  if (!cur) return
+  const desc = `${cur.kind === 'strategy' ? '策略' : '评分验证'} ${formatDateOnly(cur.date_start)}~${formatDateOnly(cur.date_end)}`
+  const current = () => selectedRun.value === target && selectedRunSummary.value === cur
+  await runCommands.run('delete', () => mayDeleteRun.value && current(), async () => {
+    try {
+      await deleteRun(target, pageErrorRequest)
+      if (selectedRun.value === target && !externalRunSummary.value && !loading.value) {
+        invalidateRunViewOperation()
+        clearDisplayedRunResult()
+        nextRunSourceRef.value = ''
+        dirty.value = true
+        selectedRun.value = ''
+      }
+      runHistory.value = runHistory.value.filter(r => runKey(r) !== target && r.id !== target)
+      if (!(await loadHistory())) {
+        ElMessage.warning('记录已删除，但列表刷新失败，请稍后重试')
+        return
+      }
+      ElMessage.success('记录已删除，参数已保留，可重新运行或选择其他记录')
+    } catch (e) {
+      ElMessage.error(getErrorMessage(e, '删除失败'))
     }
-    selectedRun.value = ''
-    ElMessage.success('记录已删除，参数已保留，可重新运行或选择其他记录')
-  } catch (e) {
-    ElMessage.error(getErrorMessage(e, '删除失败'))
-  }
+  }, () => confirmation.confirm(`确认删除这次回测记录？\n${desc}\n删除后保留当前参数，便于重新运行。`, '删除历史回测', {
+    confirmButtonType: 'danger', type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
+  }))
 }
 
 async function publishRunVisibility(visibility: Visibility) {
-  if (!selectedRun.value || selectedRunReadonly.value || runVisibilitySaving.value) return
+  if (!runAvailable.value) return
   if (visibility === selectedRunSummary.value?.visibility) return
   if (visibility === 'tenant' && !canPublishTenant.value) {
     ElMessage.warning('无权公开到租户')
@@ -1075,18 +1079,20 @@ async function publishRunVisibility(visibility: Visibility) {
     ElMessage.warning('无权公开到全体用户')
     return
   }
-  runVisibilitySaving.value = true
-  try {
-    const updated = await setRunVisibility(selectedRun.value, visibility, pageErrorRequest)
-    const idx = runHistory.value.findIndex((r) => r.id === updated.id || runKey(r) === selectedRun.value)
-    if (idx >= 0) runHistory.value[idx] = { ...runHistory.value[idx], ...updated }
-    ElMessage.success(visibility === 'private' ? '已设为私有' : '公开设置已更新')
-    await loadHistory()
-  } catch (e) {
-    ElMessage.error(getErrorMessage(e, '公开设置失败'))
-  } finally {
-    runVisibilitySaving.value = false
-  }
+  const target = selectedRun.value
+  const targetKind = kind.value
+  await runCommands.run('visibility', () => runEditable.value, async () => {
+    try {
+      const updated = await setRunVisibility(target, visibility, pageErrorRequest)
+      if (kind.value !== targetKind) return
+      const idx = runHistory.value.findIndex((r) => runKey(r) === target || r.id === target)
+      if (idx >= 0) runHistory.value[idx] = { ...runHistory.value[idx], ...updated }
+      ElMessage.success(visibility === 'private' ? '已设为私有' : '公开设置已更新')
+      await loadHistory()
+    } catch (e) {
+      ElMessage.error(getErrorMessage(e, '公开设置失败'))
+    }
+  })
 }
 
 async function reuseCurrentRunParams() {
@@ -1819,14 +1825,14 @@ const menuPageTitle = useMenuPageTitle()
             :readonly="selectedRunReadonly"
             :can-publish-tenant="canPublishTenant"
             :can-publish-public="canPublishPublic"
-            :saving="runVisibilitySaving"
+            :saving="!runAvailable"
             :reuse-visible="selectedRunReadonly"
             reuse-permission="backtest:run"
             :reuse-disabled="!activeRunRef"
             @publish="publishRunVisibility"
             @reuse="reuseCurrentRunParams"
           />
-          <el-button v-permission="'backtest:delete'" v-if="!selectedRunReadonly" type="danger" plain :disabled="!selectedRun" @click="removeCurrentRun">删除</el-button>
+          <el-button v-permission="'backtest:delete'" v-if="!selectedRunReadonly" type="danger" plain :disabled="!mayDeleteRun || !runAvailable" :loading="runCommands.isActive('delete')" @click="removeCurrentRun">删除</el-button>
           <!-- 浏览公开回测（R5/R6）：表格化浏览 tenant/public 回测 + 加载查看 + 复用参数重跑 -->
           <AppActionHint v-if="canViewBacktest" text="浏览租户/全体公开的历史回测，可加载查看或复用参数重跑" label="浏览公开回测">
             <el-button
@@ -2497,6 +2503,7 @@ const menuPageTitle = useMenuPageTitle()
     <PageSettingsDrawer
       v-model="settingsOpen"
       title="策略回测"
+      :resettable-session="!!chartPreferences.draftRatios.value"
       :dirty="isDirty || layoutDirty"
       page-key="backtest"
       :config="drawerConfig"

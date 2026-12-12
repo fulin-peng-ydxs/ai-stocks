@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useResultScope } from '@/composables/useResultScope'
 import { getErrorMessage } from '@/utils/error'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
@@ -307,6 +308,10 @@ watch(
   { deep: true, immediate: true },
 )
 
+const hasSessionOverrides = computed(() => cardSort.value !== DEFAULT_LIMIT_LADDER_CARD_SORT
+  || cardSortOrder.value !== DEFAULT_LIMIT_LADDER_CARD_SORT_ORDER
+  || JSON.stringify(filters.value) !== JSON.stringify(filtersFromLimitLadderPreference(DEFAULT_LIMIT_LADDER_PREFERENCE)))
+
 async function applySystemDefaults(): Promise<void> {
   restoringPageSession.value = true
   filters.value = filtersFromLimitLadderPreference(DEFAULT_LIMIT_LADDER_PREFERENCE)
@@ -498,8 +503,15 @@ function scheduleResultRefresh(): void {
   resultPolling.observe(true, limitLadderPollTaskKey(result.value))
 }
 
+const filterBar = ref<InstanceType<typeof LimitLadderFilterBar> | null>(null)
+const ladderScope = useResultScope(() => [tradeDate.value, filters.value])
+const canExport = computed(() => Boolean(tradeDate.value && !filterBar.value?.keywordPending && ladderScope.matches.value
+  && result.value?.has_snapshot && result.value.summary.stock_count > 0
+  && !loading.value && !error.value && !forbidden.value && !exporting.value))
+
 async function requestLadder(background: boolean, retryQueue = false): Promise<void> {
   if (!tradeDate.value) return
+  const requestedScope = ladderScope.capture()
   const sequence = ++requestSequence
   if (!background) {
     loading.value = true
@@ -511,6 +523,7 @@ async function requestLadder(background: boolean, retryQueue = false): Promise<v
       ? await getLimitLadder(tradeDate.value, filters.value, { retryQueue: true })
       : await getLimitLadder(tradeDate.value, filters.value)
     if (sequence !== requestSequence) return
+    ladderScope.accept(requestedScope)
     result.value = data
     forbidden.value = false
     if (background) error.value = ''
@@ -616,17 +629,18 @@ async function setCardSortOrder(next: LimitLadderCardSortOrder): Promise<void> {
 }
 
 async function exportCsv(): Promise<void> {
-  if (!tradeDate.value || exporting.value) return
+  if (!tradeDate.value || !canExport.value) return
+  const selection = filters.value
   exporting.value = true
   try {
-    const { blob, filename } = await exportLimitLadder(tradeDate.value, filters.value)
+    const { blob, filename } = await exportLimitLadder(tradeDate.value, selection)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = filename
     anchor.click()
     URL.revokeObjectURL(url)
-    ElMessage.success(`已按当前 ${filters.value.window} 日筛选口径导出`)
+    ElMessage.success(`已按当前 ${selection.window} 日筛选口径导出`)
   } catch (value) {
     ElMessage.error(getErrorMessage(value, '导出失败，请稍后重试'))
   } finally {
@@ -778,7 +792,7 @@ const menuPageTitle = useMenuPageTitle()
             >重算当日</el-button>
             <el-button
               :loading="exporting"
-              :disabled="!result?.has_snapshot"
+              :disabled="!canExport"
               data-testid="limit-ladder-export"
               @click="exportCsv"
             >导出 CSV</el-button>
@@ -786,6 +800,7 @@ const menuPageTitle = useMenuPageTitle()
           </AppControlRow>
         </div>
         <LimitLadderFilterBar
+          ref="filterBar"
           v-if="tradeDate"
           :filters="filters"
           :trade-date="tradeDate"
@@ -898,6 +913,7 @@ const menuPageTitle = useMenuPageTitle()
       <PageSettingsDrawer
         v-model="settingsOpen"
         title="连板天梯"
+        :resettable-session="hasSessionOverrides"
         :dirty="isDirty || pageSettingsDirty"
         page-key="limit-ladder"
         :config="drawerConfig"

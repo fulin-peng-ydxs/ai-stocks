@@ -867,13 +867,34 @@ describe('BacktestView 历史区「浏览公开回测」（T5）', () => {
     vi.mocked(backtestApi.setRunVisibility).mockRejectedValueOnce(failure)
     await vm.publishRunVisibility('private')
     expect(error).toHaveBeenLastCalledWith(businessReason ?? '公开设置失败')
-    expect(vm.runVisibilitySaving).toBe(false)
+    expect(vm.runAvailable).toBe(true)
     expect(backtestApi.setRunVisibility).toHaveBeenCalledWith('run_ref_1', 'private', { skipGlobalError: true })
     vi.mocked(backtestApi.getRun).mockRejectedValueOnce(failure)
     await vm.reuseCurrentRunParams()
     expect(error).toHaveBeenLastCalledWith(businessReason ?? '复用参数失败')
     expect(vm.loading).toBe(false)
     expect(vm.selectedRun).toBe('run_ref_1')
+    wrapper.unmount()
+  })
+
+  it('确认期间切换记录不删除，发布期间切换只更新原记录', async () => {
+    const wrapper = await mountView()
+    const vm = wrapper.vm as any
+    vm.runHistory = ['b', 'a'].map(id => ({ id, run_ref: id, readonly: false, kind: 'strategy', visibility: 'tenant' }))
+    vm.selectedRun = 'a'
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const removing = vm.removeCurrentRun()
+    vm.selectedRun = 'b'
+    await removing
+    expect(backtestApi.deleteRun).not.toHaveBeenCalled()
+    vm.selectedRun = 'a'
+    vi.mocked(backtestApi.setRunVisibility).mockResolvedValueOnce({ id: 'a', visibility: 'private' } as any)
+    vi.mocked(backtestApi.listRuns).mockRejectedValueOnce(new Error('刷新失败'))
+    const publishing = vm.publishRunVisibility('private')
+    vm.selectedRun = 'b'
+    await publishing
+    expect(vm.runHistory[0]).toMatchObject({ id: 'b', visibility: 'tenant' })
+    expect(vm.selectedRun).toBe('b')
     wrapper.unmount()
   })
 

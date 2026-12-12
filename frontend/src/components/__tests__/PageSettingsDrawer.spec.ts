@@ -298,6 +298,17 @@ describe('PageSettingsDrawer', () => {
     vi.useRealTimers()
   })
 
+  it('无覆盖时恢复默认不可用，存在可还原会话时可用', async () => {
+    const { wrapper } = mountDrawer()
+    const reset = wrapper.get('.ps-reset')
+    expect(reset.attributes('disabled')).toBeDefined()
+    await reset.trigger('click')
+    expect(wrapper.emitted('reset')).toBeUndefined()
+    await wrapper.setProps({ resettableSession: true })
+    expect(reset.attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('恢复默认同时清除抽屉自身偏好、未完成搜索草稿并继续触发页面重置', async () => {
     login()
     vi.useFakeTimers()

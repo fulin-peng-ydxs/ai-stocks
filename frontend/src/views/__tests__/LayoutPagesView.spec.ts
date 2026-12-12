@@ -74,7 +74,21 @@ describe('页面布局操作闭环', () => {
   })
   afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
+  it('没有页面配置和个人覆盖时禁用重置，触发事件也不确认或写入', async () => {
+    await mountPage()
+    expect(button('恢复页面系统默认').props('disabled')).toBe(true)
+    button('恢复页面系统默认').vm.$emit('click')
+    await selectTab('report')
+    expect(button('清除用户覆盖').props('disabled')).toBe(true)
+    button('清除用户覆盖').vm.$emit('click')
+    expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+    expect(api.resetLayoutConfig).not.toHaveBeenCalled()
+  })
+
   it('恢复默认从确认开始锁定上下文，防止重复或与保存交叉执行', async () => {
+    api.getLayoutPageConfig.mockResolvedValueOnce({
+      ...pageConfig('limit-ladder'), config: { schemaVersion: 1, values: { density: 'compact' } },
+    })
     await mountPage()
     const confirm = deferred<ConfirmationResult>()
     vi.mocked(ElMessageBox.confirm).mockReturnValueOnce(confirm.promise)
@@ -98,6 +112,9 @@ describe('页面布局操作闭环', () => {
   })
 
   it('取消恢复不写库，恢复请求失败后解除忙态且不误报成功', async () => {
+    api.getLayoutPageConfig.mockResolvedValueOnce({
+      ...pageConfig('limit-ladder'), config: { schemaVersion: 1, values: { density: 'compact' } },
+    })
     await mountPage()
     vi.mocked(ElMessageBox.confirm).mockRejectedValueOnce('cancel')
     await button('恢复页面系统默认').trigger('click')
@@ -114,6 +131,9 @@ describe('页面布局操作闭环', () => {
     await mountPage()
     const request = deferred<LayoutPageConfig>()
     api.getLayoutPageConfig.mockReturnValueOnce(request.promise)
+    api.getLayoutUserConfig.mockResolvedValueOnce({
+      ...pageConfig('limit-ladder'), config: { schemaVersion: 1, values: { density: 'compact' } },
+    })
     await selectTab('report')
     expect(wrapper.text()).toContain('正在校验布局配置')
     expect(wrapper.text()).not.toContain('均通过校验')

@@ -80,6 +80,40 @@ const BUILTIN_RESOURCE = {
 describe('角色页 loadAll error+retry 闭环', () => {
   beforeEach(() => { vi.clearAllMocks() })
 
+  it('全选和清空只在可编辑叶子会发生变化时启用', async () => {
+    ;(menuApi.listMenus as ReturnType<typeof vi.fn>).mockResolvedValue([MENU])
+    ;(menuApi.listResources as ReturnType<typeof vi.fn>).mockResolvedValue([])
+    ;(roleApi.listRoles as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'test', code: 'normal', kind: 'custom', name: '普通', is_locked: false, is_builtin: false },
+    ])
+    ;(roleApi.getRoleGrants as ReturnType<typeof vi.fn>).mockResolvedValue({ menu_ids: [], resource_ids: [] })
+    const w = await mountView(RoleManageView)
+    const btn = (label: string) => w.findAll('button').find(b => b.text() === label)!
+    expect(btn('清空').element.disabled).toBe(true)
+    await btn('全选').trigger('click')
+    expect(btn('全选').element.disabled).toBe(true)
+    const vm = w.vm as any
+    vm.activeRole.member_count = 1
+    expect(vm.canRemoveRole).toBe(false)
+    await vm.removeRole()
+    expect(roleApi.deleteRole).not.toHaveBeenCalled()
+    vm.activeRole.member_count = 0
+    expect(vm.canRemoveRole).toBe(true)
+    vi.mocked(roleApi.getRoleGrants).mockRejectedValueOnce(new Error('暂时无法读取'))
+    await vm.resetGrants()
+    expect(vm.dirty).toBe(true)
+    expect(btn('全选').element.disabled).toBe(true)
+    expect(btn('还原修改').element.disabled).toBe(false)
+    await vm.resetGrants()
+    expect(vm.dirty).toBe(false)
+    expect(btn('清空').element.disabled).toBe(true)
+    await btn('全选').trigger('click')
+    await btn('清空').trigger('click')
+    expect(btn('全选').element.disabled).toBe(false)
+    expect(btn('清空').element.disabled).toBe(true)
+    w.unmount()
+  })
+
   it('系统内置标签统一展示在角色名称后面', async () => {
     ;(menuApi.listMenus as ReturnType<typeof vi.fn>).mockResolvedValue([])
     ;(menuApi.listResources as ReturnType<typeof vi.fn>).mockResolvedValue([])

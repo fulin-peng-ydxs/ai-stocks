@@ -1502,6 +1502,7 @@ onBeforeUnmount(() => {
     <PageSettingsDrawer
       v-model="settingsOpen"
       title="个股详情"
+      :resettable-session="!!chartPreferences.draftRatios.value"
       :dirty="isDirty || layoutDirty"
       page-key="stock-detail"
       :config="drawerConfig"

@@ -249,12 +249,22 @@ function componentRowActions(row: ComponentRow): AppRowAction[] {
   ]
 }
 
+const pendingPolicies = ref(new Set<string>())
+function policyBusy(field: string) {
+  return pendingPolicies.value.has(`${selectedKind.value}.${field}`)
+}
+function canResetPolicy(field: string) {
+  return !policyLoading.value && !policyError.value && !policyBusy(field)
+    && policyMap.value.get(`${selectedKind.value}.${field}`)?.overridden === true
+}
+
 function fieldPolicyRowActions(row: ConfigurableField): AppRowAction[] {
   return [
     {
       key: 'reset',
       label: '恢复默认',
       permission: 'layout:field-policy',
+      disabled: !canResetPolicy(row.key),
       onClick: () => resetField(row.key),
     },
   ]
@@ -273,7 +283,9 @@ function fieldAllowedLayers(row: ConfigurableField): ComponentConfigLayer[] {
 /** 更新某字段可覆盖范围并即时刷新 policyMap（写后端 layout_field_policy）。 */
 async function persistPolicy(field: string, layers: ComponentConfigLayer[]): Promise<void> {
   const kind = selectedKind.value
-  if (!kind) return
+  if (!kind || policyBusy(field) || policyLoading.value || policyError.value) return
+  const key = `${kind}.${field}`
+  pendingPolicies.value.add(key)
   try {
     const rec = await saveFieldPolicy({ componentKind: kind, field, allowedLayers: layers }, pageErrorRequest)
     const next = new Map(policyMap.value)
@@ -282,7 +294,9 @@ async function persistPolicy(field: string, layers: ComponentConfigLayer[]): Pro
     ElMessage.success('可覆盖范围已更新')
   } catch (e) {
     ElMessage.error(getErrorMessage(e, '可覆盖范围保存失败，请稍后重试'))
-    void loadPolicies() // 失败回拉，撤销 UI 乐观态
+    await loadPolicies()
+  } finally {
+    pendingPolicies.value.delete(key)
   }
 }
 
@@ -299,7 +313,7 @@ function onLayersChange(field: string, layers: ComponentConfigLayer[]): void {
 
 /** 恢复某字段为代码最大集（后端按空数组重置）。 */
 function resetField(field: string): void {
-  void persistPolicy(field, [])
+  if (canResetPolicy(field)) void persistPolicy(field, [])
 }
 function sizeText(meta: ComponentRow, key: 'W' | 'H'): string {
   const min = meta[`min${key}`]
@@ -499,6 +513,7 @@ const menuPageTitle = useMenuPageTitle()
                   <el-checkbox-group
                     v-permission="'layout:field-policy'"
                     :model-value="fieldAllowedLayers(row)"
+                    :disabled="policyLoading || !!policyError || policyBusy(row.key)"
                     @change="(v: ComponentConfigLayer[]) => onLayersChange(row.key, v)"
                   >
                     <el-checkbox

@@ -1491,6 +1491,7 @@ const menuPageTitle = useMenuPageTitle()
       <PageSettingsDrawer
         v-model="settingsOpen"
         title="板块行情"
+        :resettable-session="!!chartPreferences.draftRatios.value"
         :dirty="isDirty || layoutDirty"
         page-key="sectors"
         :config="drawerConfig"

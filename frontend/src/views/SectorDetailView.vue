@@ -732,6 +732,7 @@ onMounted(async () => {
         v-model="settingsOpen"
         title="板块详情"
         page-key="sectors-detail"
+        :resettable-session="!!chartPreferences.draftRatios.value"
         :dirty="pageDirty"
         :config="drawerConfig"
         :business-visible="true"

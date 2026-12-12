@@ -71,6 +71,9 @@ describe('视觉预设字段边界', () => {
     try {
       await flushPromises()
       const button = (text: string) => wrapper.findAll('button').find((item) => item.text() === text)!
+      const vm = wrapper.vm as any
+      vm.buildExport()
+      expect(vm.exportText).toContain('layout-presets')
       await button('编辑').trigger('click')
       await flushPromises()
       const numberInputs = wrapper.findAll('input[role="spinbutton"]')
@@ -79,6 +82,9 @@ describe('视觉预设字段边界', () => {
       await numberInputs[1].trigger('blur')
       await button('保存').trigger('click')
       await flushPromises()
+      expect(vm.exportText).toBe('')
+      vm.buildExport()
+      expect(JSON.parse(vm.exportText).presets[0].config.values['tokens.shared.controlRadius']).toBe(9)
       expect(api.saveLayoutPreset.mock.lastCall?.[0].enabled).toBe(false)
       expect(api.saveLayoutPreset.mock.lastCall?.[0].config.values['tokens.shared.controlRadius']).toBe(9)
       await button('编辑').trigger('click')

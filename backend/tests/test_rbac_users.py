@@ -105,11 +105,15 @@ def test_list_forbidden_for_normal_user(client, env):
     assert r.status_code == 403 and r.json()["code"] == 4030
 
 
-def test_list_allowed_for_tenant_admin(client, env):
+def test_list_allowed_for_tenant_admin(client, env, monkeypatch):
+    from backend.config.settings import get_settings
+
+    monkeypatch.setattr(get_settings().auth, "min_password_len", 11)
     tid = env.mk_tenant()
     ta = env.mk_user(tid, ROLE_TENANT_ADMIN)
     r = client.get("/api/users", headers=_tok(ta, tid))
     assert r.status_code == 200
+    assert r.json()["data"]["min_password_len"] == 11
 
 
 # ── 逻辑删除（软删）──

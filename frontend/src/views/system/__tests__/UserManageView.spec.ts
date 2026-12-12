@@ -196,6 +196,34 @@ afterEach(() => {
 })
 
 describe('UserManageView 字典颜色', () => {
+  it('按服务端长度和字母数字策略校验，拒绝无效密码及重复重置', async () => {
+    const wrapper = await mountView()
+    const vm = wrapper.vm as any
+    vm.minPasswordLength = 10
+    vm.openReset(vm.list[0])
+    for (const pwd of ['aaa12345', '1234567890', 'abcdefghij']) {
+      vm.resetForm = { pwd, confirm: pwd }
+      expect(vm.canResetPassword).toBe(false)
+      await vm.confirmReset()
+    }
+    expect(userApi.resetUserPassword).not.toHaveBeenCalled()
+    vm.resetForm = { pwd: 'abcdef1234', confirm: 'abcdef1234' }
+    expect(vm.canResetPassword).toBe(true)
+    await Promise.all([vm.confirmReset(), vm.confirmReset()])
+    expect(userApi.resetUserPassword).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('租户管理员直接调用也不能解锁或删除系统用户', async () => {
+    const wrapper = await mountView('tenant_admin')
+    const vm = wrapper.vm as any
+    await vm.changeStatus(vm.list[0], 'unlock')
+    await vm.removeUser(vm.list[0])
+    expect(userApi.setUserStatus).not.toHaveBeenCalled()
+    expect(userApi.deleteUser).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('重置筛选恢复页面默认值且只重新查询一次', async () => {
     const wrapper = await mountView()
     const reset = wrapper.findAll('button').find((button) => button.text() === '重置筛选')!

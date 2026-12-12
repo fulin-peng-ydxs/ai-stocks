@@ -40,6 +40,7 @@ const props = withDefaults(defineProps<{
   modelValue: boolean
   title?: string
   dirty?: boolean
+  resettableSession?: boolean
   /** 传入则自动渲染「布局」+「组件设置」段（pageKey 用于查 registry 的组件元数据）。 */
   pageKey?: string
   config?: DrawerConfig
@@ -209,16 +210,20 @@ function toggleAllSections(): void {
 const componentSettings = ref<InstanceType<typeof ComponentAutoSettings>>()
 watch(() => props.modelValue, () => componentSettings.value?.resetSearchDrafts())
 
+const resetsKline = computed(() => {
+  const entry = props.pageKey ? getPageEntry(props.pageKey) : undefined
+  return entry?.layout.slots.some(slot => applicableComponentFields(entry, slot.id, 'user')
+    .some(field => field.key === 'klineRangePreferences'))
+})
+const canReset = computed(() => Boolean(props.dirty || props.resettableSession
+  || drawerPreferences.hasOverrides(props.pageKey) || componentSettings.value?.hasSearchDrafts
+  || (resetsKline.value && klinePreferences.isDirty.value)))
+
 function handleReset(): void {
+  if (!canReset.value) return
   componentSettings.value?.resetSearchDrafts()
   drawerPreferences.reset(props.pageKey)
-  const entry = props.pageKey ? getPageEntry(props.pageKey) : undefined
-  if (entry?.layout.slots.some((slot) => (
-    applicableComponentFields(entry, slot.id, 'user')
-      .some((field) => field.key === 'klineRangePreferences')
-  ))) {
-    klinePreferences.reset()
-  }
+  if (resetsKline.value) klinePreferences.reset()
   emit('reset')
 }
 </script>
@@ -352,7 +357,7 @@ function handleReset(): void {
           <slot />
       </template>
     <template #footer>
-      <el-button class="ps-reset" data-testid="page-settings-reset" @click="handleReset">恢复默认</el-button>
+      <el-button class="ps-reset" data-testid="page-settings-reset" :disabled="!canReset" @click="handleReset">恢复默认</el-button>
     </template>
   </PageDrawer>
 </template>

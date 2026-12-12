@@ -111,7 +111,7 @@ import {
 import { useRemoteLayoutConfig } from '@/composables/useRemoteLayoutConfig'
 import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/utils/permission'
-import { confirmProfileVisibilityReduction } from '@/utils/assetVisibility'
+import { useProfileCommands } from '@/composables/useProfileCommands'
 import type { AppRowAction } from '@/components/rowActions'
 import type { AssetBrowseParams, ProfileSummary } from '@/components/asset-search/types'
 
@@ -850,7 +850,6 @@ const editName = ref('')
 const items = ref<ScoreItem[]>([])
 const includeSt = ref(true)
 const saving = ref(false)
-const visibilitySaving = ref(false)
 const isNew = ref(false)
 const profileReadonly = ref(false)
 const profileVisibility = ref<'private' | 'tenant' | 'public'>('private')
@@ -1097,7 +1096,7 @@ function removeBand(item: ScoreItem, i: number) {
 }
 
 async function save() {
-  if (!scoreFormChanged.value) return
+  if (scoreCommands.busy.value || saving.value || !scoreFormChanged.value) return
   if (profileReadonly.value) {
     ElMessage.warning('公开方案为只读，请先复制为自己的方案')
     return
@@ -1139,46 +1138,33 @@ async function save() {
 }
 
 async function remove() {
-  if (!curRef.value || profileReadonly.value) return
-  try {
-    await ElMessageBox.confirm(`确认删除方案「${editName.value}」？`, '提示', { confirmButtonType: 'danger', type: 'warning' })
-  } catch { return }
-  await deleteScoreProfile(curRef.value)
-  ElMessage.success('已删除')
-  newProfile()
-  // 删除后只经组件 reload 刷新 mine 列表并回写（内部 emit ready → onScoreReady → profiles.value），不再并行 loadProfiles()。
-  await scoreSelectRef.value?.reload()
+  await scoreCommands.run('delete', async (target, current) => {
+    await deleteScoreProfile(target)
+    if (!current()) return
+    ElMessage.success('已删除')
+    newProfile()
+    await scoreSelectRef.value?.reload()
+  })
 }
 
+const scoreCommands = useProfileCommands(() => ({
+  deletable: hasPermission(auth.role, auth.permissions, 'score-profile:delete'),
+  ref: curRef.value, name: editName.value || '当前方案', visibility: profileVisibility.value,
+  editable: !isNew.value && !profileReadonly.value && !profileDetailLoading.value && !saving.value,
+  tenant: canPublishTenant.value, public: canPublishPublic.value,
+}))
+
 async function publishScoreProfile(visibility: 'private' | 'tenant' | 'public') {
-  if (!curRef.value || profileReadonly.value || visibilitySaving.value) return
-  if (visibility === profileVisibility.value) return
-  if (visibility === 'tenant' && !canPublishTenant.value) {
-    ElMessage.warning('无权公开到租户')
-    return
-  }
-  if (visibility === 'public' && !canPublishPublic.value) {
-    ElMessage.warning('无权公开到全体用户')
-    return
-  }
-  if (!await confirmProfileVisibilityReduction(
-    editName.value || '当前方案',
-    profileVisibility.value,
-    visibility,
-  )) return
-  visibilitySaving.value = true
-  try {
-    const p = await setScoreProfileVisibility(curRef.value, visibility)
-    profileVisibility.value = p.visibility || visibility
-    const affected = p.affected_run_count || 0
+  await scoreCommands.run(visibility, async (target, current) => {
+    const updated = await setScoreProfileVisibility(target, visibility)
+    if (!current()) return
+    profileVisibility.value = updated.visibility || visibility
+    const affected = updated.affected_run_count || 0
     ElMessage.success(affected
       ? `可见性已更新，并同步收窄 ${affected} 条关联回测`
       : visibility === 'private' ? '已设为私有' : '公开设置已更新')
-    // 发布后只经组件 reload 刷新 mine 列表并回写，不再并行 loadProfiles()。
     await scoreSelectRef.value?.reload()
-  } finally {
-    visibilitySaving.value = false
-  }
+  })
 }
 
 // C8：复制由后端生成唯一 id、名称默认「原名 副本」，返回新标识供选中
@@ -1278,7 +1264,6 @@ const tEditName = ref('')
 const tIsNew = ref(false)
 const tReadonly = ref(false)
 const tVisibility = ref<'private' | 'tenant' | 'public'>('private')
-const tVisibilitySaving = ref(false)
 const buyLogic = ref<'AND' | 'OR'>('AND')
 const sellLogic = ref<'AND' | 'OR'>('OR')
 const buyConds = ref<TradeCond[]>([])
@@ -1483,7 +1468,7 @@ function tradeVersionRowActions(v: TradeProfileVersion): AppRowAction[] {
   ]
 }
 async function saveTrade() {
-  if (!tradeFormChanged.value) return
+  if (tradeCommands.busy.value || tSaving.value || !tradeFormChanged.value) return
   if (tReadonly.value) { ElMessage.warning('公开方案为只读，请先复制为自己的方案'); return }
   if (!tEditName.value) { ElMessage.warning('请填写方案名称'); return }
   if (!buyConds.value.some(itemEnabled)) { ElMessage.warning('请至少启用一个买入条件'); return }
@@ -1515,45 +1500,33 @@ async function saveTrade() {
   } catch { /* 拦截器已提示 */ } finally { tSaving.value = false }
 }
 async function removeTrade() {
-  if (!tCurRef.value || tReadonly.value) return
-  try {
-    await ElMessageBox.confirm(`确认删除买卖方案「${tEditName.value}」？`, '提示', { confirmButtonType: 'danger', type: 'warning' })
-  } catch { return }
-  await deleteTradeProfile(tCurRef.value)
-  ElMessage.success('已删除'); newTradeProfile()
-  // 删除后只经组件 reload 刷新 mine 列表并回写（内部 emit ready → onTradeReady → tProfiles.value），不再并行 loadTradeProfiles()。
-  await tradeSelectRef.value?.reload()
+  await tradeCommands.run('delete', async (target, current) => {
+    await deleteTradeProfile(target)
+    if (!current()) return
+    ElMessage.success('已删除')
+    newTradeProfile()
+    await tradeSelectRef.value?.reload()
+  })
 }
 
+const tradeCommands = useProfileCommands(() => ({
+  deletable: hasPermission(auth.role, auth.permissions, 'trade-profile:delete'),
+  ref: tCurRef.value, name: tEditName.value || '当前方案', visibility: tVisibility.value,
+  editable: !tIsNew.value && !tReadonly.value && !tDetailLoading.value && !tSaving.value,
+  tenant: canTradePublishTenant.value, public: canTradePublishPublic.value,
+}))
+
 async function publishTradeProfile(visibility: 'private' | 'tenant' | 'public') {
-  if (!tCurRef.value || tReadonly.value || tVisibilitySaving.value) return
-  if (visibility === tVisibility.value) return
-  if (visibility === 'tenant' && !canTradePublishTenant.value) {
-    ElMessage.warning('无权公开到租户')
-    return
-  }
-  if (visibility === 'public' && !canTradePublishPublic.value) {
-    ElMessage.warning('无权公开到全体用户')
-    return
-  }
-  if (!await confirmProfileVisibilityReduction(
-    tEditName.value || '当前方案',
-    tVisibility.value,
-    visibility,
-  )) return
-  tVisibilitySaving.value = true
-  try {
-    const p = await setTradeProfileVisibility(tCurRef.value, visibility)
-    tVisibility.value = p.visibility || visibility
-    const affected = p.affected_run_count || 0
+  await tradeCommands.run(visibility, async (target, current) => {
+    const updated = await setTradeProfileVisibility(target, visibility)
+    if (!current()) return
+    tVisibility.value = updated.visibility || visibility
+    const affected = updated.affected_run_count || 0
     ElMessage.success(affected
       ? `可见性已更新，并同步收窄 ${affected} 条关联回测`
       : visibility === 'private' ? '已设为私有' : '公开设置已更新')
-    // 发布后只经组件 reload 刷新 mine 列表并回写，不再并行 loadTradeProfiles()。
     await tradeSelectRef.value?.reload()
-  } finally {
-    tVisibilitySaving.value = false
-  }
+  })
 }
 // C8：复制由后端生成唯一 id、名称默认「原名 副本」，返回新标识供选中
 async function copyCurrentTradeProfile(version?: number) {
@@ -1892,7 +1865,7 @@ watch(activeTab, (tab) => { initActivePage(tab) })
                   :readonly="profileReadonly"
                   :can-publish-tenant="canPublishTenant"
                   :can-publish-public="canPublishPublic"
-                  :saving="visibilitySaving"
+                  :saving="!scoreCommands.available.value"
                   :copy-visible="profileReadonly"
                   copy-permission="score-profile:save"
                   @publish="publishScoreProfile"
@@ -1900,8 +1873,8 @@ watch(activeTab, (tab) => { initActivePage(tab) })
                 />
                 <span class="wsum" :class="{ bad: weightSum !== 100 }">权重合计 {{ formatPercent(weightSum, { input: 'percent' }) }}</span>
                 <div class="spacer" />
-                <el-button v-permission="'score-profile:save'" :disabled="profileReadonly || !scoreFormChanged" :loading="saving" type="primary" @click="save">保存</el-button>
-                <el-button v-permission="'score-profile:delete'" v-if="curId && !isNew && !profileReadonly" type="danger" plain @click="remove">删除</el-button>
+                <el-button v-permission="'score-profile:save'" :disabled="profileReadonly || scoreCommands.busy.value || !scoreFormChanged" :loading="saving" type="primary" @click="save">保存</el-button>
+                <el-button v-permission="'score-profile:delete'" v-if="curId && !isNew && !profileReadonly" type="danger" plain :loading="scoreCommands.isActive('delete')" :disabled="!scoreCommands.available.value" @click="remove">删除</el-button>
               </div>
 
               <AppControlRow class="score-profile-options">
@@ -2328,15 +2301,15 @@ watch(activeTab, (tab) => { initActivePage(tab) })
                 :readonly="tReadonly"
                 :can-publish-tenant="canTradePublishTenant"
                 :can-publish-public="canTradePublishPublic"
-                :saving="tVisibilitySaving"
+                :saving="!tradeCommands.available.value"
                 :copy-visible="tReadonly"
                 copy-permission="trade-profile:save"
                 @publish="publishTradeProfile"
                 @copy="copyCurrentTradeProfile"
               />
               <div class="spacer" />
-              <el-button v-permission="'trade-profile:save'" :disabled="tReadonly || !tradeFormChanged" :loading="tSaving" type="primary" @click="saveTrade">保存</el-button>
-              <el-button v-permission="'trade-profile:delete'" v-if="tCurId && !tIsNew && !tReadonly" type="danger" plain @click="removeTrade">删除</el-button>
+              <el-button v-permission="'trade-profile:save'" :disabled="tReadonly || tradeCommands.busy.value || !tradeFormChanged" :loading="tSaving" type="primary" @click="saveTrade">保存</el-button>
+              <el-button v-permission="'trade-profile:delete'" v-if="tCurId && !tIsNew && !tReadonly" type="danger" plain :loading="tradeCommands.isActive('delete')" :disabled="!tradeCommands.available.value" @click="removeTrade">删除</el-button>
             </div>
 
             <!-- 详情加载态/失败态（P1-2）：失败已回滚选中值，编辑器保留旧内容 -->

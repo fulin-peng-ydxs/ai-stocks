@@ -63,7 +63,7 @@ test.describe('板块数据质量恢复', () => {
         body: JSON.stringify({
           code: 0,
           msg: 'ok',
-          data: { summary: [], total: 0, page: 1, size: 20, list: [] },
+          data: { summary: [], total: 0, batch_open_count: 1, page: 1, size: 20, list: [] },
         }),
       })
     })
@@ -98,7 +98,14 @@ test.describe('板块数据质量恢复', () => {
 
     await openPageAndWaitForHeading(page, '/data/quality', '数据质量')
     const verifyButton = page.getByRole('button', { name: '立即质检', exact: true })
+    const batch = page.getByRole('button', { name: '一键恢复', exact: true })
+    await expect(batch).toBeDisabled()
+    const code = page.getByPlaceholder('个股/指数/板块代码或名称')
+    await code.fill('600000')
+    await code.press('Enter')
+    await expect(batch).toBeEnabled()
     await verifyButton.click()
+    await expect(batch).toBeDisabled()
 
     await expect(verifyButton).toBeDisabled()
     await expect(page.getByText('质检任务已提交，可在「数据采集 › 任务中心」查看进度', {
@@ -108,6 +115,7 @@ test.describe('板块数据质量恢复', () => {
 
     await expect(page.getByText('质检扫描失败', { exact: true })).toBeVisible()
     await expect(verifyButton).toBeEnabled()
+    await expect(batch).toBeEnabled()
     expect(taskReads).toBeGreaterThanOrEqual(2)
     expect(consoleIssues).toEqual([])
   })

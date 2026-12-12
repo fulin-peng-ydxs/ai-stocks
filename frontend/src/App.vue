@@ -72,6 +72,7 @@ const {
   effectivePercent: displayScalePercent,
   setMode: setDisplayScaleMode,
   setCustomPercent: setDisplayScalePercent,
+  canReset: canResetDisplayScale,
   reset: resetDisplayScale,
   syncPreference: syncDisplayScalePreference,
 } = useDisplayScale()
@@ -737,7 +738,7 @@ async function onLogout() {
           </div>
           <div class="display-scale-foot">
             <span>{{ displayScaleMode === 'auto' ? `已按当前屏幕自动调整为 ${displayScalePercent}%` : '已使用自定义比例' }}</span>
-            <el-button text type="primary" @click="resetDisplayScale">恢复100%</el-button>
+            <el-button text type="primary" :disabled="!canResetDisplayScale" @click="resetDisplayScale">恢复100%</el-button>
           </div>
         </SettingsGroup>
 

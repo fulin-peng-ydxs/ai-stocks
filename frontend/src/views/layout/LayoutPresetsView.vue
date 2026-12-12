@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useCommandGuard } from '@/composables/useCommandGuard'
 import HelpHint from '@/components/HelpHint.vue'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
@@ -142,7 +144,12 @@ const {
   captureBaseline: capturePresetBaseline,
 } = useFormChangeTracker(presetSubmitPayload)
 
+const confirmation = useScopedConfirmation()
+const presetCommands = useCommandGuard()
+const presetBusy = computed(() => presetSaving.value || importSaving.value || presetCommands.busy.value)
 async function reloadPresets() {
+  if (loading.value) return
+  exportText.value = ''
   loading.value = true
   loadError.value = ''
   try {
@@ -175,7 +182,7 @@ function openEditPreset(row: LayoutPresetRecord) {
 }
 
 async function submitPreset() {
-  if (!presetFormChanged.value) return
+  if (presetBusy.value || !presetFormChanged.value) return
   if (!presetForm.key.trim() || !presetForm.name.trim()) {
     ElMessage.warning('请填写预设标识和名称')
     return
@@ -201,25 +208,27 @@ async function submitPreset() {
   }
 }
 
+function canModifyPreset(row: LayoutPresetRecord, action: 'toggle' | 'delete') {
+  return !loading.value && !loadError.value && !presetSaving.value && !importSaving.value
+    && presets.value.includes(row) && (action === 'toggle' ? row.key !== DEFAULT_LAYOUT_PRESET : !row.is_builtin)
+}
 async function togglePreset(row: LayoutPresetRecord) {
-  await saveLayoutPreset({
-    key: row.key,
-    name: row.name,
-    description: row.description,
-    enabled: !row.enabled,
-    is_builtin: row.is_builtin,
-    config: row.config,
+  await presetCommands.run(`toggle:${row.key}`, () => canModifyPreset(row, 'toggle'), async () => {
+    await saveLayoutPreset({
+      key: row.key, name: row.name, description: row.description,
+      enabled: !row.enabled, is_builtin: row.is_builtin, config: row.config,
+    })
+    await reloadPresets()
   })
-  await reloadPresets()
 }
 
 async function removePreset(row: LayoutPresetRecord) {
-  try {
-    await ElMessageBox.confirm(`确认删除预设「${row.name}」？`, '删除预设', { confirmButtonType: 'danger', type: 'warning' })
-  } catch { return }
-  await deleteLayoutPreset(row.key)
-  ElMessage.success('已删除')
-  await reloadPresets()
+  await presetCommands.run(`delete:${row.key}`, () => canModifyPreset(row, 'delete'), async () => {
+    await deleteLayoutPreset(row.key)
+    ElMessage.success('已删除')
+    await reloadPresets()
+  }, () => confirmation.confirm(`确认删除预设「${row.name}」？`, '删除预设',
+    { confirmButtonType: 'danger', type: 'warning' }))
 }
 
 function presetRowActions(row: LayoutPresetRecord): AppRowAction[] {
@@ -235,7 +244,8 @@ function presetRowActions(row: LayoutPresetRecord): AppRowAction[] {
       label: row.enabled ? '停用' : '启用',
       type: row.enabled ? 'danger' : 'success',
       permission: 'layout:preset-manage',
-      disabled: row.key === DEFAULT_LAYOUT_PRESET,
+      disabled: presetCommands.busy.value || !canModifyPreset(row, 'toggle'),
+      loading: presetCommands.isActive(`toggle:${row.key}`),
       tooltip: row.key === DEFAULT_LAYOUT_PRESET ? '默认视觉预设承担外观兜底，不能停用' : undefined,
       onClick: () => togglePreset(row),
     },
@@ -244,7 +254,8 @@ function presetRowActions(row: LayoutPresetRecord): AppRowAction[] {
       label: '删除',
       type: 'danger',
       permission: 'layout:preset-manage',
-      disabled: row.is_builtin,
+      disabled: presetCommands.busy.value || !canModifyPreset(row, 'delete'),
+      loading: presetCommands.isActive(`delete:${row.key}`),
       tooltip: row.is_builtin ? '系统内置预设不可删除' : undefined,
       placement: 'more',
       onClick: () => removePreset(row),
@@ -252,12 +263,15 @@ function presetRowActions(row: LayoutPresetRecord): AppRowAction[] {
   ]
 }
 
+const canBuildExport = computed(() => !loading.value && !loadError.value && !presetBusy.value && presets.value.length > 0)
 function buildExport() {
+  if (!canBuildExport.value) return
   exportText.value = JSON.stringify({ type: 'layout-presets', presets: presets.value }, null, 2)
 }
 
 function downloadExport() {
-  if (!exportText.value) buildExport()
+  if (!canBuildExport.value) return
+  if (!exportText.value.trim()) buildExport()
   const blob = new Blob([exportText.value], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -276,7 +290,8 @@ function onImportFile(e: Event) {
 }
 
 async function importPresets() {
-  if (importSaving.value || !importText.value.trim()) return
+  if (presetBusy.value || loading.value || !importText.value.trim()) return
+  let changed = false
   importSaving.value = true
   try {
     const parsed = JSON.parse(importText.value)
@@ -299,6 +314,10 @@ async function importPresets() {
         return
       }
     }
+    if (!incoming.length) {
+      ElMessage.warning('没有可导入的视觉预设')
+      return
+    }
     for (const preset of incoming) {
       const values = Object.fromEntries(
         Object.entries(preset.config?.values ?? {}).filter(([path]) => VISUAL_PRESET_PATH.test(path)),
@@ -311,12 +330,13 @@ async function importPresets() {
         is_builtin: false,
         config: { schemaVersion: preset.config?.schemaVersion, values },
       }, pageErrorRequest)
+      changed = true
     }
     ElMessage.success('预设导入完成')
-    await reloadPresets()
   } catch (e) {
     ElMessage.error(getErrorMessage(e, '配置文件格式不正确，请检查后重新导入'))
   } finally {
+    if (changed) await reloadPresets()
     importSaving.value = false
   }
 }
@@ -339,7 +359,7 @@ const menuPageTitle = useMenuPageTitle()
           </div>
           <AppControlRow class="page-head-actions">
             <el-button @click="importExportVisible = true">导入导出</el-button>
-            <el-button :loading="loading" @click="reloadPresets">刷新</el-button>
+            <el-button :loading="loading" :disabled="presetBusy" @click="reloadPresets">刷新</el-button>
             <el-button v-permission="'layout:preset-manage'" type="primary" @click="openNewPreset">新增视觉预设</el-button>
           </AppControlRow>
         </div>
@@ -456,8 +476,8 @@ const menuPageTitle = useMenuPageTitle()
           >
             <template #toolbar><span class="app-caption-text muted">全部视觉预设</span></template>
             <template #actions>
-              <el-button :disabled="importSaving" @click="buildExport">生成</el-button>
-              <el-button :disabled="importSaving" @click="downloadExport">下载</el-button>
+              <el-button :disabled="!canBuildExport" @click="buildExport">生成</el-button>
+              <el-button :disabled="!canBuildExport" @click="downloadExport">下载</el-button>
             </template>
           </LayoutConfigTransferPanel>
           <LayoutConfigTransferPanel
@@ -471,7 +491,7 @@ const menuPageTitle = useMenuPageTitle()
             @file-change="onImportFile"
           >
             <template #actions>
-              <el-button v-permission="'layout:preset-manage'" type="primary" :loading="importSaving" :disabled="!importText.trim()" @click="importPresets">校验并导入</el-button>
+              <el-button v-permission="'layout:preset-manage'" type="primary" :loading="importSaving" :disabled="presetBusy || loading || !importText.trim()" @click="importPresets">校验并导入</el-button>
             </template>
           </LayoutConfigTransferPanel>
         </div>

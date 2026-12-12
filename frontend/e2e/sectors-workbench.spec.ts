@@ -325,7 +325,8 @@ test.describe('板块行情工作台', () => {
     // 固定账号可能保留其它回归写入的 pageSize/hiddenColumns，先恢复页面默认再验收。
     await page.getByTestId('page-settings-trigger').click()
     const settingsDrawer = page.getByTestId('page-settings-drawer')
-    await settingsDrawer.getByTestId('page-settings-reset').click()
+    const reset = settingsDrawer.getByTestId('page-settings-reset')
+    if (await reset.isEnabled()) await reset.click()
     await settingsDrawer.getByRole('button', { name: '关闭页面设置' }).click()
     await expect(page.getByRole('columnheader', { name: '今日涨幅' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: '5日涨幅' })).toBeVisible()

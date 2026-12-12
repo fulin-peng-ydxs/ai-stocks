@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useAuthStore } from '@/stores/auth'
+import { hasPermission } from '@/utils/permission'
+import { useCommandGuard } from '@/composables/useCommandGuard'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
@@ -136,7 +140,9 @@ const { sortBy, sortOrder, elementDefaultSort, onSortChange } = useTableSort<(ty
 })
 const taskTypes = ref<TaskType[]>([])
 const qualityIssueTypes = ref<string[]>([...ISSUE_TYPES_ACTIVE])
-const togglingId = ref('')
+const auth = useAuthStore()
+const confirmation = useScopedConfirmation()
+const jobCommands = useCommandGuard()
 
 const FREQ_OPTIONS: { label: string; value: FreqType }[] = [
   { label: '每日', value: 'daily' }, { label: '每周', value: 'weekly' },
@@ -267,6 +273,7 @@ function openResultScheduleFromIntent() {
 }
 
 function openEdit(j: ScheduledJob) {
+  if (jobBlocked(j)) return
   dependencyOptionsRequest.invalidate()
   dependencyOptionsLoading.value = false
   editingId.value = j.id
@@ -396,7 +403,7 @@ function buildPayload(): ScheduledJobInput | null {
 }
 
 async function save() {
-  if (!scheduleFormChanged.value) return
+  if (jobCommands.busy.value || saving.value || !scheduleFormChanged.value) return
   const payload = buildPayload()
   if (!payload) return
   if (form.task_type === 'stock_ingest' && isHeavyStockIngestRecipe(form.stock.recipe)) {
@@ -417,42 +424,54 @@ async function save() {
   } catch { /* 拦截器弹错 */ } finally { saving.value = false }
 }
 
+function jobReady(job: ScheduledJob) {
+  return hasPermission(auth.role, auth.permissions, 'data-schedule:manage')
+    && !loading.value && !loadError.value && !saving.value && jobs.value.includes(job)
+}
+function jobBlocked(job: ScheduledJob) {
+  return jobCommands.busy.value || !jobReady(job)
+}
 async function toggleEnabled(j: ScheduledJob) {
-  if (j.enabled && j.waiting_trigger_count > 0) {
+  const { id, enabled, waiting_trigger_count: count } = j
+  await jobCommands.run(`toggle:${id}`, () => jobReady(j) && j.enabled === enabled
+    && j.waiting_trigger_count === count, async () => {
     try {
-      await ElMessageBox.confirm(
-        `停用后会取消当前 ${formatNumber(j.waiting_trigger_count, 'count')} 条等待或触发中的事件，重新启用不会自动恢复。确认停用「${j.name}」？`,
-        '停用调度任务',
-        { confirmButtonType: 'danger', type: 'warning', confirmButtonText: '确认停用' },
-      )
-    } catch { return }
-  }
-  togglingId.value = j.id
-  try {
-    await setScheduleEnabled(j.id, !j.enabled)
-    await load()
-  } catch { /* 拦截器弹错 */ } finally { togglingId.value = '' }
+      await setScheduleEnabled(id, !enabled)
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, enabled && count > 0 ? () => confirmation.confirm(
+    `停用后会取消当前 ${formatNumber(count, 'count')} 条等待或触发中的事件，重新启用不会自动恢复。确认停用「${j.name}」？`,
+    '停用调度任务', { confirmButtonType: 'danger', type: 'warning', confirmButtonText: '确认停用' },
+  ) : undefined)
 }
 
 async function remove(j: ScheduledJob) {
-  try {
-    await ElMessageBox.confirm(`确认删除调度任务「${j.name}」？删除后不再自动触发。`, '删除调度任务', { confirmButtonType: 'danger', type: 'warning' })
-  } catch { return }
-  try { await deleteSchedule(j.id); ElMessage.success('已删除'); await load() } catch { /* */ }
+  await jobCommands.run(`delete:${j.id}`, () => jobReady(j), async () => {
+    try {
+      await deleteSchedule(j.id)
+      ElMessage.success('已删除')
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, () => confirmation.confirm(`确认删除调度任务「${j.name}」？删除后不再自动触发。`,
+    '删除调度任务', { confirmButtonType: 'danger', type: 'warning' }))
 }
 
 async function runNow(j: ScheduledJob) {
-  try {
-    await ElMessageBox.confirm(
-      `立即执行一次「${j.name}」（${taskDisplayLabel(j.task_type, j.params)}）？`
-      + '将直接创建任务，不等待定时点，并按当前任务参数执行。',
-      '立即执行', { confirmButtonType: 'primary', type: 'warning' })
-  } catch { return }
-  try {
-    await runSchedule(j.id)
-    ElMessage.success('已触发，前往任务中心查看实时日志')
-    router.push('/data/ingest')
-  } catch { /* 409 等由拦截器弹出 */ }
+  await jobCommands.run(`run:${j.id}`, () => jobReady(j), async () => {
+    try {
+      await runSchedule(j.id)
+      ElMessage.success('已触发，前往任务中心查看实时日志')
+      router.push('/data/ingest')
+    } catch { /* 409 等由拦截器弹出 */ }
+  }, async () => {
+    try {
+      await ElMessageBox.confirm(
+        `立即执行一次「${j.name}」（${taskDisplayLabel(j.task_type, j.params)}）？`
+          + '将直接创建任务，不等待定时点，并按当前任务参数执行。',
+        '立即执行', { confirmButtonType: 'primary', type: 'warning' })
+      return true
+    } catch { return false }
+  })
 }
 
 const downstreamDrawer = ref(false)
@@ -528,9 +547,10 @@ function scheduleRowActions(row: ScheduledJob): AppRowAction[] {
       label: '立即执行',
       type: 'primary',
       permission: 'data-schedule:manage',
+      loading: jobCommands.isActive(`run:${row.id}`), disabled: jobBlocked(row),
       onClick: () => runNow(row),
     },
-    { key: 'edit', label: '编辑', permission: 'data-schedule:manage', onClick: () => openEdit(row) },
+    { key: 'edit', label: '编辑', permission: 'data-schedule:manage', disabled: jobBlocked(row), onClick: () => openEdit(row) },
     {
       key: 'downstream', label: '下游任务', permission: 'data-schedule:manage', placement: 'more',
       onClick: () => { downstreamJob.value = row; downstreamDrawer.value = true },
@@ -545,6 +565,7 @@ function scheduleRowActions(row: ScheduledJob): AppRowAction[] {
       type: 'danger',
       permission: 'data-schedule:manage',
       placement: 'more',
+      loading: jobCommands.isActive(`delete:${row.id}`), disabled: jobBlocked(row),
       onClick: () => remove(row),
     },
   ]
@@ -680,7 +701,8 @@ const menuPageTitle = useMenuPageTitle()
               <el-switch
                 v-permission="'data-schedule:manage'"
                 :model-value="row.enabled"
-                :loading="togglingId === row.id"
+                :loading="jobCommands.isActive(`toggle:${row.id}`)"
+                :disabled="jobBlocked(row)"
                 :data-testid="`schedule-enabled-${row.id}`"
                 @change="toggleEnabled(row)"
               />
@@ -949,7 +971,7 @@ const menuPageTitle = useMenuPageTitle()
           data-testid="schedule-save"
           type="primary"
           :loading="saving"
-          :disabled="!scheduleFormChanged"
+          :disabled="jobCommands.busy.value || !scheduleFormChanged"
           @click="save"
         >保存调度</el-button>
       </template>

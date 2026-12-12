@@ -564,7 +564,8 @@ function selectedCommonFields(slot: AutoSlot): string[] {
   return commonFieldDrafts.value[slot.slotId] ?? commonFields(slot)
 }
 function resetSearchDrafts(): void { commonFieldDrafts.value = {} }
-defineExpose({ resetSearchDrafts })
+const hasSearchDrafts = computed(() => Object.values(commonFieldDrafts.value).some(fields => fields.length < 2))
+defineExpose({ resetSearchDrafts, hasSearchDrafts })
 watch(
   () => JSON.stringify(autoSlots.value.map(slot => [
     slot.slotId, slot.meta.searchFields, props.config.componentValueOf(slot.slotId, 'commonFields'),

@@ -323,6 +323,9 @@ describe('LimitLadder', () => {
     const reset=wrapper.get('[data-testid="limit-ladder-reset"]')
     expect(reset.text()).toBe('重置筛选')
     expect(reset.find('.el-icon').exists()).toBe(false)
+    expect(wrapper.vm.keywordPending).toBe(false)
+    await wrapper.get('input[placeholder="代码 / 名称"]').setValue('乙')
+    expect(wrapper.vm.keywordPending).toBe(true)
     await reset.trigger('click')
     expect(wrapper.emitted('update:filters')).toContainEqual([{
       ...DEFAULT_LIMIT_LADDER_FILTERS,
