@@ -7,7 +7,7 @@
 - `CLAUDE.md` 只作为 Claude Code 薄入口，避免复制本文件内容；实现事实以代码、`DESIGN.md` 和对应领域正文为准，README 维护使用与导航摘要。
 - 页面开发使用 [DESIGN](DESIGN.md) 和 [页面模板](agent-works/configurable-layout-system/page-template.md)，布局与外观配置运行机制见 [前端布局实现](agent-works/architecture/frontend-layout.md)。
 - 数据库实例、结构、初始化数据范围、升级与恢复及持续维护统一遵守 [数据库设计、初始化与演进](agent-works/architecture/database-lifecycle.md)，其他文档只维护导航或所属领域语义。
-- 本仓库 AI 执行约束维护本文件，领域机制按上述职责维护对应专题，测试结果留在当次交付中。
+- 本仓库 AI 执行约束由本文件维护，领域机制归对应专题。当次测试结果、日志和排障过程留在交付中。[响应式验收矩阵](agent-works/configurable-layout-system/responsive-pages.md)按状态维护最近实测范围、结论和缺口，保留仍支撑判断的历史条件。
 
 ## 项目概览
 
@@ -34,8 +34,8 @@
 - 采集机制：个股 EOD 采集、日期收敛和十类安全方案见 `agent-works/architecture/stock-collection.md`；板块字典、成分、指数和资金流采集见 `agent-works/architecture/board-collection.md`。
 - EOD 日期：个股、大盘指数、板块指数共用 `backend/services/eod_dates.py`；北京时间 15:30 前只写上一已收盘交易日及更早记录，收盘后仍须检查源端就绪。强制当日不能绕过收盘或休市边界；源响应不能越过请求区间。日常流程共享目标上界，续跑冻结实际日期与范围；资金流另受实时快照归属门禁约束，不能倒填任意历史日。
 - 资产隔离：用户私有 PG 表必须带 `tenant_id + owner_user_id`；复合主键、`ON CONFLICT`、JOIN/子查询、UPDATE/DELETE/`max(seq)` 都必须带归属条件。归属取请求上下文，禁止信任前端传入。
-- 鉴权边界：`AuthMiddleware` 默认 deny；白名单仅健康检查和认证接口。新增业务端点必须同步 `require_perm`/`require_system_perm`、`sys_resource` seed、SQL 留痕和路由扫描测试。
-- 新页面接入：新增前端页面、系统页或可导航业务功能时，必须同步路由、菜单 seed、功能点 seed、后端守卫、按钮 `v-permission`、默认角色授权决策和租户归属；流程见 `agent-works/architecture/system-rbac-tenant.md`。
+- 鉴权边界：`AuthMiddleware` 默认拒绝，白名单仅健康检查和认证接口。新增业务端点按[受控功能接入](agent-works/architecture/system-rbac-tenant.md#新增受控功能)落实后端守卫、资源码与 seed 核对、SQL 留痕和路由扫描测试。
+- 新页面接入：新增前端页面、系统页或可导航业务功能时，依照[页面实施流程](agent-works/configurable-layout-system/page-template.md#1-实施流程)完成登记，并按[菜单和权限接入](agent-works/architecture/system-rbac-tenant.md#新页面接入菜单和权限)确认授权和租户归属。
 - 基础数据保护：初始化保留管理员可维护配置与人工授权，菜单覆盖和特殊迁移遵守 [初始化数据策略](agent-works/architecture/database-lifecycle.md#机制初始化数据范围与覆盖策略)，不以缺行、空授权或代码默认值变化推断覆盖授权。
 - RBAC 口径：JWT 不携带角色/权限，权限以 PG 的用户/租户状态与 `perm_ver` 为准；授权变更与 `perm_ver` 自增必须同一 PG 事务提交。`layout:view`、`trade-calendar:view`、`indicator:registry` 是登录基线共享读，有角色的非 system 用户强制注入，无角色 fail-closed。
 - 资产可见性：评分、筛选、买卖方案和回测记录支持 `private|tenant|public`；前端透传 opaque `profile_ref`/`run_ref`，榜单、筛选、回测和评分服务必须解析真实 owner；非 owner 公开资产只读，方案类资产可复制为自己的 private，公开回测只允许复用参数重跑。
@@ -44,17 +44,25 @@
 
 ## 运行命令
 
-服务起停一律走脚本；人工和 AI 不直接裸跑 `nohup`。
+从仓库根目录执行，首次启动前按 [README](README.md#准备依赖和本机配置) 安装依赖并准备配置。服务起停一律走脚本，人工和 AI 不直接裸跑 `nohup`。
 
 ```bash
 ./start.sh                 # 后端 dev，127.0.0.1:8000 热重载
 ./start.sh prod            # 后端 prod，0.0.0.0:8000，托管 frontend/dist
 ./start.sh stop|restart|status|logs  # stop/restart 默认检查任务；确需中断时追加 --force
-./start-web.sh             # 前端 5173，Vite HMR，首次自动 npm install
+./start-web.sh             # 前端 5173，Vite HMR
 ./start.sh database plan    # 实例预检（不写库）
 ./start.sh database check   # 目标库只读验收（须释放 DuckDB 文件锁）
 ./start.sh database gate    # 隔离数据库门禁（不访问业务库）
+```
 
+### 独立 CLI
+
+直接运行 `python -m backend.cli` 不自动加载 `.env.local`。先按[环境配置](agent-works/architecture/environment-configuration.md)准备进程变量，核实数据库目标和命令的数据影响。下列命令按需选用，[首次准备行情](README.md#首次准备行情)给出执行顺序。
+
+访问项目 DuckDB 前先执行 `./start.sh status`，记录可信的启动模式、参数和环境。后端运行时通过 `./start.sh stop` 安全停服，未释放文件锁时不要继续。无论成功、失败或中断，都按[服务保护要求](agent-works/testing/guide.md#环境数据与服务保护)恢复原状态并核对健康情况。
+
+```bash
 python -m backend.cli backfill
 python -m backend.cli delisted --enrich
 python -m backend.cli valuation
@@ -70,17 +78,12 @@ CLI 入口是 `backend/cli.py`，FastAPI 装配在 `backend/main.py`。
 
 ## 环境识别
 
-- 调试前先执行 `./start.sh status`，再核对 `logs/backend-runtime.json` 的 `pid`、`mode` 与 `safeEnv.AI_STOCKS_ENV`（缺失时看 `safeEnv.ENV`）。只有 PID 与当前服务一致时，档案才代表该服务；缺失或不匹配时不能拿旧档案推断。`mode=dev|prod` 是启动方式，环境标记是调试工具守卫，两者不得混同。
-- 本机环境身份持久化在 Git 忽略的 `.env.local`：用户已确认本地调试环境时设置 `AI_STOCKS_ENV=dev`，由 `start.sh` 统一加载；不依赖每次会话的 shell export，也不把“所有部署都是 dev”写成仓库默认。变量文件代表后续启动配置，已运行服务以有效运行档案为准；变更后通过脚本安全重启并确认健康状态。
-- `dev-users --list` 提示环境 `<unset>` 时，先检查命令是否加载本机变量文件及其环境标记；用户已确认本地环境且无生产/共享目标冲突时，应补齐标记后重试，不能直接把参数缺失当作页面验收阻塞，也无需重复索要本地调试授权。真实环境不明或证据冲突时仍须停止调试写入并澄清。
-- 完整配置语义与核查步骤见 `agent-works/architecture/environment-configuration.md`「环境身份与运行模式」。
+调试前执行 `./start.sh status`，按[环境身份与运行模式](agent-works/architecture/environment-configuration.md#环境身份与运行模式)核对当前 PID、运行档案和环境标记。启动模式不能证明环境身份。用户已确认本地调试且目标无冲突时，按该节补齐本机标记，无需重复索要授权。真实环境不明或证据冲突时停止调试写入并澄清。
 
 ## 测试用户
 
-- 页面或接口权限验收需要固定调试账号时，先读 `agent-works/multi-tenant-rbac/test-users.md`，不要凭记忆猜账号、角色、权限或密码。
-- `README.md` 里的 `admin` 是 `default` 租户平台系统管理员，密码来源和覆盖边界见 `agent-works/architecture/environment-configuration.md`；它只用于初始化、系统级运维和最高权限验收，不作为普通权限边界测试账号。
-- 本地/测试库须明确设置 `AI_STOCKS_ENV=dev|test|local`，并通过 `./start.sh dev-users` 幂等创建或校准调试账号、`./start.sh dev-users --list` 查看当前账号；该入口与后端服务统一加载 `.env.local`，`--keep-password` 用于保留已有密码。E2E 自动写入口还必须传 `--expected-pg-fingerprint`，并在任何 DDL/账号写入前与被测后端常量时间比对。空值、未知环境、生产或共享公网环境一律禁止执行。
-- `debug_*` 调试账号密码来源和生产禁用规则见 `agent-works/architecture/environment-configuration.md` 与 `agent-works/multi-tenant-rbac/test-users.md`；本地默认密码只允许用于开发测试，生产、共享公网或不确定环境禁止创建或使用这批账号。
+- 权限验收先查[测试用户指南](agent-works/multi-tenant-rbac/test-users.md)，按最小权限选用账号，禁止猜测凭据。`default` 租户的 `admin` 只用于初始化、系统运维和最高权限验收。
+- 仅在确认归属的本地或测试库使用 `debug_*`，明确设置 `AI_STOCKS_ENV=dev|test|local`。禁止在生产、共享公网或未知环境创建或使用。E2E 自动写入须按[夹具生命周期](agent-works/e2e-automation/guide.md)在 DDL 和账号写入前校验被测后端实时 PG 指纹。
 
 ## 开发访问
 
@@ -89,7 +92,7 @@ CLI 入口是 `backend/cli.py`，FastAPI 装配在 `backend/main.py`。
 ## 环境与版本
 
 - Python `>=3.11`，本机常用 3.12；Ruff `line-length = 100`、`target-version = py311`。
-- Node.js 使用 22.12+（建议 22 LTS）；前端锁文件为 npm lockfile v3。
+- Node.js 推荐 22 LTS（≥22.12.0），完整范围见 [engines.node](frontend/package.json)。前端使用 npm lockfile v3。
 - 后端关键版本：FastAPI `>=0.110`、DuckDB `>=0.10`、PostgreSQL `>=14`、Redis `>=6`、pandas `>=2.2`、pytest `>=9.0.3`。
 - 前端关键版本：Vue `^3.5.45`、Vite `^7.3.8`、TypeScript `^5.4`、Vitest `5.1.0`、ECharts `6.1.0`、Element Plus `2.14.1`。
 - 本地开发需先启动 PostgreSQL 与 Redis；生产/集成必须按 `agent-works/architecture/environment-configuration.md` 完成密钥、管理员初始密码和 PG/Redis 连接配置。

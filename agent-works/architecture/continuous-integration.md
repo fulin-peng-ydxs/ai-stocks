@@ -47,7 +47,7 @@
 
 - 共用依赖与事实源：
 
-  Python CI 使用 3.12 和带 SHA-256 的 `requirements-ci.lock`，源清单为 `requirements-ci.txt` 及递归 include；前端 Node.js 使用 22.12+ 和 npm 锁。质量套件单独安装同源固定 Ruff 的 `requirements-quality.txt`，工具固定版本及校验和由 `ci_tools.TOOLS` 维护。后端、数据库和浏览器专项共用可销毁存储；本地原生验证不自动获得这一隔离。
+  Python CI 使用 3.12 和带 SHA-256 的 `requirements-ci.lock`，源清单为 `requirements-ci.txt` 及递归 include；[Actions](../../.github/workflows/ci-suite.yml) 选择 Node.js 22 并使用 npm 锁，本地兼容范围见 [engines.node](../../frontend/package.json)。质量套件单独安装同源固定 Ruff 的 `requirements-quality.txt`，工具固定版本及校验和由 `ci_tools.TOOLS` 维护。后端、数据库和浏览器专项共用可销毁存储；本地原生验证不自动获得这一隔离。
 
   下表只从登记表生成，`scripts/run-ci.sh docs --write` 更新，`check` 校验。常用列描述 `run common`，`change` 还应用影响路径和轻量策略。共享浏览器路径只展示一次，各组列出自身追加路径。
 
@@ -268,7 +268,7 @@
 
 - 配置与扩展：
 
-  `scripts/run-ci.sh lock` 使用固定 uv 递归编译源清单，默认保留已锁版本；定向升级用 `lock --upgrade-package <包名>==<已核实版本>`。源指纹递归覆盖 include，修改任何源清单而未重建锁会在规划阶段失败。前端的 js-beautify 下 glob/editorconfig 定向 overrides 修复传递漏洞，受 Node 22.12+ 约束；上游解除旧范围后再评估移除，并执行完整回归。
+  `scripts/run-ci.sh lock` 使用固定 uv 递归编译源清单，默认保留已锁版本；定向升级用 `lock --upgrade-package <包名>==<已核实版本>`。源指纹递归覆盖 include，修改任何源清单而未重建锁会在规划阶段失败。前端的 js-beautify 下 glob/editorconfig 定向 overrides 修复传递漏洞，须符合前述 Node.js 兼容范围；上游解除旧范围后再评估移除，并执行完整回归。
 
 - 失败与资源边界：
 

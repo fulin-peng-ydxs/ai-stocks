@@ -11,7 +11,7 @@
 1. 按 DESIGN §5.2 选择布局原型，查真实复用组件清单与同类页面，按本文 §2 说明设计和必要例外。
 2. 优先用 §6 脚手架生成。`data-scaffold-placeholder` 在接入真实组件与四态后删除；`responsive-review-pending` 在完成响应式设计和实测后替换为具体结论。手写页面同样添加响应式待验收标记，并以 `createLayout(archetype, pageKey)` 起默认布局，按需声明 slots、editable、responsive。
 3. 按 §3–§4 接入 registry、`useRemoteLayoutConfig`、`LayoutHost` 同名 slot 与真实组件；浮层放 `#overlays`，表格复用 `AppDataTable + AppTableColumn`，按 DESIGN 声明列语义及成长/嵌入模式。
-4. 按下方登记决策及总维护清单同步组件、配置、消费者、文档和测试。新增导航/API/受控按钮同步菜单、功能点、守卫、`v-permission` 和默认授权。
+4. 按下方登记决策同步组件、配置和消费者。新增导航、API 或受控按钮时，按[权限专题](../architecture/system-rbac-tenant.md#新增受控功能)选择守卫并完成菜单与授权接入。
 5. 核对路由、registry 与 DESIGN `page-registry` 的唯一同名行；脚手架会同步生成，手写时使用 §5 登记块。DEV 下 `LayoutHost` 调用 `assertLayout` 抛错必须解决，不能跳过布局校验。
 6. 组合总维护清单的基础行与专项行完成验证，交付记录实际结果和缺口。
 

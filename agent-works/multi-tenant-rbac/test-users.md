@@ -6,7 +6,7 @@
 
 ## AI 使用指引
 
-- 页面或接口验收前，按 [环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式) 核查本机配置与运行档案；已确认本地开发时在 `.env.local` 持久化 `AI_STOCKS_ENV=dev`（单次命令也可显式设置 `dev|test|local`），再执行 `./start.sh dev-users --list` 查看固定调试账号；账号缺失、角色漂移或权限异常时，执行 `./start.sh dev-users` 重新校准。该入口与后端统一加载 `.env.local`，避免连到另一套 PG。
+- 先按[环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式)确认运行档案及实际数据库归属，再执行 `./start.sh dev-users --list`。账号缺失、角色漂移或权限异常时按下方维护命令校准。
 - 按测试场景选择最小权限账号：系统页用 system，租户管理用 tenant_admin，普通业务链路用 normal，权限边界用 board_only、stocks_only、stocks_group、backtest_view、trade_discipline_view、trade_discipline_submit。
 - `admin` 是 README 中的本地开发系统管理员账号，归属 `default` 租户；密码来源和覆盖边界见 [environment-configuration.md](../architecture/environment-configuration.md)。它不属于本清单的 `debug_*` 调试账号，不用于替代最小权限或无权限场景。
 - 不把固定调试账号作为 pytest 依赖；自动化后端用例继续在用例内创建临时用户。
@@ -29,7 +29,9 @@ AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password
 AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password --expected-pg-fingerprint <64位十六进制>
 ```
 
-密码来源、默认回落和生产禁用规则见 [environment-configuration.md](../architecture/environment-configuration.md)。环境标记为空、未知、生产或共享公网时均拒绝写入。传入 `--expected-pg-fingerprint` 后，格式或目标不匹配会在 `init_pg_db()` 及任何账号写入前拒绝执行；自动化不得先校准账号、再校验被测后端目标。
+密码来源、默认回落见[环境配置](../architecture/environment-configuration.md)。程序拒绝空值、未知及生产环境标记。人工校准未传指纹时不会自动比对数据库，必须先确认目标。
+
+传入 `--expected-pg-fingerprint` 后，格式或目标不匹配会在 `init_pg_db()` 和账号写入前拒绝执行。[E2E 自动校准](../e2e-automation/guide.md#调试账号)必须先取得被测后端实时指纹并传入。
 
 ## 固定租户
 

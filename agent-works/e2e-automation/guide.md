@@ -44,7 +44,7 @@ CI 复用下方原生 runner 并管理可销毁存储；直接使用本地 runne
 |---|---|---|
 | 首次安装浏览器 | `npm run test:e2e:install` | 仅浏览器缺失时执行 |
 | 普通关键浏览器路径 | `npm run test:e2e -- <spec> --project=chromium-standard --grep='<用例名>'` | 仅满足准入的最小路径；需已准备好被测后端和对应测试账号 |
-| 板块路径 | `npm run test:e2e:sectors -- --project=chromium-standard --grep='<用例名>'` | 专用 runner 管理板块夹具；无需过滤参数的三 spec / 三视口整组只用于发布或明确要求 |
+| 板块路径 | `npm run test:e2e:sectors -- --project=chromium-standard --grep='<用例名>'` | 单独运行前先[准备账号](#调试账号)，脚本管理板块夹具；无需过滤参数的三 spec / 三视口整组只用于发布或明确要求 |
 | 关联板块路径 | `npm run test:e2e:stock-board-correlation` | 专用 PG + DuckDB 夹具回归；可透传 spec、project 或 grep 缩小范围 |
 | 交易纪律路径 | `npm run test:e2e:trade-discipline` | 专用 PG + DuckDB 夹具回归；可透传筛选参数 |
 | 完整设计验收 | `npm run test:design` | 安全前检、全量 Vitest、构建，再执行五组 E2E；只在完整验收准入时使用 |
@@ -68,9 +68,9 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 | 板块 `./start.sh e2e-board-data seed\|cleanup` | `E2E9*` 板块、`9999*.SZ` 股票、2099 年行情及其截面日的准确 ST 固定事实 | 后端停服时独占 DuckDB，复用 `scripts/run-sector-e2e.sh`；ST 按专属代码及固定截面日清理 |
 | 关联板块 `./start.sh e2e-stock-board-correlation seed\|cleanup --expected-pg-fingerprint <指纹>` | PG `default/debug_system` 下 `e2e_sbc_*` 方案/快照/任务；DuckDB `9977*.SZ`、`E2ECORR_*`、`E2E相关-*`、2097 年行情/冠军及行情日 ST 固定事实 | PG 目标与在线后端指纹一致，后端停服时 seed/cleanup；runner 校准账号、检查两库零残留 |
 | 交易纪律 `./start.sh e2e-trade-discipline seed\|cleanup --expected-pg-fingerprint <指纹>` | PG `debug_tenant` 下四类固定账号的专属规则、账户及日结；规则使用 `e2e_td_` / `E2E纪律-` / `E2E类型-`，默认账户使用下述归属标记；DuckDB `9988*.SZ`、2098 年交易日及行情日 ST 固定事实 | 后端指纹、直连 PG 和调用方环境一致；停服执行，复用 `scripts/run-trade-discipline-e2e.sh` |
-| 公开回测 `./start.sh e2e-backtest-run seed\|cleanup --expected-pg-fingerprint <指纹>` | 固定调试账号归属的 `e2e_bt_` 公开回测、opaque run_ref 及对应复用审计 | 夹具独占 DuckDB 写锁，被测后端须 `AI_STOCKS_DUCKDB_READ_ONLY=1`；由完整验收总入口单独编排 |
+| 公开回测 `./start.sh e2e-backtest-run seed\|cleanup --expected-pg-fingerprint <指纹>` | 固定调试账号归属的 `e2e_bt_` 公开回测、opaque run_ref 及对应复用审计 | 后端须 `AI_STOCKS_DUCKDB_READ_ONLY=1`，与夹具共同只读行情。结果写 PG，清理也仅操作 PG。完整验收单独编排，[CI 空库行情准备](../architecture/continuous-integration.md)先于回测执行 |
 
-以上表格说明物理边界，不是日常手动 seed 的替代流程。PG 写夹具和临时用户须在 DDL/账号写入前比对后端实时 PG 指纹；不得使用空值、未知环境、生产/共享目标或未确认归属进行清理。账号校准沿用 `./start.sh dev-users`，需要保留密码时使用 `--keep-password`；自动写账号须传同一可信指纹。
+以上表格说明物理边界，不是日常手动 seed 的替代流程。PG 写夹具和临时用户须在 DDL/账号写入前比对后端实时 PG 指纹；不得使用空值、未知环境、生产/共享目标或未确认归属进行清理。自动校准账号须传 `--expected-pg-fingerprint`，与被测后端实时指纹做常量时间比对。
 
 交易纪律默认账户 ID 固定为 `default`，夹具以合成创建时点 `2098-06-02T00:00:00+08:00` 精确标记归属；seed/cleanup 遇到同归属的非夹具默认账户直接失败，不按 owner、空仓或缺少日结推断可覆盖。清理仅删除该标记账户及其日结/修订，其他账户和归属保持不动。独立提交账号预留未初始化账户用于真实页面初始化，其余账号通过共用账本服务生成四类历史和不可变修订；不手填评价或伪造日结快照。PG 可重入事务与 DuckDB 外层事务共同覆盖夹具失败回滚。
 
@@ -90,9 +90,19 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 
 ## 调试账号
 
-- 页面权限验收使用 `debug_*` 账号，账号事实源为 `agent-works/multi-tenant-rbac/test-users.md`；交易纪律使用 `debug_normal`、`debug_trade_discipline_view`、`debug_trade_discipline_submit`、`debug_board_only`、`debug_tenant_admin` 和 `debug_system` 覆盖全功能、只读、独立提交、无权与默认管理员边界。
+- 页面权限验收使用 `debug_*` 账号，按[测试用户清单](../multi-tenant-rbac/test-users.md)选择最小权限；交易纪律使用 `debug_normal`、`debug_trade_discipline_view`、`debug_trade_discipline_submit`、`debug_board_only`、`debug_tenant_admin` 和 `debug_system` 覆盖全功能、只读、独立提交、无权与默认管理员边界。
 - E2E 登录 helper 默认使用 `debug_normal`，密码读取顺序：Playwright 进程继承的 `AI_STOCKS_TEST_USER_PASSWORD`、本地 dev-users 默认值；`.env.local` 由统一启动脚本在 Playwright 进程创建前加载。
-- 账号不存在或权限漂移时，由对应专用 runner 校准。普通聚焦 E2E 需单独准备账号时，按上方 PG 指纹前提执行 `AI_STOCKS_ENV=dev ./start.sh dev-users --expected-pg-fingerprint <被测后端实时指纹>`；需要保留已有密码时追加 `--keep-password`。
+
+本地入口按下表准备固定账号。需要预先准备时，先按[账号维护命令](../multi-tenant-rbac/test-users.md#维护命令)检查账号和权限。自动校准须遵守[实时 PG 指纹要求](#夹具与服务保护)。
+
+| 本地入口 | 固定账号准备方式 |
+| --- | --- |
+| [完整设计验收](../../scripts/run-design-e2e.sh) | 进入五组 E2E 前统一校准，保留已有密码。随后执行的板块组使用已准备的账号 |
+| [关联板块](../../scripts/run-stock-board-correlation-e2e.sh)、[交易纪律](../../scripts/run-trade-discipline-e2e.sh) | 各自取得被测后端指纹后自动校准，保留已有密码 |
+| [独立板块专项](../../scripts/run-sector-e2e.sh) | 脚本不校准账号。按所选用例预先准备，完整板块组需要 `debug_system` 和 `debug_sectors_only` |
+| [普通 Playwright 聚焦执行](../../scripts/run-playwright.sh) | 不自动校准，按所选用例预先准备固定账号 |
+
+隔离 CI 由 [CI 执行器](../../backend/devtools/ci_e2e.py)在临时环境中准备账号。
 
 Playwright 失败时先看 trace/screenshot/console，不直接改产品代码迁就测试；若是选择器不稳定，优先补稳定锚点或 helper。
 

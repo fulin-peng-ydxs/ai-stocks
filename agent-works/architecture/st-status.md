@@ -289,7 +289,7 @@ ST 采集自身不调用 `ScoreSnapshotRepo.mark_stale_dates()`，也不调用 `
 | 静态确认 | `backend/tests/test_screening.py`、`test_pit.py`、`test_backtest.py` | 筛选、点时股票池与回测消费 |
 | 静态确认 | `frontend/src/utils/__tests__/stockIngest.spec.ts` | ST 专项入口参数和用户可见来源边界说明 |
 
-后端测试若会访问项目 DuckDB，必须先按 `AGENTS.md` 使用 `./start.sh status` 检查并安全停服，测试后恢复原状态。文档结构使用模块架构文档校验脚本验证；任务说明纯函数使用定向 Vitest。
+涉及项目 DuckDB 的后端测试按[服务保护要求](../testing/guide.md#环境数据与服务保护)检查文件锁、安全停服并恢复原状态。任务说明纯函数使用定向 Vitest。文档调整按[开发验证规范](../testing/guide.md#验证选择与完成条件)核对差异、引用和事实。
 
 人工验收步骤：
 

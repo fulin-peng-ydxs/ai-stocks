@@ -257,16 +257,22 @@ flowchart LR
 
 ### 新增受控功能
 
-交易纪律账户初始化、日结提交、撤回及当前用户全部记录重置共用已登记的
-`trade-discipline:checkin-submit` 功能码；重置仅操作请求上下文的私人归属，
-沿用既有角色授权，不补授管理员已撤销的权限。重置接口为
-`POST /api/trade-discipline/ledger/reset`，按钮和后端守卫使用同一功能码。
+新增 API 先确定谁能执行，再按[路由扫描测试](../../backend/tests/test_stage4_resource_codes.py)核对路径和守卫。所有新增端点都纳入扫描。通过身份检查不等于满足精确资源码要求。
 
-1. 后端新增 API 时明确它是可授权功能点还是 system-only 功能。
-2. 可授权端点挂 `require_perm("module:action")`；system-only 端点挂 `require_system_perm("module:action")` 或 `require_system()`。
-3. 在 `sys_menu` / `sys_resource` seed 中登记菜单和功能码。
-4. 前端页面入口挂在静态路由表，同时依赖 `/me` 菜单树显示；按钮用 `v-permission`。
-5. 如果产生用户资产，表结构和查询必须接入 `tenant_id + owner_user_id` 归属。
+- `test_no_unguarded_api_route` 核对非公开端点是否有守卫。`test_stage4_business_routes_have_precise_code` 另对业务与数据路径强制检查精确资源码，包括 `/api/data` 下的系统专属接口。前缀范围和平台管理边界以测试中的 `_STAGE4_PREFIXES`、`_MANAGE_PREFIXES` 为准。
+- 动态范围接口按请求内容分流授权。仅 `_DYNAMIC_SCOPE_ROUTES` 已登记的路径适用扫描例外，仍须在接口内执行权限检查，见 [layout/reset](../../backend/api/layout.py)。
+
+| 变更场景 | 守卫与授权 | seed 与 SQL 留痕 |
+| --- | --- | --- |
+| 复用已有业务功能点 | 核对动作和授权范围，端点用 `require_perm(code)`，按钮使用同一码 | 引用现有 seed 和 SQL，不重复插入或补授。示例见[交易纪律记账权限](trade-discipline.md#菜单授权与回滚) |
+| 新增可授权功能点 | 定义唯一资源码、所属菜单及默认角色策略，端点挂 `require_perm(code)` | 同步 `_SEED_RESOURCES` 和涉及的菜单 seed。在 `agent-works/` 所属模块维护对应 SQL，注明适用对象、执行时机和回退边界 |
+| 必须标注资源码的系统专属功能 | 使用 `require_system_perm(code)`，单独使用 `require_system()` 无法通过精确码扫描 | 按资源码是否已有，分别复用登记或新增 seed 和 SQL |
+| 仅需校验系统身份的平台管理功能 | 在允许身份守卫且无需资源码的路径使用 `require_system()`，例如[租户管理](../../backend/api/tenants.py) | 不为单纯身份检查新增资源 |
+| 覆盖既有菜单、功能点或授权 | 不得把新增接口视为覆盖授权 | 遵守[初始化数据策略](database-lifecycle.md#机制初始化数据范围与覆盖策略)，专项迁移保留确认、审计与回退依据 |
+
+复用权限且数据库内容不变时，若缺少历史 SQL，注明缺口并引用可核实的 seed 和守卫，不补造历史操作。涉及权限数据变化时仍须同步相应 SQL。
+
+SQL 用于追溯权限数据的变化，不能取代[数据库接入与验收](database-lifecycle.md#接入扩展与变更影响)。新增用户资产从请求上下文取 `tenant_id + owner_user_id`，贯穿表结构和查询。
 
 同一 visibility 路由同时承载“收回/租户公开/全体公开”时，路由依赖使用 `require_visibility_perm(view, publish-tenant, publish-public)`：运行时先对请求体 `visibility` 做统一 `strip/lower` 规范化，再按规范化后的值写入实际 `request.state.resource_code`，函数体继续做 owner-only 与 publish 权限校验；API body 与仓库落库也使用同一规范化 helper，非法值在请求校验阶段拒绝。路由元数据暴露三类资源码，供扫描测试和 API 横切审计追踪，不把发布请求误记为普通 view。
 
@@ -279,7 +285,7 @@ flowchart LR
 | 前端路由 | 在 `frontend/src/router/index.ts` 增加静态路由，页面组件按 `DESIGN.md` 和 `page-template.md` 完成页面登记与布局验收 | 不自动 |
 | 菜单节点 | 内置页面在 `backend/storage/pg_ddl.py` 的 `_SEED_MENU_TREE` 登记；运行期自定义菜单可在「系统管理 → 菜单与功能」维护 | 仅缺失时由 seed 插入，存量配置不覆盖 |
 | 功能点 | 内置 API / 按钮权限在 `_SEED_RESOURCES` 登记，资源码全局唯一并绑定菜单 | 仅缺失时由 seed 插入，存量配置不覆盖 |
-| 接口守卫 | 业务功能挂 `require_perm("xxx:action")`，系统功能挂 `require_system_perm("xxx:action")` 或 `require_system()` | 不自动 |
+| 接口守卫 | 按[新增受控功能](#新增受控功能)区分业务授权、系统身份和组合权限 | 不自动 |
 | 按钮权限 | 前端按钮、危险操作、导入导出等动作使用 `v-permission="'xxx:action'"` | 不自动 |
 | 默认授权 | system 角色每次 seed 自动补齐全量；normal / tenant_admin 不覆盖已配置授权，需要角色页授权或显式一次性回填 | system 自动，业务角色需决策 |
 | 用户资产 | 新表和查询必须带 `tenant_id + owner_user_id`，服务层从上下文取归属 | 不自动 |
@@ -288,20 +294,12 @@ flowchart LR
 
 - **system-only 页面**：菜单 `visible=system`，接口挂 system 守卫，只让 system 角色自动拥有。
 - **普通业务页面**：菜单 `visible=login`，资源码加入业务授权集合；新库会随 seed 拿到默认授权，已有库要通过角色页或一次性回填给既有角色补授权。
-- **需要确定性撤回的普通业务页面**：可使用独立 marker 状态机登记在 `_SEED_MENU_TREE/_SEED_RESOURCES`，但通用写入循环必须显式跳过，避免 rolled-back tombstone 后被启动 seed 复活。交易纪律模块采用 `migration.trade_discipline_default_grants_v1` + advisory lock `8410010005`，只在 marker 缺失且固定菜单/资源身份无冲突时原子创建并给 system/normal/tenant_admin 初始授权；applied 重启只校验菜单与功能点的稳定 `id/code`，不校验或覆盖管理员可维护的其余菜单和功能点配置。normal/tenant_admin 后续由管理员撤销的默认授权不补回也不导致启动失败。回滚删除当前仍存在的账本内同键行，允许默认授权已缺失，但发现账本外自定义角色授权时拒绝级联；成功后同事务自增受影响用户 `perm_ver` 并保留 tombstone。回滚入口为 `python -m backend.cli trade-discipline-rbac rollback --confirm-marker migration.trade_discipline_default_grants_v1`。
+- **需要确定性撤回的普通业务页面**：使用独立迁移标记管理初始授权与撤回时，通用 seed 循环必须跳过对应菜单和资源，防止重启恢复已撤回的授权。参见[交易纪律授权与回滚](trade-discipline.md#菜单授权与回滚)。
 - **跨阶段页面发布门控**：后端菜单/资源/API 先行、正式前端尚未闭环时，菜单码必须进入 `STAGED_FRONTEND_MENU_CODES`，使 `/me` 对包括 system 在内的所有角色隐藏入口。只有前端静态路由、页面、pageRegistry、DESIGN marker 和路由解析测试同批就绪后才能移除；授权不等于可导航发布。
 - **租户管理员页面**：上级菜单不能是 system-only；资源码只授给 tenant_admin 或指定自定义角色，服务层仍按本租户收口。
 - **临时或租户自定义菜单**：可以走菜单与功能点管理页维护，但它只控制已有前端路由和已有后端 API 的可见与授权，不生成代码。
 
-上线检查清单：
-
-1. 路由存在，菜单 leaf 的 `route_path` 与前端路由一致。
-2. API 都有后端守卫，资源码与 `_SEED_RESOURCES` 一致。
-3. 需要展示在侧栏的角色已拥有菜单授权。
-4. 需要执行动作的角色已拥有功能点授权。
-5. 页面按钮和批量操作都挂了 `v-permission`。
-6. 新增用户资产已接入租户和 owner 归属。
-7. 跑前端构建和后端权限相关测试，至少覆盖路由守卫、资源码扫描、菜单/资源 seed。
+上线前对照上表核实叶子菜单路径与静态路由一致，目标角色能看到入口且只能执行获授权的动作。按[总维护清单](../testing/guide.md#总维护清单)验证前端构建、路由守卫、资源码扫描及菜单和资源 seed。
 
 ## 风险事项
 

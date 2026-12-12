@@ -76,7 +76,7 @@ cp .env.local.example .env.local
 
 ### 首次准备行情
 
-首次进入数据管理，先查看覆盖范围与缺口，再选择所需采集方案。全历史建库可能耗时较长；CLI 批处理与 Web 共用服务，但直接运行 CLI 不会自动加载 `.env.local`，须事先准备其需要的环境变量，且写库前按 AGENTS 检查并安全停止后端。
+首次进入数据管理，先查看覆盖范围与缺口，再选择所需采集方案。全历史建库可能耗时较长。CLI 与 Web 共用采集服务，执行独立 CLI 前按[命令前提](AGENTS.md#独立-cli)核对环境、数据库目标并安全停服。
 
 仓库根目录的首次数据准备顺序为：
 
@@ -196,7 +196,7 @@ cd frontend && npm run build && cd ..
 
 启动后核对 `logs/backend-runtime.json` 的 `pid` 与当前服务 PID 一致，确认 `mode=prod`、`safeEnv.AI_STOCKS_ENV=production`；完整核查步骤见 [环境身份与运行模式](agent-works/architecture/environment-configuration.md#环境身份与运行模式)。
 
-浏览器访问 `http://localhost:8000` 或部署地址。生产启动方式监听 `0.0.0.0:8000` 并托管 `frontend/dist`，公网部署还需反向代理、TLS、限流和运维访问控制；密钥、真实 SMTP 与连接配置按环境配置正文准备。停止、健康检查和活跃任务保护沿用启动脚本。
+浏览器访问 `http://localhost:8000` 或部署地址。生产启动方式监听 `0.0.0.0:8000` 并托管 `frontend/dist`，公网部署还需反向代理、TLS、限流和运维访问控制，配置示例与验收条件见[反向代理部署模板](agent-works/multi-tenant-rbac/stage1-foundation/deploy-reverse-proxy.md)；密钥、真实 SMTP 与连接配置按环境配置正文准备。停止、健康检查和活跃任务保护沿用启动脚本。
 
 ## 常见问题
 
