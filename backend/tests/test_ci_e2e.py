@@ -179,6 +179,8 @@ def test_ci_e2e_refuses_to_stop_production_or_unknown_environment(tmp_path, monk
     ({"README.md"}, set()),
     ({"backend/services/intraday_archive.py"}, {"backend-scale"}),
     ({"frontend/src/router/index.ts"}, "all-e2e"),
+    ({"frontend/e2e/data-overview-low-viewport.spec.ts"}, {"e2e-sectors"}),
+    ({"frontend/src/views/data/overviewDomains.ts"}, {"e2e-sectors"}),
     ({"frontend/src/views/data/QualityView.vue"}, {"e2e-sectors"}),
     ({"frontend/src/views/ConfigView.vue"}, {"e2e-sectors"}),
     ({"frontend/src/utils/sectorCompare.ts"}, {"e2e-sectors"}),

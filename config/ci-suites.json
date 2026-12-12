@@ -115,13 +115,25 @@
         "backend/scheduler/*",
         "frontend/e2e/helpers/sectorData.ts",
         "frontend/src/api/data.ts",
-        "backend/api/data_tasks.py"
+        "backend/api/data_tasks.py",
+        "frontend/e2e/data-overview-low-viewport.spec.ts",
+        "frontend/src/views/data/overview*.ts",
+        "frontend/src/components/data/DataMetricCard.vue"
       ],
       "e2e": {
         "runner": "sectors",
         "projects": [
           {
-            "name": "chromium-standard"
+            "name": "chromium-standard",
+            "exclude_title": "数据概览在 1100×620 从数据全景定位明细和逐股质量"
+          },
+          {
+            "name": "chromium-compact",
+            "title": "data-overview-low-viewport.spec.ts"
+          },
+          {
+            "name": "chromium-default",
+            "title": "数据概览两类表格在各桌面视口都自适应铺满内容区"
           }
         ]
       }
@@ -494,9 +506,8 @@
       "review_status": "manual-design"
     },
     "frontend/e2e/data-overview-low-viewport.spec.ts": {
-      "suite": "manual-e2e",
-      "reason": "手动响应式验证：紧凑视口与各档表格铺满，需按视口选择适用项目，当前未接入严格CI",
-      "review_status": "manual-design"
+      "suite": "e2e-sectors",
+      "reason": "数据概览在紧凑视口验证明细定位与逐股体检，三档视口验证资产和逐股表格宽度"
     },
     "frontend/e2e/display-scale-navigation.spec.ts": {
       "suite": "manual-e2e",
