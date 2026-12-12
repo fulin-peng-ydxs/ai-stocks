@@ -469,7 +469,7 @@ onMounted(async () => {
     <template #action>
       <div class="lh-action detail-action">
         <div class="detail-nav">
-          <el-button data-button-kind="navigation" :icon="ArrowLeft" link data-testid="sector-detail-back" @click="returnToSource">
+          <el-button data-navigation="back" data-button-kind="navigation" :icon="ArrowLeft" link data-testid="sector-detail-back" @click="returnToSource">
             {{ returnLabel }}
           </el-button>
           <AppControlRow class="detail-actions">

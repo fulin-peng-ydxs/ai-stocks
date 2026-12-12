@@ -10,7 +10,7 @@ import {
 import AppScrollArea from '@/components/AppScrollArea.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Calendar, Clock, Minus, Plus, Refresh, Select } from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, Clock, Minus, Plus, Refresh, Select } from '@element-plus/icons-vue'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
 import {
   useAppNavigation,
@@ -518,8 +518,8 @@ async function onLogout() {
             </div>
 
             <AppControlRow class="topbar-panel-actions" justify="end">
-              <el-button data-button-kind="navigation" link @click="goTo('/data/overview')">数据概览</el-button>
-              <el-button data-button-kind="navigation" link @click="goTo('/data/quality')">质量检查</el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/overview')">数据概览<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/quality')">质量检查<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
         </el-popover>
@@ -596,8 +596,8 @@ async function onLogout() {
             <div v-else class="topbar-empty app-surface app-surface--inset app-surface--dashed app-surface--transparent">暂无任务记录</div>
 
             <AppControlRow class="topbar-panel-actions" justify="end">
-              <el-button data-button-kind="navigation" link @click="goTo('/data/ingest')">查看任务</el-button>
-              <el-button data-button-kind="navigation" link @click="goTo('/data/schedule')">任务调度</el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/ingest')">查看任务<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/schedule')">任务调度<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
         </el-popover>

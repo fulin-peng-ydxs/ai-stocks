@@ -500,7 +500,13 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 
 表格文字层跟随共享表格字阶；`.cell` 的检查限于真实表格及其上下文，不把图例等同名类误判为表格。`AppDataTable` / `AppTableCard` 维护表体和分页布局，`VAdaptiveGrow` / `VMixedGrow` 维护成长与受控收缩；消费页不重复设置同一最小高度。系统组件详情的 `BorderStatePreview` 同时提供真实选择、编辑、表格、弹窗和抽屉样板，所有样板只更新本地状态，不保存业务数据。
 
-- 普通业务命令统一使用 Element Plus `<el-button>`：主命令用 `primary`，危险操作用 `danger`，次要命令用默认、plain 或 text；禁止页面再封装一套并行命令按钮。 `text` 是无边框、无下划线的文字命令，普通文字命令在未展开时保持透明，通过共享文字色表达悬浮／按下，不要求附加图标；跳转到其他页面、工作区或进入对象详情的轻量导航入口使用 `link`，并显式声明 `data-button-kind="navigation"`；重试、撤单、清除、填量、编辑及展开设置属于命令，不使用链接外观，需要突出跳转含义时配右箭头，不把悬浮态当作持续选中态。
+- 普通业务命令统一使用 Element Plus `<el-button>`：主命令用 `primary`，危险操作用 `danger`，次要命令用默认、plain 或 text；禁止页面再封装一套并行命令按钮。 `text` 是无边框、无下划线的文字命令，普通文字命令在未展开时保持透明，通过共享文字色表达悬浮／按下，不要求附加图标。重试、撤单、清除、填量、编辑及展开设置属于命令，不用链接外观。不把悬浮态当作持续选中态。
+- **导航按钮方向**按点击后的直接去向判断。轻量文字导航使用 `el-button link data-button-kind="navigation"`，独立工具栏或空状态的有框入口保留原有按钮层级。两种形态都遵守以下规则。
+  - 进入其他页面或独立详情页（含卡片上的独立 `RouterLink`）标记 `data-navigation="page"`，文字末尾统一追加一个 `<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>`。使用 Element Plus 图标，不拼接 `>`、`›` 或 Unicode 箭头。保持按钮可访问名称、权限和键盘操作。
+  - 仅在当前页定位工作区、切换页签或认证视图、打开对象弹窗和抽屉的文字导航标记 `data-navigation="local"`，不加右箭头。返回来源标记 `data-navigation="back"`，前置 `ArrowLeft`。同一入口有多种去向时，标记和图标随真实动作同步切换。
+  - 密集表格字段 `.app-table-field-link`、`AppRowActions` 行操作和更多菜单不加方向标，跨页也不例外。这些通用角色由共享样式或组件识别，无需逐项添加方向属性。
+  - 执行命令即使成功后自动跳转，也不加导航箭头。上一只、下一只、下一日等顺序控制保留原方向图标（向前推进的右箭头按钮标记 `data-step="next"`），菜单展开、分页及面板收起遵循各自组件规则。
+  - `check:design` 检查按钮声明、右箭头及行操作例外。实际路由、事件透传和动态分支由消费者测试和浏览器复核。
 - `ElMessageBox.confirm` 的提示 `type` 只决定图标，动作按钮须通过 `confirmButtonType` 显式声明上述语义，不通过 `confirmButtonClass` 拼接组件库类型类；“取消”承载另一条真实命令时，同样按动作后果声明 `cancelButtonType`，普通取消保持中性。调用方必须处理取消与关闭的拒绝分支，普通取消不写入、不清理当前数据，也不作为组件事件异常上报。
 - 纯图标操作统一使用 [AppIconButton](frontend/src/components/AppIconButton.vue)：常规操作用 `md`，紧凑区用 `sm`，微型附属操作用 `xs`；精确外框和图形尺寸由组件及共享 token 持有，不在页面复制。所有纯图标操作必须提供可访问 `label`。
 - **关闭动作统一契约**：自有图标关闭、退出临时预览、移除对比对象使用 `AppCloseButton`（内部复用 `AppIconButton`）；组件库内置弹窗、确认框、标签、输入/选择/日期清空、消息、通知与 Alert 图标关闭入口由 `global.css` 唯一适配，禁止消费页面单独覆盖颜色、尺寸、圆角或动画。文字“取消/关闭”命令继续使用 `el-button`；删除真实参数、分段等数据继续使用危险操作，不能因图形相同套用普通关闭。

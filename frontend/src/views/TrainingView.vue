@@ -773,7 +773,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 
             <div class="ops">
               <el-input v-model="order.reason" placeholder="操作理由（选填，记录买卖思路）" size="default" class="app-control-width-wide" />
-              <el-button type="primary" plain :loading="actionPending" aria-keyshortcuts="ArrowRight" @click="nextDay">
+              <el-button data-step="next" type="primary" plain :loading="actionPending" aria-keyshortcuts="ArrowRight" @click="nextDay">
                 下一交易日
                 <el-icon class="el-icon--right"><ArrowRight /></el-icon>
               </el-button>

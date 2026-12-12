@@ -1072,7 +1072,7 @@ const REGISTRY: PageRegistryEntry[] = [
           },
         },
         {
-          id: 'panorama', component: 'kpi-grid', region: 'main', label: '全景分类内指标', order: 2,
+          id: 'panorama', component: 'kpi-grid', region: 'main', label: '数据全景 · 分类指标', order: 2,
           config: { visibleItems: DATA_OVERVIEW_DOMAIN_ITEMS.map(item => item.key) },
         },
         { id: 'workspace', component: 'tabs', region: 'main', growMain: true, minH: 520, label: '数据治理工作区', order: 3, config: { defaultActive: 'assets' } },

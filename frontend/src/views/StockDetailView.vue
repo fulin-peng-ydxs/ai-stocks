@@ -1094,7 +1094,7 @@ onBeforeUnmount(() => {
     <template #action>
     <div class="lh-action detail-action">
       <div class="detail-nav">
-        <el-button data-button-kind="navigation"
+        <el-button data-navigation="back" data-button-kind="navigation"
           link
           :aria-label="returnLabel"
           data-testid="stock-detail-back"
@@ -1189,7 +1189,7 @@ onBeforeUnmount(() => {
                 <template #icon><el-icon><ArrowLeft /></el-icon></template>
                 {{ prevLabel }}
               </el-button>
-              <el-button :loading="setLoading" :disabled="!nextCode && !canLoadNext" @click="gotoNeighbor(1)">
+              <el-button data-step="next" :loading="setLoading" :disabled="!nextCode && !canLoadNext" @click="gotoNeighbor(1)">
                 {{ nextLabel }}
                 <el-icon class="el-icon--right"><ArrowRight /></el-icon>
               </el-button>

@@ -35,6 +35,7 @@
 
 | 设计规则与共享入口 | 自动检查与正反例 | 持续执行及页面边界 |
 | --- | --- | --- |
+| 导航方向与命令 | `check-design-contracts.mjs::auditButtonKinds`、`design-contract-gates.spec.ts`、`DataMetricCard.spec.ts` | `check:design` 与前端测试；按 DESIGN 核实点击后的实际页面、页内定位、动态去向和表格例外 |
 | 标题名称/说明分离 | `check-design-consistency.mjs::auditHeadings`、`design-consistency.spec.ts` / `design-consistency-regressions.spec.ts`、`StockChartPanelHeader.spec.ts` | `check:design` / 常用 CI；运行时菜单或接口标题仍需实际页面核对 |
 | 禁止游离间距、共享动效 token | `auditSpacingMotion`、同一组契约正反例；精确技术例外及失效检查 | CSS、内联对象/函数返回值和脚本 HTML；私有变量仅追踪当前/同选择器作用域与根定义，不模拟任意选择器继承。实际几何、层叠及减少动态效果按页面验证 |
 | 同一上下文实色主按钮数量 | `auditPrimaryActions`、别名/条件互斥/弹层正反例 | 模板可确定的条件及 computed；跨组件组合和复杂运行态仍需消费者测试及页面核对 |

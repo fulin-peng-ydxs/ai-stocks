@@ -472,7 +472,32 @@ describe('按钮导航与命令角色', () => {
     expect(auditButtonKinds(sample('<template><el-button link @click="retry">重试</el-button></template>'))).toHaveLength(1)
     expect(auditButtonKinds(sample('<template><ElButton link @click="retry">重试</ElButton></template>'))).toHaveLength(1)
     expect(auditButtonKinds(sample('<template><el-button data-button-kind="navigation" text>返回</el-button></template>'))).toHaveLength(1)
-    expect(auditButtonKinds(sample('<template><el-button data-button-kind="navigation" link>返回</el-button><el-button text>重试</el-button></template>'))).toEqual([])
+    expect(auditButtonKinds(sample('<template><el-button data-button-kind="navigation" data-navigation="back" link :icon="ArrowLeft">返回</el-button><el-button text>重试</el-button></template>'))).toEqual([])
+  })
+  it('跨页在文字末尾加图标，页内、表格和普通命令不加', () => {
+    const arrow = '<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>'
+    const check = (attrs: string, body: string) => auditButtonKinds(sample(
+      `<template><el-button ${attrs}>${body}</el-button></template>`,
+    ))
+    const link = 'link data-button-kind="navigation"'
+    const page = `${link} data-navigation="page"`
+    expect(check(page, '去采集' + arrow)).toEqual([])
+    expect(check('data-navigation="page" plain', '配置调度' + arrow)).toEqual([])
+    expect(check(page, '去采集')).toHaveLength(1)
+    expect(check(page, arrow + '去采集')).toHaveLength(1)
+    expect(check(page, '去采集 >')).toHaveLength(1)
+    expect(auditButtonKinds(sample('<template><RouterLink to="/stocks">行情 ↗</RouterLink></template>'))).toHaveLength(1)
+    expect(check('data-step="next"', '下一日' + arrow)).toEqual([])
+    expect(check('text', '清除<ArrowRight />')).toHaveLength(1)
+    expect(check(link, '详情')).toHaveLength(1)
+    expect(check(link + ' data-navigation="back"', '返回')).toHaveLength(1)
+    expect(check(link + ' data-navigation="local" :icon="ArrowRight"', '查看资产')).toHaveLength(1)
+    expect(check(link + ' data-navigation="local"', '查看板块')).toEqual([])
+    expect(check(link + ' data-navigation="local"', '查看板块' + arrow)).toHaveLength(1)
+    expect(check(link + ' class="app-table-field-link"', '名称')).toEqual([])
+    expect(check(link + ' class="app-table-field-link"', '名称' + arrow)).toHaveLength(1)
+    expect(check('text', '清除' + arrow)).toHaveLength(1)
+    expect(check(link + ' :data-navigation="target"', '查看' + arrow)).toHaveLength(1)
   })
   it('动态链接样式仅由共享行操作按显式动作角色渲染，近似路径不放行', () => {
     const source = `<template><el-button :link="action.kind === 'navigation'"

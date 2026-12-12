@@ -2374,7 +2374,7 @@ const menuPageTitle = useMenuPageTitle()
               全市场榜单 <b>#{{ dlgSummary.rank || '—' }}</b> ·
               <ScoreGradeTag v-if="dlgSummary.grade" :grade="dlgSummary.grade" />
               <span v-else>—</span>
-              <el-button data-button-kind="navigation" link type="primary" size="small" @click="openDayBoard(dlgSummary.entry, dlgCode)">查看当日榜单</el-button>
+              <el-button data-navigation="local" data-button-kind="navigation" link type="primary" size="small" @click="openDayBoard(dlgSummary.entry, dlgCode)">查看当日榜单</el-button>
             </span>
           </div>
           <div class="ds-item ds-span"><span class="ds-k">{{ dlgSummary.entry }} 买 → {{ dlgSummary.exit }} 卖（{{ dlgSummary.reason }}）</span></div>

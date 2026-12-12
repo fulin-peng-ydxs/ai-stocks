@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowRight } from '@element-plus/icons-vue'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
@@ -138,7 +139,7 @@ async function removeFromGroup(): Promise<void> {
         </AppScrollArea>
       </div>
       <AppControlRow class="stock-batch-ops">
-        <el-button @click="emit('view')">逐个查看</el-button>
+        <el-button data-navigation="page" @click="emit('view')">逐个查看<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
         <el-button
           v-if="mode === 'remove'"
           v-permission="'stock-group:member-update'"

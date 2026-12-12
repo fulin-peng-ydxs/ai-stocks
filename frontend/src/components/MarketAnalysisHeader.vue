@@ -32,7 +32,7 @@ const emit = defineEmits<{
         <div class="market-analysis-header__title-line">
           <h3 :data-testid="titleTestId || undefined">{{ title }}</h3>
           <span v-if="code">{{ code }}</span>
-          <el-button data-button-kind="navigation"
+          <el-button data-navigation="page" data-button-kind="navigation"
             v-if="detailVisible"
             link
             type="primary"
@@ -42,7 +42,7 @@ const emit = defineEmits<{
             @click="emit('openDetail')"
           >
             查看详情
-            <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+            <el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>
           </el-button>
         </div>
         <div v-if="$slots.description" class="market-analysis-header__description">

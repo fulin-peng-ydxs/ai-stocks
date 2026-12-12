@@ -13,6 +13,7 @@ test.describe('板块数据管理闭环', () => {
     await loginAsDebugUser(page, request, 'debug_system')
     await openPageAndWaitForHeading(page, '/data/overview', '数据概览')
 
+    await page.getByTestId('overview-choice-board').click()
     const card = page.getByTestId('overview-board-card')
     await expect(card).toBeVisible({ timeout: 30_000 })
     // 三视口并发时后端会串行 DuckDB 查询，等待概览真实完成而非对初始占位断言。

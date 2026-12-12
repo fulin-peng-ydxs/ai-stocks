@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { vKeyboardActivate } from '@/directives/keyboardActivate'
 import { formatPercent } from '@/utils/marketValue'
 import { formatNumber, progressPercent } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import { enumText } from '@/utils/displayText'
 import { buildDomains, domains, domainOf, formatRowCount, tableNeedsAttention, type DomainKey } from './overviewDomains'
-import { ArrowUp, ArrowDown, Tickets, TrendCharts, Grid, DataAnalysis, FolderOpened, Setting } from '@element-plus/icons-vue'
+import { ArrowRight, ArrowUp, ArrowDown, Tickets, TrendCharts, Grid, DataAnalysis, FolderOpened, Setting } from '@element-plus/icons-vue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
 import AppAdvancedSearch from '@/components/AppAdvancedSearch.vue'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
@@ -18,6 +19,7 @@ import AppDetailField from '@/components/AppDetailField.vue'
 import AppDetailFields from '@/components/AppDetailFields.vue'
 import AppFilterSelect from '@/components/AppFilterSelect.vue'
 import AppPagination from '@/components/AppPagination.vue'
+import AppSelect from '@/components/AppSelect.vue'
 import AppSearchInput from '@/components/AppSearchInput.vue'
 import AppStatusNotice from '@/components/AppStatusNotice.vue'
 import StockCodeMultiSelect from '@/components/data/StockCodeMultiSelect.vue'
@@ -59,6 +61,7 @@ const rangeOptions = [{ label: '全部', value: false }, { label: '仅看异常'
 const overviewDefaults = {
   visibleDomains: domains.map(domain => domain.key),
   defaultAttentionOnly: false,
+  defaultDomain: 'market' as DomainKey,
   focusLayer: 'all' as 'all' | 'L12' | 'L34',
 }
 const {
@@ -182,11 +185,14 @@ const assetMode = ref<AssetMode>('all')
 const assetKeyword = ref('')
 const assetCategory = ref('')
 const assetDomain = ref<DomainKey>()
+// 全景切换只更新右侧指标，资产明细的筛选由具名操作单独设置。
+const pickedDomain = ref<DomainKey>()
 const rangeChosen = ref(false)
 const attentionOnly = useDefaultedSessionValue(computed(() => settings.defaultAttentionOnly === true), {
   shouldSync: () => !rangeChosen.value,
 })
 function resetSettings() {
+  pickedDomain.value = undefined
   rangeChosen.value = false
   workspaceChosen.value = false
   reset()
@@ -457,6 +463,9 @@ const summaryMetrics = computed(() => {
 })
 
 // 卡片外壳只展示，所有导航均由具名入口触发；页内定位与台账处理不混用。
+function metricTarget(action?: OverviewAction) {
+  return !action || action === 'stocks' || action === 'board' ? 'local' : 'page'
+}
 function metricAction(action?: OverviewAction) {
   if (action === 'stocks') locateWorkspace('stocks')
   else if (action === 'gaps') gotoQuality(undefined, 'history_data_gap,stale')
@@ -735,6 +744,19 @@ const shownDomains = computed(() => attentionOnly.value
     rows: domain.rows.filter(row => row.attention || (row.key === 'board' && domain.rows.some(item => item.attention))),
   }))
   : displayedDomains.value)
+const activeDomain = computed(() => shownDomains.value.find(item => item.key === pickedDomain.value)
+  ?? shownDomains.value.find(item => item.key === settings.defaultDomain)
+  ?? shownDomains.value[0])
+function domainLabel(domain: ReturnType<typeof buildDomains>[number]) {
+  const counts = domain.total == null ? '表数不可用'
+    : `${formatNumber(domain.total, 'count')} 张表，${formatNumber(domain.attentionCount, 'count')} 张异常表`
+  return `${domain.title}，${counts}${domain.attention && !domain.attentionCount ? '，指标异常' : ''}`
+}
+const panoramaCounts = computed(() => ({
+  total: shownDomains.value.reduce((sum, item) => sum + (item.total ?? 0), 0),
+  flagged: shownDomains.value.reduce((sum, item) => sum + item.attentionCount, 0),
+  max: Math.max(1, ...displayedDomains.value.map(item => item.total ?? 0)),
+}))
 const severityActions = computed(() => Object.entries({ high: '高危', mid: '中危', low: '低危' })
   .map(([key, label]) => ({
     key, label: `${label} ${formatNumber(ov.value?.quality.by_severity[key] ?? 0, 'count')} 项`,
@@ -829,12 +851,12 @@ const menuPageTitle = useMenuPageTitle()
               :data-testid="metric.testId"
               :label="metric.label" :value="metric.value" :unit="metric.unit"
               :summary="metric.summary" :tone="metric.tone"
-              :info="metric.info" :action-label="metric.actionLabel"
+              :info="metric.info" :action-label="metric.actionLabel" :action-target="metricTarget(metric.action)"
               @action="metricAction(metric.action)"
             >
               <template v-if="metric.key === 'quality'" #header-action>
-                <el-button link type="primary" size="small" data-button-kind="navigation" @click="gotoQuality()">
-                  查看质量台账
+                <el-button data-navigation="page" link type="primary" size="small" data-button-kind="navigation" @click="gotoQuality()">
+                  查看质量台账<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>
                 </el-button>
               </template>
               <template v-if="metric.key === 'quality'" #action>
@@ -852,7 +874,7 @@ const menuPageTitle = useMenuPageTitle()
         <div class="quality-heading">
           <div class="app-inline-info">
             <span class="app-section-title">数据全景</span>
-            <HelpHint label="数据全景统计说明" text="日期为对应数据的最新业务日，表数只统计当前事实表。仅看异常显示可见指标中的覆盖缺口、未就绪、日期滞后或存在待处理项的分类。不同表可能关联同一问题，表数与台账项数分开统计。" />
+            <HelpHint label="数据全景统计说明" text="每格代表一张在用表，按状态汇总。表数合计仅统计当前展示的分类。日期为对应数据的最新业务日。仅看异常显示可见指标中的覆盖缺口、未就绪、日期滞后或存在待处理项的分类。不同表可能关联同一问题，表数与台账项数分开统计。" />
           </div>
           <PageSegmented v-model="attentionOnly" test-id="overview-attention" aria-label="全景显示范围"
             :options="rangeOptions" @update:model-value="rangeChosen = true" />
@@ -860,33 +882,66 @@ const menuPageTitle = useMenuPageTitle()
         <AppStateBlock v-if="catalogError" size="compact" state="error" v-bind="catalogError" @retry="loadCatalog()" />
         <AppStateBlock v-else-if="!catalogLoading && !catalogReady" size="compact" state="error"
           title="部分数据库未连接，暂不汇总表数" retry @retry="loadCatalog()" />
-        <div v-if="shownDomains.length" class="panorama-grid" :class="{ 'two-pairs': shownDomains.length === 4 }">
-          <article v-for="domain in shownDomains" :key="domain.key" class="domain-panel app-surface"
-            :data-testid="`overview-domain-${domain.key}`">
+        <div v-if="activeDomain" class="panorama-grid">
+          <div class="domain-map app-surface" role="group" aria-label="数据分类">
+            <div class="quality-heading">
+              <span v-if="catalogReady" class="panel-title">
+                {{ formatNumber(panoramaCounts.total, 'count') }} 张表
+                <span :class="{ 'attention-text': panoramaCounts.flagged }"> · {{ formatNumber(panoramaCounts.flagged, 'count') }} 张异常</span>
+              </span>
+              <span v-else class="app-caption-text">{{ catalogLoading ? '正在加载目录…' : '表数不可用' }}</span>
+              <div class="app-inline-info app-caption-text">
+                <span class="legend-key">未标异常</span><span class="legend-key flagged">异常</span>
+              </div>
+            </div>
+            <div class="domain-line app-caption-text" aria-hidden="true">
+              <span>数据分类</span><span>表数</span><span>分布 · 每格 1 张表</span><span>异常表</span>
+            </div>
+            <div v-for="domain in shownDomains" :key="domain.key" role="button" tabindex="0"
+              class="domain-line domain-choice app-interaction-list-item"
+              :aria-pressed="activeDomain.key === domain.key"
+              :aria-label="domainLabel(domain)"
+              :data-testid="`overview-choice-${domain.key}`" v-keyboard-activate @click="pickedDomain = domain.key">
+              <span class="app-inline-info">
+                <el-icon class="domain-icon"><component :is="domainIcons[domain.key]" /></el-icon>{{ domain.title }}
+              </span>
+              <span>{{ domain.total == null ? '—' : formatNumber(domain.total, 'count') }}</span>
+              <span class="distribution" aria-hidden="true" :style="{ '--table-count': panoramaCounts.max }">
+                <span v-for="n in (domain.total ?? 0)" :key="n" class="table-cell" :class="{ flagged: n <= domain.attentionCount }" />
+              </span>
+              <span :class="{ 'attention-text': domain.attention }">
+                {{ domain.total == null ? '—' : formatNumber(domain.attentionCount, 'count') }}
+                <span v-if="domain.attention && !domain.attentionCount" class="metric-alert">指标异常</span>
+              </span>
+            </div>
+          </div>
+          <article class="domain-panel app-surface" :aria-label="activeDomain.title + '指标'" aria-live="polite"
+            :data-testid="`overview-domain-${activeDomain.key}`">
             <div class="quality-heading">
               <div class="app-inline-info">
-                <el-icon class="domain-icon"><component :is="domainIcons[domain.key]" /></el-icon>
-                <span class="panel-title">{{ domain.title }}</span>
-                <span v-if="domain.total != null" class="app-caption-text">{{ formatNumber(domain.total, 'count') }} 张表</span>
+                <el-icon class="domain-icon"><component :is="domainIcons[activeDomain.key]" /></el-icon>
+                <span class="panel-title">{{ activeDomain.title }}</span>
+                <span v-if="activeDomain.total != null" class="app-caption-text">{{ formatNumber(activeDomain.total, 'count') }} 张表</span>
               </div>
               <AppControlRow size="small">
-                <el-button v-if="domain.attentionCount" class="domain-alert" link type="warning"
-                  data-button-kind="navigation" @click="showAssets(domain.key, true)">
-                  {{ formatNumber(domain.attentionCount, 'count') }} 张异常表
+                <el-button data-navigation="local" v-if="activeDomain.attentionCount" class="domain-alert" link type="warning"
+                  data-button-kind="navigation" @click="showAssets(activeDomain.key, true)">
+                  {{ formatNumber(activeDomain.attentionCount, 'count') }} 张异常表
                 </el-button>
-                <el-button link type="primary" data-button-kind="navigation" @click="showAssets(domain.key)">
+                <el-button data-navigation="local" link type="primary" data-button-kind="navigation" @click="showAssets(activeDomain.key)">
                   查看资产
                 </el-button>
               </AppControlRow>
             </div>
-            <DataMetricCard v-for="row in domain.rows" :key="row.key" inline
+            <DataMetricCard v-for="(row, index) in activeDomain.rows" :key="row.key" inline
+              :featured="index === 0 && !!row.actionLabel"
               :data-testid="row.testId" :label="row.label" :value="row.value" :unit="row.unit"
               :summary="row.summary" :tone="row.tone" :info="row.info" :progress="row.progress"
-              :attention="row.attention" :action-label="row.actionLabel" @action="metricAction(row.action)" />
-            <span v-if="!domain.rows.length && domain.attentionCount" class="app-caption-text">
+              :attention="row.attention" :action-label="row.actionLabel" :action-target="metricTarget(row.action)" @action="metricAction(row.action)" />
+            <span v-if="!activeDomain.rows.length && activeDomain.attentionCount" class="app-caption-text">
               查看异常表可定位数据滞后或待处理项
             </span>
-            <span v-else-if="!domain.rows.length" class="app-caption-text">
+            <span v-else-if="!activeDomain.rows.length" class="app-caption-text">
               {{ catalogLoading || loading ? '正在加载…' : !catalogReady || error ? '部分统计不可用' : '暂无可展示的统计' }}
             </span>
           </article>
@@ -919,7 +974,7 @@ const menuPageTitle = useMenuPageTitle()
                   }"
                 >
                   <template #context>
-                    <el-button v-if="selectedDomain" link type="primary" data-button-kind="navigation"
+                    <el-button v-if="selectedDomain" text type="primary"
                       data-testid="overview-clear-domain" @click="clearDomain">
                       {{ selectedDomain.title }}{{ assetAttentionOnly ? ' · 异常表' : '' }} · 清除分类
                     </el-button>
@@ -1312,8 +1367,8 @@ const menuPageTitle = useMenuPageTitle()
               <template #empty>
                 <AppStateBlock state="empty" title="暂无板块数据" description="请先在数据采集页运行板块采集">
                   <template #extra>
-                    <el-button data-testid="overview-board-ingest" data-button-kind="navigation" link type="primary" @click="gotoBoard()">
-                      去采集板块
+                    <el-button data-navigation="page" data-testid="overview-board-ingest" data-button-kind="navigation" link type="primary" @click="gotoBoard()">
+                      去采集板块<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>
                     </el-button>
                   </template>
                 </AppStateBlock>
@@ -1342,7 +1397,7 @@ const menuPageTitle = useMenuPageTitle()
                     </template>
                     <span v-else class="app-caption-text">暂无采集记录</span>
                   </AppControlRow>
-                  <el-button data-testid="overview-board-ingest" type="primary" @click="gotoBoard()">去采集板块</el-button>
+                  <el-button data-navigation="page" data-testid="overview-board-ingest" type="primary" @click="gotoBoard()">去采集板块<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
                 </div>
                 <div class="quality-heading">
                   <span class="app-inline-info">
@@ -1435,6 +1490,12 @@ const menuPageTitle = useMenuPageTitle()
               <el-checkbox v-for="domain in domains" :key="domain.key" :value="domain.key">{{ domain.title }}</el-checkbox>
             </el-checkbox-group>
           </PageSettingItem>
+          <PageSettingItem label="默认选中分类" hint="进入页面时优先展示该分类的指标。分类隐藏或被筛除时展示首个可见分类。">
+            <AppSelect v-model="settings.defaultDomain" width="fill" :filterable="false" aria-label="全景默认选中分类">
+              <el-option v-for="domain in domains" :key="domain.key" :label="domain.title" :value="domain.key"
+                :disabled="!settings.visibleDomains.includes(domain.key)" />
+            </AppSelect>
+          </PageSettingItem>
           <PageSettingItem label="默认显示范围">
             <PageSegmented v-model="settings.defaultAttentionOnly" aria-label="全景默认显示范围"
               :options="rangeOptions" />
@@ -1465,24 +1526,59 @@ const menuPageTitle = useMenuPageTitle()
 }
 .panorama-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr);
   gap: var(--app-space-3);
 }
-.domain-panel {
+.domain-map, .domain-panel {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--app-space-1);
-  padding: var(--app-space-2) var(--app-space-3);
+  padding: var(--app-space-3);
 }
+.domain-panel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-content: start;
+  gap: var(--app-space-2);
+}
+.domain-panel > * { grid-column: 1 / -1; }
 .domain-panel > .quality-heading { margin-bottom: var(--app-space-1); }
 .domain-icon { color: var(--el-color-primary); }
-.panorama-grid.two-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container app-viewport (max-width: 1180px) {
-  .panorama-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.domain-line {
+  display: grid;
+  grid-template-columns: minmax(112px, 1fr) 40px minmax(0, 3fr) 64px;
+  align-items: center;
+  column-gap: var(--app-space-2);
+  padding: var(--app-space-1) var(--app-space-2);
 }
-@container app-viewport (max-width: 800px) {
-  .panorama-grid, .panorama-grid.two-pairs { grid-template-columns: minmax(0, 1fr); }
+.domain-line > :last-child { text-align: right; }
+.domain-choice {
+  flex: 1;
+  min-height: var(--app-control-height-md);
+  font-size: var(--app-font-size-table);
+  line-height: var(--app-line-height-table);
+  font-variant-numeric: tabular-nums;
+}
+.domain-choice[aria-pressed="true"] { font-weight: var(--app-font-weight-section); }
+.distribution {
+  display: grid;
+  grid-template-columns: repeat(var(--table-count), minmax(0, 1fr));
+  min-width: 0;
+}
+.table-cell, .legend-key::before { background: var(--el-color-primary-light-5); }
+.table-cell { width: 80%; height: var(--app-font-size-table); border-radius: var(--app-radius-mark); }
+.legend-key::before {
+  content: '';
+  display: inline-block;
+  width: var(--app-space-2);
+  height: var(--app-space-2);
+  margin-right: var(--app-space-1);
+}
+.table-cell.flagged, .legend-key.flagged::before { background: var(--el-color-warning); }
+.attention-text { color: var(--app-warning-text); }
+.metric-alert { display: block; font-size: var(--app-font-size-caption); }
+@container app-viewport (max-width: 1000px) {
+  .panorama-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .panel-title {
   color: var(--el-text-color-primary);
@@ -1496,7 +1592,7 @@ const menuPageTitle = useMenuPageTitle()
 .stat-grid { display: flex; flex-wrap: wrap; gap: var(--app-space-3); }
 .stat-grid .core-metric { flex: 1 1 0; min-width: min(100%, 128px); }
 /* 给标题旁的台账入口留出空间，宽屏下各指标仍然等宽。 */
-.stat-grid .quality-metric { min-width: min(100%, 216px); }
+.stat-grid .quality-metric { min-width: min(100%, 236px); }
 .quality-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--app-space-2); line-height: var(--app-line-height-table); }
 .quality-summary { flex: none; }
 .quality-layer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--app-space-2); margin-top: var(--app-space-1); }

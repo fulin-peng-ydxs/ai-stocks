@@ -2,6 +2,7 @@
 import { formatDateOnly } from '@/utils/dateTime'
 import { formatNumber } from '@/utils/numberFormat'
 import { computed } from 'vue'
+import { ArrowRight } from '@element-plus/icons-vue'
 import { RouterLink } from 'vue-router'
 import type { LimitLadderStock, LimitLadderWindow } from '@/api/limitLadder'
 import { formatMarketPercent, marketValueClass } from '@/utils/marketValue'
@@ -103,11 +104,15 @@ function selectCard(): void {
         <RouterLink
           v-if="canViewSectors"
           class="app-interaction-link app-interaction-link--primary"
+          data-navigation="page"
           :to="relatedLocation"
           :aria-label="`进入${stock.latest_related_concept.board_name}板块行情`"
           :data-testid="`limit-ladder-related-${stock.code}`"
           @click.stop
-        >{{ stock.latest_related_concept.board_name }} ↗</RouterLink>
+        >
+          <span>{{ stock.latest_related_concept.board_name }}</span>
+          <el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>
+        </RouterLink>
         <span v-else>{{ stock.latest_related_concept.board_name }}</span>
         <RelatedBoardHistoryHint :history="stock.latest_related_concept.history" />
       </span>
@@ -273,7 +278,11 @@ function selectCard(): void {
   white-space: nowrap;
 }
 .limit-ladder-card__concept a {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+}
+.limit-ladder-card__concept .el-icon {
+  flex: none;
 }
 .limit-ladder-card__empty { color: var(--app-placeholder-text); }
 </style>

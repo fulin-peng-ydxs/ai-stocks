@@ -64,7 +64,13 @@ test('数据概览在 1100×620 从数据全景定位明细和逐股质量', asy
   await expect.poll(() => coreCards.evaluateAll(cards =>
     new Set(cards.map(card => Math.round(card.getBoundingClientRect().top))).size,
   )).toBe(1)
-  await expect(panorama.getByRole('article')).toHaveCount(6)
+  const choices = panorama.getByRole('group', { name: '数据分类' }).getByRole('button')
+  await expect(choices).toHaveCount(6)
+  const market = page.getByTestId('overview-choice-market')
+  await page.getByTestId('overview-choice-board').click()
+  await expect(page.getByTestId('overview-domain-board')).toBeVisible()
+  await market.press('Enter')
+  await expect(market).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('overview-intraday-card')).toBeVisible({ timeout: 30_000 })
   await expect(workspace).toBeVisible()
   await page.getByTestId('overview-domain-market').getByRole('button', { name: '查看资产' }).click()
@@ -120,12 +126,22 @@ test('数据概览在 1100×620 从数据全景定位明细和逐股质量', asy
   await expect(quality.getByRole('button', { name: '展开日线四层质量' })).toBeVisible()
 
   // 实测容器查询两侧及恢复路径。重排不能重建页签或丢失先前的资产分类。
-  const panels = panorama.getByRole('article')
-  for (const [width, columns] of [[1181, 3], [1180, 2], [801, 2], [800, 1], [1181, 3], [1100, 2]]) {
+  const map = panorama.getByRole('group', { name: '数据分类' })
+  const detail = page.getByTestId('overview-domain-market')
+  const scale = await page.locator('#app').evaluate(el => Number(getComputedStyle(el).zoom))
+  const boundary = Math.floor(1000 * scale)
+  for (const width of [1920, 1100, boundary + 2, boundary, 856, boundary + 2, 1100]) {
     await page.setViewportSize({ width, height: 620 })
-    await expect.poll(() => panels.evaluateAll(nodes =>
-      new Set(nodes.map(node => Math.round(node.getBoundingClientRect().left))).size,
-    ), { message: `${width}px 全景列数` }).toBe(columns)
+    await expect.poll(async () => {
+      const left = await map.boundingBox()
+      const right = await detail.boundingBox()
+      if (!left || !right) return null
+      return right.x >= left.x + left.width ? 'split' : right.y >= left.y + left.height ? 'stack' : 'overlap'
+    }, { message: `${width}px 全景分栏` }).toBe(width > boundary ? 'split' : 'stack')
+    for (const region of [panorama, map, detail]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+    await expect(market).toHaveAttribute('aria-pressed', 'true')
     await expect(quality.getByRole('button', { name: '展开日线四层质量' })).toBeVisible()
   }
   await quality.getByRole('button', { name: '展开日线四层质量' }).click()
