@@ -75,6 +75,8 @@
   | `e2e-ladder` | e2e | 否 | 连板天梯筛选导出、分析返回、真实偏好及任务呈现；固定接口材料 |
   | `e2e-stocks` | e2e | 否 | 个股查询与详情图表、返回现场、故障恢复及真实PG偏好隔离；隔离固定行情 |
   | `e2e-trade-ui` | e2e | 否 | 账户日结历史筛选、修订回看与快捷卡导航；固定接口材料验证页面接线 |
+  | `e2e-layout` | e2e | 否 | 列表操作与组件状态（标准、小屏），主表滚动归属（用例内固定两种高度） |
+  | `e2e-display-scale` | e2e | 否 | 固定预览页的跨屏导航点击、缩放浮层定位及边界翻转；标准视口 |
 
   | 专项文件或用例 | 归属 | 原因 |
   | --- | --- | --- |
@@ -89,13 +91,13 @@
   | `frontend/e2e/stock-board-correlation.spec.ts` | `e2e-correlation` | 复用走势关联板块 runner 的页面、权限及系统结果专项 |
   | `frontend/e2e/trade-discipline.spec.ts` | `e2e-trade` | 独立账户/规则及固定行情夹具；标准项目执行账本和权限链路，默认项目执行未保存协议 |
   | `frontend/e2e/backtest-public-runs.spec.ts` | `e2e-backtest` | 复用公开回测夹具与只读后端，验证浏览、加载和恢复 |
-  | `frontend/e2e/app-row-actions.spec.ts` | `manual-e2e` | 手动设计验证：操作列几何、更多菜单关闭；不作为每次业务变更的完整页面回归 |
+  | `frontend/e2e/app-row-actions.spec.ts` | `e2e-layout` | 用户管理操作列折叠、菜单几何与键盘及外部关闭 |
   | `frontend/e2e/asset-search-drawer.spec.ts` | `e2e-assets` | 跨账号方案搜索、复制和只读加载；复用外壳隔离账号与正式资产服务 |
-  | `frontend/e2e/component-state-preview.spec.ts` | `manual-e2e` | 手动设计验证：组件预览四态和主题token；普通组件行为已有Vitest，保留浏览器呈现验收 |
+  | `frontend/e2e/component-state-preview.spec.ts` | `e2e-layout` | 审计空态、组件四态容器与帮助提示主题及焦点 |
   | `frontend/e2e/data-overview-low-viewport.spec.ts` | `e2e-sectors` | 数据概览在紧凑视口验证明细定位与逐股体检，三档视口验证资产和逐股表格宽度 |
-  | `frontend/e2e/display-scale-navigation.spec.ts` | `manual-e2e` | 手动显示比例验证：跨屏坐标与点击命中，专属预览fixture，不代表业务导航闭环 |
-  | `frontend/e2e/display-scale-popper.spec.ts` | `manual-e2e` | 手动显示比例验证：50%至150%浮层几何，需要专项呈现验收，不纳入普通业务路径 |
-  | `frontend/e2e/layout-scroll-ownership.spec.ts` | `manual-e2e` | 手动布局验证：主表与主内容区滚动归属，按相关布局变更选择，不代表页面业务闭环 |
+  | `frontend/e2e/display-scale-navigation.spec.ts` | `e2e-display-scale` | 73% 比例跨屏后顶栏点击命中 |
+  | `frontend/e2e/display-scale-popper.spec.ts` | `e2e-display-scale` | 50%、100%、150% 浮层几何与 98% 相邻提示定位 |
+  | `frontend/e2e/layout-scroll-ownership.spec.ts` | `e2e-layout` | 预设页在 1440×900 和 1100×420 的滚动归属 |
   | `frontend/e2e/limit-ladder-analysis.spec.ts` | `e2e-ladder` | 复用确定性天梯接口材料；偏好通过正式PG回读，其他断言只证明浏览器接线 |
   | `frontend/e2e/limit-ladder-preferences.spec.ts` | `e2e-ladder` | 复用确定性天梯接口材料；偏好通过正式PG回读，其他断言只证明浏览器接线 |
   | `frontend/e2e/limit-ladder-task-center.spec.ts` | `e2e-ladder` | 复用确定性天梯接口材料；偏好通过正式PG回读，其他断言只证明浏览器接线 |
@@ -106,7 +108,7 @@
   | `frontend/e2e/schedule-dependency.spec.ts` | `e2e-schedule` | 真实调度依赖保存及停用确认；复用外壳runner及正式初始化的独立PG |
   | `frontend/e2e/schedule-frequency-sort.spec.ts` | `e2e-schedule` | 调度触发规则的真实页面排序；固定接口材料只证明前端消费 |
   | `frontend/e2e/stock-board-correlation-t9.spec.ts` | `e2e-correlation` | 关联计算调度表单、失败保留和权限入口；复用关联runner，Mock不证明计算落表 |
-  | `frontend/e2e/stock-chart-workspace-preview.spec.ts` | `manual-e2e` | 手动图表呈现验证：多图几何、光标与比例命中，使用独立预览fixture，不代替行情与权限业务验证 |
+  | `frontend/e2e/stock-chart-workspace-preview.spec.ts` | `e2e-stocks` | 独立固定行情预览验证多图切换、键盘调高、局部错误、主题与缩放光标 |
   | `frontend/e2e/stock-detail-chart-workspace.spec.ts` | `e2e-stocks` | 复用共用空库行情与既有浏览器runner；当前图表契约和真实PG用户偏好隔离 |
   | `frontend/e2e/stock-ingest-management.spec.ts` | `e2e-tasks` | 统一采集入口与新建调度表单；固定接口材料只证明前端装配 |
   | `frontend/e2e/task-center-polling.spec.ts` | `e2e-tasks` | 任务轮询、操作和日志抽屉；固定接口材料不冒充真实采集 |
@@ -125,7 +127,7 @@
   | --- | --- | --- |
   | `backend-scale` | `backend/services/intraday*`、`backend/services/ingest*`、`backend/services/share_capital.py`、`backend/tests/test_*scale.py`、`backend/tests/test_intraday_parallel.py`、`backend/tests/test_intraday_performance.py`、`backend/tests/test_valuation_batch.py`、`backend/devtools/ci*.py`、`config/ci-suites.json`、`backend/services/quality_repair*`、`backend/services/capital_quality.py`、`backend/services/history_quality.py`、`backend/services/collection_quality.py` | `run change` 按命中调用；`run backend-scale` 显式执行 |
   | `e2e-shell` | `frontend/src/views/LoginView.vue`、`frontend/e2e/login-initial-render.spec.ts`、`frontend/e2e/app-shell-surfaces.spec.ts`、`frontend/src/stores/auth.ts`、`frontend/src/components/SideMenu*`、`frontend/src/components/WorkspaceTabs.vue`、`backend/api/stocks.py`、`frontend/src/api/menu.ts`、`backend/api/menus.py` | `run change` 按命中调用；`run e2e-shell` 显式执行 |
-  | `e2e-sectors` | `frontend/src/views/Sector*`、`frontend/src/utils/sectorCompare.ts`、`frontend/src/views/data/OverviewView.vue`、`frontend/src/views/data/QualityView.vue`、`frontend/src/views/data/ScheduleView.vue`、`frontend/src/views/ConfigView.vue`、`frontend/src/components/config/*`、`backend/services/board*`、`scripts/run-sector-e2e.sh`、`frontend/e2e/board-data-management.spec.ts`、`frontend/e2e/sector-quality-recovery.spec.ts`、`frontend/e2e/sectors-workbench.spec.ts`、`backend/devtools/e2e_board_data.py`、`backend/devtools/e2e_market_data.py`、`frontend/src/views/data/IngestView.vue`、`frontend/src/api/sectors.ts`、`frontend/src/components/SectorCompareChart.vue`、`frontend/src/components/stock-chart/*`、`frontend/src/components/ChartOperationGroup.vue`、`frontend/src/components/KlineRangeSelect.vue`、`frontend/src/components/MarketAnalysisHeader.vue`、`frontend/src/composables/useKlineHeaderQuote.ts`、`frontend/src/composables/useKlinePrefs.ts`、`frontend/src/components/data/BoardTaskScopeFields.vue`、`backend/api/sectors.py`、`backend/api/data_admin.py`、`backend/scheduler/*`、`frontend/e2e/helpers/sectorData.ts`、`frontend/src/api/data.ts`、`backend/api/data_tasks.py`、`frontend/e2e/data-overview-low-viewport.spec.ts`、`frontend/src/views/data/overview*.ts`、`frontend/src/components/data/DataMetricCard.vue` | `run change` 按命中调用；`run e2e-sectors` 显式执行 |
+  | `e2e-sectors` | `frontend/src/views/Sector*`、`frontend/src/utils/sectorCompare.ts`、`frontend/src/views/data/OverviewView.vue`、`frontend/src/views/data/QualityView.vue`、`frontend/src/views/data/ScheduleView.vue`、`frontend/src/views/ConfigView.vue`、`frontend/src/components/config/*`、`backend/services/board*`、`scripts/run-sector-e2e.sh`、`frontend/e2e/board-data-management.spec.ts`、`frontend/e2e/sector-quality-recovery.spec.ts`、`frontend/e2e/sectors-workbench.spec.ts`、`backend/devtools/e2e_board_data.py`、`backend/devtools/e2e_market_data.py`、`frontend/src/views/data/IngestView.vue`、`frontend/src/api/sectors.ts`、`frontend/src/components/SectorCompareChart.vue`、`frontend/src/components/stock-chart/*`、`frontend/src/components/echartsRenderer.ts`、`frontend/src/components/ChartOperationGroup.vue`、`frontend/src/components/KlineRangeSelect.vue`、`frontend/src/components/MarketAnalysisHeader.vue`、`frontend/src/composables/useKlineHeaderQuote.ts`、`frontend/src/composables/useKlinePrefs.ts`、`frontend/src/components/data/BoardTaskScopeFields.vue`、`backend/api/sectors.py`、`backend/api/data_admin.py`、`backend/scheduler/*`、`frontend/e2e/helpers/sectorData.ts`、`frontend/src/api/data.ts`、`backend/api/data_tasks.py`、`frontend/e2e/data-overview-low-viewport.spec.ts`、`frontend/src/views/data/overview*.ts`、`frontend/src/components/data/DataMetricCard.vue` | `run change` 按命中调用；`run e2e-sectors` 显式执行 |
   | `e2e-correlation` | `frontend/src/components/*RelatedBoard*`、`backend/services/stock_board_correlation*`、`scripts/run-stock-board-correlation-e2e.sh`、`frontend/e2e/stock-board-correlation.spec.ts`、`backend/devtools/e2e_stock_board_correlation.py`、`backend/devtools/e2e_market_data.py`、`frontend/src/views/StocksView.vue`、`frontend/src/views/BoardView.vue`、`frontend/src/views/ScreenView.vue`、`frontend/src/api/stocks.ts`、`frontend/src/components/MarketBoardTag.vue`、`frontend/src/components/asset-search/*`、`backend/api/stocks.py`、`backend/api/board.py`、`frontend/e2e/stock-board-correlation-t9.spec.ts`、`frontend/e2e/helpers/stockBoardCorrelation.ts`、`frontend/src/api/data.ts`、`backend/api/data_tasks.py`、`frontend/src/api/screening.ts`、`backend/api/profiles.py` | `run change` 按命中调用；`run e2e-correlation` 显式执行 |
   | `e2e-trade` | `frontend/src/views/TradeDiscipline*`、`frontend/src/components/trade-discipline/*`、`backend/services/trade_discipline*`、`scripts/run-trade-discipline-e2e.sh`、`frontend/e2e/trade-discipline.spec.ts`、`backend/devtools/e2e_trade_discipline.py`、`backend/devtools/e2e_market_data.py`、`frontend/src/views/trade-discipline/**/*`、`frontend/src/api/tradeDiscipline.ts`、`frontend/src/utils/tradeDiscipline*`、`frontend/src/composables/useTradeDiscipline*`、`backend/storage/trade_discipline_repository.py`、`backend/services/trade_ledger*.py`、`backend/storage/trade_ledger_repository.py`、`frontend/src/api/tradeLedger.ts`、`frontend/src/utils/tradeLedgerRecord.ts`、`frontend/src/utils/tradeNumeric.ts`、`frontend/e2e/helpers/tradeDiscipline.ts`、`backend/api/trade_discipline.py` | `run change` 按命中调用；`run e2e-trade` 显式执行 |
   | `e2e-backtest` | `frontend/src/views/BacktestView.vue`、`backend/services/backtest*`、`backend/devtools/e2e_backtest_runs.py`、`frontend/e2e/backtest-public-runs.spec.ts`、`frontend/src/api/backtest.ts`、`frontend/src/components/asset-search/*`、`backend/api/backtest.py`、`backend/devtools/e2e_market_data.py`、`frontend/e2e/helpers/backtestRuns.ts`、`frontend/src/api/screening.ts`、`backend/api/profiles.py`、`frontend/src/api/scoreProfile.ts`、`frontend/src/api/tradeProfile.ts`、`backend/api/score_profiles.py`、`backend/api/trade_profiles.py` | `run change` 按命中调用；`run e2e-backtest` 显式执行 |
@@ -135,8 +137,10 @@
   | `e2e-schedule` | `frontend/src/views/data/ScheduleView.vue`、`backend/api/data_admin.py`、`backend/scheduler/*`、`frontend/e2e/quality-repair-schedule.spec.ts`、`frontend/e2e/schedule-dependency.spec.ts`、`frontend/e2e/schedule-frequency-sort.spec.ts`、`frontend/src/api/data.ts`、`backend/api/data_tasks.py` | `run change` 按命中调用；`run e2e-schedule` 显式执行 |
   | `e2e-tasks` | `frontend/src/views/data/IngestView.vue`、`frontend/src/views/data/taskLogs.ts`、`backend/api/data_admin.py`、`frontend/e2e/stock-ingest-management.spec.ts`、`frontend/e2e/task-center-polling.spec.ts`、`frontend/src/api/data.ts`、`backend/api/data_tasks.py` | `run change` 按命中调用；`run e2e-tasks` 显式执行 |
   | `e2e-ladder` | `frontend/src/views/LimitLadderView.vue`、`frontend/src/views/limit-ladder/*`、`frontend/src/api/limitLadder.ts`、`frontend/src/stores/limitLadderSession.ts`、`backend/api/limit_ladder.py`、`backend/services/limit_ladder*`、`backend/storage/limit_ladder_task_repository.py`、`frontend/e2e/helpers/limitLadder.ts`、`frontend/e2e/limit-ladder.spec.ts`、`frontend/e2e/limit-ladder-analysis.spec.ts`、`frontend/e2e/limit-ladder-preferences.spec.ts`、`frontend/e2e/limit-ladder-task-center.spec.ts` | `run change` 按命中调用；`run e2e-ladder` 显式执行 |
-  | `e2e-stocks` | `frontend/src/views/StockDetailView.vue`、`frontend/src/views/StocksView.vue`、`frontend/src/views/BoardView.vue`、`frontend/src/components/StockAnalysisPanel.vue`、`frontend/src/components/stock-chart/*`、`frontend/src/components/ChartOperationGroup.vue`、`frontend/src/components/KlineRangeSelect.vue`、`frontend/src/components/MarketAnalysisHeader.vue`、`frontend/src/composables/useKlineHeaderQuote.ts`、`frontend/src/composables/useKlinePrefs.ts`、`frontend/src/components/StockChartSettingSection.vue`、`frontend/src/api/stocks.ts`、`frontend/src/composables/useStockChart*`、`frontend/src/composables/useLegacyStockChartPreferenceMigration.ts`、`frontend/src/composables/useRelatedBoardFirstLoad.ts`、`frontend/src/layout/stockChartRatioProfiles.ts`、`backend/api/stocks.py`、`backend/devtools/e2e_market_data.py`、`frontend/e2e/stock-detail-chart-workspace.spec.ts` | `run change` 按命中调用；`run e2e-stocks` 显式执行 |
+  | `e2e-stocks` | `frontend/src/views/StockDetailView.vue`、`frontend/src/views/StocksView.vue`、`frontend/src/views/BoardView.vue`、`frontend/src/components/StockAnalysisPanel.vue`、`frontend/src/components/stock-chart/*`、`frontend/src/components/echartsRenderer.ts`、`frontend/src/components/ChartOperationGroup.vue`、`frontend/src/components/KlineRangeSelect.vue`、`frontend/src/components/MarketAnalysisHeader.vue`、`frontend/src/composables/useKlineHeaderQuote.ts`、`frontend/src/composables/useKlinePrefs.ts`、`frontend/src/components/StockChartSettingSection.vue`、`frontend/src/api/stocks.ts`、`frontend/src/composables/useStockChart*`、`frontend/src/composables/useLegacyStockChartPreferenceMigration.ts`、`frontend/src/composables/useRelatedBoardFirstLoad.ts`、`frontend/src/layout/stockChartRatioProfiles.ts`、`backend/api/stocks.py`、`backend/devtools/e2e_market_data.py`、`frontend/e2e/stock-detail-chart-workspace.spec.ts`、`frontend/e2e/helpers/stockChart.ts`、`frontend/e2e/fixtures/stock-chart-workspace-preview.*`、`frontend/src/composables/useTheme.ts`、`frontend/src/utils/displayScaleGeometry.ts`、`frontend/e2e/stock-chart-workspace-preview.spec.ts` | `run change` 按命中调用；`run e2e-stocks` 显式执行 |
   | `e2e-trade-ui` | `frontend/src/views/TradeDisciplineView.vue`、`frontend/src/views/trade-discipline/**/*`、`frontend/src/components/trade-discipline/*`、`frontend/src/api/tradeDiscipline.ts`、`frontend/src/api/tradeLedger.ts`、`frontend/src/composables/useTradeDiscipline*`、`frontend/e2e/trade-discipline-history.spec.ts`、`frontend/e2e/trade-discipline-quick-card.spec.ts`、`frontend/e2e/helpers/tradeDiscipline.ts` | `run change` 按命中调用；`run e2e-trade-ui` 显式执行 |
+  | `e2e-layout` | `frontend/src/views/system/UserManageView.vue`、`frontend/src/views/system/AuditLogView.vue`、`frontend/src/views/layout/LayoutComponentsView.vue`、`frontend/src/views/layout/LayoutPresetsView.vue`、`frontend/src/components/rowActions.ts`、`frontend/src/components/HelpTip*.vue`、`frontend/src/api/user.ts`、`frontend/src/api/audit.ts`、`frontend/src/api/layout.ts`、`backend/api/users.py`、`backend/api/audit.py`、`frontend/e2e/app-row-actions.spec.ts`、`frontend/e2e/layout-scroll-ownership.spec.ts`、`frontend/e2e/component-state-preview.spec.ts` | `run change` 按命中调用；`run e2e-layout` 显式执行 |
+  | `e2e-display-scale` | `frontend/e2e/fixtures/display-scale-*`、`frontend/src/components/TopNavigation.vue`、`frontend/src/composables/useDisplayScale.ts`、`frontend/src/utils/displayScaleGeometry.ts`、`frontend/src/utils/elementPlusPopperContainer.ts`、`frontend/src/views/limit-ladder/LimitLadderCard.vue`、`frontend/src/stores/auth.ts`、`frontend/e2e/display-scale-navigation.spec.ts`、`frontend/e2e/display-scale-popper.spec.ts` | `run change` 按命中调用；`run e2e-display-scale` 显式执行 |
 
   纯 Markdown 的轻量集合：`secrets`、`quality`；仍执行登记、文档生成块和依赖锁校验。
   必须保留完整检查的 Markdown 输入：`AGENTS.md`、`CLAUDE.md`、`README.md`、`DESIGN.md`、`agent-works/configurable-layout-system/page-template.md`、`agent-works/configurable-layout-system/responsive-components.md`、`agent-works/configurable-layout-system/responsive-pages.md`、`agent-works/testing/guide.md`、`agent-works/e2e-automation/guide.md`。
@@ -168,7 +172,7 @@
 
 - 局部风险与复核：
 
-  常用 CI 包含全量前端离线测试、生产构建、安全扫描及覆盖率测量；已登记的浏览器 E2E 套件与规模回归按 `change` 命中条件调用，也可显式执行；`manual-e2e` / `manual-market` 仍须按各自指南单独验证。真实来源核验、覆盖率百分比门槛及生产规模达标判定不能由 common 或固定材料专项通过推断为已验收。
+  常用 CI 包含全量前端离线测试、生产构建、安全扫描及覆盖率测量；已登记的浏览器 E2E 套件与规模回归按 `change` 命中条件调用，也可显式执行；`manual-market` 仍须单独验证。真实来源核验、覆盖率百分比门槛及生产规模达标判定不能由 common 或固定材料专项通过推断为已验收。
 
 ### 机制：前端完整回归与构建
 
@@ -316,7 +320,7 @@
 
 - 配置与扩展：
 
-  资产搜索、设置偏好、系统权限树、调度与任务等既有关键路径按领域拆成较小检查组，复用现有基础浏览器或关联 runner 接入；未整合文件保留手动设计/几何验证；已接入范围以生成表为准。具体文件、原因、`review_status` 与必要 `impact_paths` 只维护在登记表。未整合文件须明确 `review_status=manual-design|migration-required`，关键业务对应文件须登记影响路径，不能继续使用无具体前提的泛化原因。直接改动未整合测试，或命中其已登记业务路径时，完整验收明确列为 `pending_checks` 并失败；不能把登记为待迁移当成通过。其余手动呈现边界仍按 E2E 指南由维护者判断，自动路径匹配不能替代语义审查。路径匹配是自动选组，远端执行该组登记的固定文件/项目集合；本地一般业务验证才按 E2E 指南选择最小路径，原生聚焦结果不自动替代 CI 回执。
+  浏览器脚本按物理夹具和领域归入可执行专项。登记表是文件、原因及影响路径的唯一来源。保留 `manual-e2e` 的历史缺口识别和失败判据，回归测试使用独立夹具模拟未接入项。路径匹配是自动选组，远端执行该组登记的固定文件/项目集合；本地一般业务验证才按 E2E 指南选择最小路径，原生聚焦结果不自动替代 CI 回执。
 
 - 失败与资源边界：
 
@@ -353,6 +357,8 @@
 
   天梯与交易纪律界面使用固定材料：`e2e-ladder` 复用四个既有脚本及 `helpers/limitLadder.ts`，筛选、导出、状态、分析返回和任务结果使用确定性接口材料，业务偏好及布局用户层默认值由正式 PG 保存、回读和恢复；这些固定材料不证明真实天梯计算或任务执行。`e2e-trade-ui` 验证账户日结、历史修订、部分规则确认和当前导航结构，使用共用 `helpers/tradeDiscipline.ts` 构造完整账本 DTO 并提供交易日；它只证明页面消费和提交参数。真实账本、成交流水、修正及撤回仍由 `e2e-trade` 的独立物理夹具证明。
 
+  布局与缩放专项复用 `shell` 执行器。布局组在标准和小屏项目核对操作列与组件状态，滚动用例自行设置两种尺寸，只在标准项目执行一次。缩放组通过独立预览页验证导航命中、浮层对齐及边缘翻转，模拟跨屏不代表真实多显示器验收。个股组另用固定预览页验证多图切换、键盘调整与缩放后的光标日期，等待 SVG 与容器尺寸一致，移出后再核对命中，避免沿用上一次日期。
+
   个股专项使用当前图表与偏好接口：`e2e-stocks` 复用 `run-playwright.sh` 和完整的既有图表脚本，在标准项目执行全部路径；跨页返回、局部失败重试、当前 SVG 图表、两栏空间适配、最小权限、偏好回退与两名临时用户的真实 PG 隔离各按实际用例判定。模拟偏好按页面分别隔离，避免前一用例改写后端调试账号影响后续路径；真实隔离用例仍使用正式接口创建、核对和销毁 UUID 用户。组件默认值统一保存布局用户层，业务筛选保留用户偏好，恢复默认分别核对两者，不按旧偏好结构推断保存成功。
 
   共享布局和偏好接口是跨页输入：`backend/api/layout.py`、`backend/storage/layout_config.py`、`backend/api/user_preferences.py` 和 `backend/storage/user_preference.py` 变化会选择全部已登记浏览器专项，防止只验证接口而漏掉跨页消费者。运行期布局读取与数据库升级的边界由 [前端布局实现](frontend-layout.md) 维护，常用后端回归同时检查读取请求不会重新执行市场库全量升级。
@@ -367,7 +373,7 @@
 
 - 局部风险与复核：
 
-  `test_ci_e2e.py` 覆盖有效与违规报告、项目漂移、重复/缺失用例、端口归属及服务恢复；真实浏览器结果以对应专项产物为准。`manual-e2e` 文件尚未通过该执行器运行，不能由已整合专项通过推断这些文件、三视口全量或真实来源闭环已验收。E2E 原生准入、选择器和本地夹具操作细节只维护在 [E2E 指南](../e2e-automation/guide.md)。
+  `test_ci_e2e.py` 覆盖有效与违规报告、项目漂移、重复/缺失用例、端口归属及服务恢复；真实浏览器结果以对应专项产物为准。专项通过仅覆盖登记项目及实际执行用例，不能推断三视口全量或真实来源闭环已验收。E2E 原生准入、选择器和本地夹具操作细节只维护在 [E2E 指南](../e2e-automation/guide.md)。
 
 ### 机制：后端与数据库的共用隔离环境
 
@@ -453,12 +459,19 @@
 
   首次按 `requirements-ci.lock` 安装 Python 依赖，前端执行 `npm ci`，本机准备 `initdb/pg_ctl/redis-server`。`PYTHON` 可指定解释器；CI 入口不加载 `.env.local`。`scripts/run-ci.sh check` 校验登记/文档生成块/锁指纹，`assess` 查看影响，`plan` 仅规划；这些命令不证明测试通过。
 
+  [开发收尾预检](../testing/guide.md#开发收尾预检)通过 `preflight` 校验登记、生成表和锁指纹，复用 `assess` 计算影响，并与 `execution_plan("change")` 共用 `pending_checks` 判据。范围覆盖共同祖先到 HEAD 的差异、暂存和未暂存差异以及未忽略的新文件。范围无法确认或校验失败时非零退出。以下两类接入缺口同样阻止预检通过。
+
+  - `pending_checks` 列出改动的 `manual-e2e` 文件或由其已登记影响路径命中的脚本。此类 Playwright 测试由开发者按需启动，未加入自动执行矩阵。命中时复核夹具、视口和断言，接入适用专项并核验实际执行。单独运行成功不能清除待接入状态。
+  - `missing_triggers` 列出已登记到非常用可执行专项、但自身文件路径未触发所属专项的变更测试（含按 nodeid 分流的测试）。补齐所属组的影响路径，核对该文件单独变化时也能选中。其他文件同时触发该组不能掩盖遗漏。
+
   日常开发先按[开发验证规范](../testing/guide.md#验证选择与完成条件)选择定向测试或原生 runner。需要完整变更验收时使用 `run change --results-dir <独立目录>`；仅验证常用集合用 `run common`；复核已有同源码报告用 `result --results-dir <同目录>`。多个提交显式提供同一 `--base <完整SHA> --head <完整SHA>`，计划与执行范围一致。手动 `change` 在 GitHub 还须提供 `base_revision`，被测终点固定为所选分支提交。
 
 - 扩展与兼容边界：
 
   1. 普通后端 `test_*.py`、前端 `src/**/*.{test,spec}.ts` 自动发现；新增行为仍由维护者编写有效断言。数据库文件、专项例外和 E2E 的物理夹具归属按精确文件/nodeid 登记，不能通过改名、宽泛排除或登记为空绕过执行。原生快检继续消费 `vitest.contracts.config.ts`。
   2. 新套件登记 `kind/common/description`；同类复用原执行器，新增执行器类型同步 `registry()`、`run_suite()` 和 `ci-suite.yml` 的环境准备。新 E2E 自动继承共享影响规则，维护领域入口、消费者、项目/标题和固定材料；新增可静态定位的 Markdown 输入同步完整验证登记。
+     - 新增或迁移 E2E 默认同批接入可执行专项。核对脚本自身、预览夹具、共享依赖及真实业务入口的触发路径。用单文件、相关消费方和无关路径验证选组。正式清单由 `test_ci_results.py` 核对全部归属，`test_ci_e2e.py` 逐文件验证触发，禁止用手动登记绕过。
+     - 追加用例或修改项目及标题筛选时也要实际执行 `scripts/run-ci.sh run <专项>`，核对 `e2e-planned.json` 与 `e2e-actual.json` 中的文件、用例及视口。依赖特殊环境或主观判断的人工复核按 [E2E 指南](../e2e-automation/guide.md#ci-专项入口)记录，不计作自动覆盖。
   3. 登记修改后执行 `docs --write`、`check`；生成命令只维护生成块。Python 源清单变化时重建锁、按锁安装并审计；npm 清单/补丁变化同步锁并验证正式 `npm ci`。安全例外精确绑定固定材料和复核期限，不由 CI 自动增补或续期。
   4. 验证受影响的常用/专项实际收集与执行，执行器改动复核失败、跳过、空集合、取消选择、报告损坏和恢复出口。以“变化契约 → 断言 → 执行入口 → 本轮证据”核对覆盖；不能以登记存在或常用绿色替代必要专项。
 
@@ -489,8 +502,7 @@
 | TestClient 兼容性 | Python CI 锁中的 Starlette / httpx | 当前回归可用；Starlette 提示 TestClient 的 httpx 支持弃用 | 警告保持可见，不作为测试失败或跳过处理 | 后续升级测试工具时核实 httpx2 迁移并回归客户端契约 |
 | 专项选择与执行证据 | `prepare/run change`、`result` | 必跑计划、源码/报告摘要、回执、nodeid 与 E2E 报告 | 缺项、失败或版本/参数不符使整体未完成；常用与完整变更范围明确区分 | 维护登记及适用路径，执行命中专项并从原入口验收 |
 | 交易纪律账户日结 E2E | `run e2e-trade` | 当前 `TradeLedgerWorkspace`、正式日结服务生成的固定夹具及计划/实际报告 | 验证账户初始化、真实买卖与资金流水、保存失败保留、持仓回读、修正不累加、撤回追溯、版本历史、快捷入口、规则、权限与未保存保护 | 改动[当前业务契约](trade-discipline.md)时同步夹具与断言；归属、模型或项目变化后实际复验，不能以 common 通过替代 |
-| <a id="专项缺口登记"></a>CI-GAP-01：剩余设计、多视口 E2E 整合 | 后续按风险单独接入 | 缺口（待处理）；登记表中仍有 6 个 `manual-e2e` 文件，保留手动设计验证，尚未接入严格 CI；文件及原因见本文生成表，不计作已通过 | 现有常用及已接入专项通过不代表完成 | 按风险复核现行设计契约、夹具和适用视口，复用现有入口接入对应专项；核对计划与实际用例，拒绝跳过、重试和不完整报告 |
-| CI-GAP-02：每周规模自动运行 | 后续按风险单独接入 | 缺口（待处理）；`backend-scale` 已支持手动及相关变更调用；`ci.yml` 当前定时触发仅执行每日依赖审计，尚无每周规模任务 | 现有常用及已接入专项通过不代表完成 | 复用现有规模入口与登记参数接入周任务，实际验证触发、规模、正确性、耗时和资源证据及失败汇总；代表性规模回归不代替生产容量判定 |
+| <a id="专项缺口登记"></a>CI-GAP-02：每周规模自动运行 | 后续按风险单独接入 | 缺口（待处理）；`backend-scale` 已支持手动及相关变更调用；`ci.yml` 当前定时触发仅执行每日依赖审计，尚无每周规模任务 | 现有常用及已接入专项通过不代表完成 | 复用现有规模入口与登记参数接入周任务，实际验证触发、规模、正确性、耗时和资源证据及失败汇总；代表性规模回归不代替生产容量判定 |
 | CI-GAP-03：真实来源与数据质量在线核验 | 后续按风险单独接入 | 缺口（待处理）；固定材料和已有本地行情检查不能证明当前外部接口可用或实际来源数据质量；尚无统一接入的在线核验专项 | 现有常用及已接入专项通过不代表完成 | 明确来源、数据范围和核验窗口，默认小范围只读，记录来源响应与数据质量结果；不可用、失败和未完成如实列出，采集修复写入另走获批流程 |
 | CI-GAP-04：干净环境安装与部署验证 | 后续按风险单独接入 | 缺口（待处理）；已有构建、隔离数据库及开发模式 E2E；尚未统一验证另一台干净机器按项目指引安装、配置、初始化并以生产托管模式完整运行 | 现有常用及已接入专项通过不代表完成 | 在独立环境按真实部署指引执行安装与启动，验证健康检查、前端制品及代表性接口；配置、环境前提和失败诊断可复核，不写入业务实例 |
 | CI-GAP-05：实际备份恢复演练 | 后续按风险单独接入 | 缺口（待处理）；数据库 gate 已验证新装、升级和结构契约，尚未统一安排真实备份文件的还原及业务回读；不能由安装成功推断恢复成功 | 现有常用及已接入专项通过不代表完成 | 在隔离测试实例准备并还原备份，核对数据完整性、约束、租户归属和代表性业务回读，验证恢复后实例健康；保留备份版本、环境与验收证据 |

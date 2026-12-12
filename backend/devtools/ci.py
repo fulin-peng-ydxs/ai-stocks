@@ -211,6 +211,13 @@ def inventory() -> str:
     return "\n".join(lines)
 
 
+def pending_checks(manual: list[dict], paths: set[str] | list[str] | None) -> list[dict]:
+    """开发预检和正式变更验收使用相同的未接入判据。"""
+    return [entry for entry in manual if paths is None or entry["file"] in paths or any(
+        fnmatch.fnmatch(path, pattern) for path in paths for pattern in entry.get("impact_paths", [])
+    )]
+
+
 def assess(base: str | None = None, head: str | None = None) -> dict:
     """变更命中专项即列为应执行；范围未知不推断无影响，计划不冒充执行结果。"""
     from backend.devtools.ci_changes import git
@@ -238,9 +245,7 @@ def assess(base: str | None = None, head: str | None = None) -> dict:
         for path, entry in data["special_files"].items() if entry["suite"] == "manual-e2e"
     ]
     # 已登记的专项/人工要求优先于扩展名，不能以 Markdown 分类吞掉必要检查。
-    manual_hit = any(entry["file"] in (paths or set()) or any(
-        fnmatch.fnmatch(path, pattern) for path in paths or [] for pattern in entry["impact_paths"]
-    ) for entry in manual)
+    manual_hit = pending_checks(manual, paths)
     return {
         "range": selected, "scope": "known" if paths is not None else "review-required",
         "profile": "markdown" if markdown_only(paths, data) and not required and not manual_hit else "standard",
@@ -249,6 +254,38 @@ def assess(base: str | None = None, head: str | None = None) -> dict:
         "not_integrated_e2e": manual,
         "note": "这是必跑计划，不是通过证据；命中专项须实际执行并核对其报告，未编码语义仍须审查。",
     }
+
+
+def preflight(base: str | None, head: str | None) -> dict:
+    """以目标分支共同祖先到当前工作区为范围，只检查计划与测试接入。"""
+    from backend.devtools.ci_changes import git
+
+    revision = git("rev-parse", "HEAD").strip()
+    if head is not None and head != revision:
+        raise ValueError("开发预检的 --head 必须是当前 HEAD 的完整 SHA")
+    if base is None:
+        base = git("merge-base", "refs/remotes/origin/main", revision).strip()
+    if not commit_range(base, revision):
+        raise ValueError("无法确定开发预检范围，请用 --base 指定共同祖先的完整 SHA")
+    check_document()
+    check_lock()
+    impact = assess(base, revision)
+    paths = impact["changed_paths"]
+    if paths is None:
+        raise ValueError("开发预检范围未知")
+    impact["pending_checks"] = pending_checks(impact.pop("not_integrated_e2e"), paths)
+    data = registry()
+    matched = {item["suite"]: item["matched_paths"] for item in impact["required_specials"]}
+    missing = []
+    for category in ("special_files", "special_nodes"):
+        for test, entry in data[category].items():
+            path = test.split("::")[0]
+            suite = data["suites"].get(entry["suite"])
+            if (path in paths and suite and not suite["common"]
+                    and path not in matched.get(entry["suite"], [])):
+                missing.append({"test": test, "suite": entry["suite"]})
+    impact["missing_triggers"] = missing
+    return impact
 
 
 def check_document(*, write: bool = False) -> None:
@@ -409,7 +446,9 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, terminate)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("run", "plan", "assess", "check", "docs", "lock", "prepare", "result"))
+    parser.add_argument("action", choices=(
+        "run", "plan", "assess", "preflight", "check", "docs", "lock", "prepare", "result",
+    ))
     parser.add_argument("suite", nargs="?", default="common")
     parser.add_argument("--scale-stocks", type=int)
     parser.add_argument("--write", action="store_true")
@@ -441,6 +480,11 @@ def main() -> int:
         elif args.action == "plan":
             check_lock()
             print(json.dumps(plan(args.suite, args.base, args.head)))
+        elif args.action == "preflight":
+            impact = preflight(args.base, args.head)
+            print(json.dumps(impact, ensure_ascii=False, indent=2))
+            if impact["pending_checks"] or impact["missing_triggers"]:
+                raise ValueError("测试接入未完成，请核对 config/ci-suites.json 的专项归属和触发路径")
         elif args.action == "assess":
             check_lock()
             print(json.dumps(assess(args.base, args.head), ensure_ascii=False, indent=2))

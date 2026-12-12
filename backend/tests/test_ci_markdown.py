@@ -102,9 +102,10 @@ def test_registered_requirement_takes_priority_over_markdown_extension(tmp_path,
     if kind == "browser":
         data["suites"]["e2e-ladder"]["impact_paths"].append("agent-works/architecture/continuous-integration.md")
     else:
-        data["special_files"]["frontend/e2e/app-row-actions.spec.ts"]["impact_paths"] = [
-            "agent-works/architecture/continuous-integration.md"
-        ]
+        data["special_files"]["frontend/e2e/app-row-actions.spec.ts"] = {
+            "suite": "manual-e2e", "review_status": "manual-design", "reason": "预览夹具",
+            "impact_paths": ["agent-works/architecture/continuous-integration.md"],
+        }
     registry = tmp_path / "registry.json"
     registry.write_text(json.dumps(data))
     monkeypatch.setattr(ci, "REGISTRY", registry)

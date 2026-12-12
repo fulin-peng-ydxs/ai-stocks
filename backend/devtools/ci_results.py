@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import hashlib
 import json
 import os
@@ -79,11 +78,7 @@ def execution_plan(suite: str, base: str | None = None, head: str | None = None,
         if scale_stocks is None or not 100 <= scale_stocks <= 5000:
             raise ValueError("backend-scale 必须显式传 --scale-stocks 100..5000")
         items[0]["scale_stocks"] = scale_stocks
-    changed = assessment["changed_paths"]
-    pending = [entry for entry in assessment["not_integrated_e2e"] if changed is None or (
-        entry["file"] in changed or any(fnmatch.fnmatch(path, pattern)
-                                       for path in changed for pattern in entry.get("impact_paths", []))
-    )]
+    pending = ci.pending_checks(assessment["not_integrated_e2e"], assessment["changed_paths"])
     return {
         "schema": 1, "mode": suite, "source": source_identity(),
         "profile": assessment["profile"] if suite == "change" else "standard",

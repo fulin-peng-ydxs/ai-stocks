@@ -36,7 +36,7 @@ Playwright 用于少量、稳定、浏览器独有的关键用户路径回归。
 
 隔离、固定文件/项目、自动选组、回执与严格报告判据统一见 [CI 编排与持续维护](../architecture/continuous-integration.md#机制隔离浏览器专项与既有-runner-复用)。从仓库根目录执行 `scripts/run-ci.sh assess` 查看影响，`scripts/run-ci.sh run <登记的e2e套件>` 实际执行；完整变更验收使用 `run change`，GitHub 手动填写同名 suite。
 
-CI 复用下方原生 runner 并管理可销毁存储；直接使用本地 runner 时仍须满足本指南的环境、物理写入、PG 指纹与恢复前提。新增 E2E 按 CI 专题登记物理夹具归属；`manual-e2e` 表示尚未整合，不能计作 CI 通过。本地聚焦验证与远端固定套件分别记录实际范围。
+CI 复用下方原生 runner 并管理可销毁存储；直接使用本地 runner 时仍须满足本指南的环境、物理写入、PG 指纹与恢复前提。新增或迁移脚本按 [CI 接入流程](../architecture/continuous-integration.md#接入扩展与变更影响)在同一变更中完成专项登记、触发验证与实际运行。既有文件追加用例时也要核对项目和标题筛选，确保新用例出现在计划和实际报告中。依赖特殊硬件、外部环境或主观判断且无法稳定自动化的场景，记录原因、复核步骤和验收证据，按人工复核管理。本地聚焦验证与远端固定套件分别记录实际范围。
 
 ### 按范围选入口
 
@@ -98,11 +98,15 @@ Playwright 失败时先看 trace/screenshot/console，不直接改产品代码�
 
 ## 现有用例索引
 
-本节只记录已有资产，方便选择最小回归范围；不构成新增 E2E 或执行全量回归的要求。
+本节只记录已有资产，方便选择最小回归范围；不构成新增 E2E 或执行全量回归的要求。以下为原生脚本范围，CI 固定项目与筛选条件以 [CI 登记表](../../config/ci-suites.json) 为准。
 
 | 用例入口（`frontend/e2e/`） | 覆盖能力 | 特殊前提或范围 |
 | --- | --- | --- |
 | `limit-ladder.spec.ts`、`limit-ladder-analysis.spec.ts`、`limit-ladder-preferences.spec.ts`、`limit-ladder-task-center.spec.ts` | 天梯筛选、分析返回、偏好与任务状态 | `helpers/limitLadder.ts` 确定性接口夹具、debug_system；桌面项目及单独 768 视口 |
+| `app-row-actions.spec.ts` | 操作列边界、菜单几何和关闭交互 | 用户管理页，debug_system |
+| `layout-scroll-ownership.spec.ts` | 主表与内容区滚动归属 | 预设页，脚本内固定两种视口 |
+| `display-scale-navigation.spec.ts`、`display-scale-popper.spec.ts` | 跨屏点击与锚点浮层 | 独立预览页，模拟屏幕位置和应用比例 |
+| `stock-chart-workspace-preview.spec.ts` | 多图切换、键盘调整、缩放命中 | 预览页自带固定数据，无需临时用户 |
 | `component-state-preview.spec.ts` | 系统组件四态、审计空表的唯一状态入口 | 三视口；空表接口夹具 |
 | `login-initial-render.spec.ts` | 登录首帧、登录/工作台表面一致性 | 三项目、明暗主题；观察真实 DOM 挂载 |
 | `app-shell-surfaces.spec.ts` | 外壳基础表面及预设切换 | 三项目、明暗主题 |
@@ -111,4 +115,4 @@ Playwright 失败时先看 trace/screenshot/console，不直接改产品代码�
 | `sector-quality-recovery.spec.ts` | 质量刷新失败与成分修复反馈 | 标准视口；确定性接口与任务轮询夹具，不证明真实采集 |
 | `stock-detail-chart-workspace.spec.ts` | 个股/榜单分析、三图联动、偏好与真实 PG 用户隔离 | 标准视口覆盖完整交互及用户隔离；三项目覆盖布局、主题和 reduced-motion |
 
-图表用例每轮创建并销毁两名 UUID 临时普通用户，须满足本指南的环境、写开关和 PG 指纹守卫，结束后确认 `e2e_%` 用户零残留。具体断言、截图附件和视口分支以各 spec 为准；长期视觉契约见 DESIGN，索引不另维护断言副本。
+个股详情的偏好隔离用例每轮创建并销毁两名 UUID 临时普通用户，须满足本指南的环境、写开关和 PG 指纹守卫，结束后确认 `e2e_%` 用户零残留。具体断言、截图附件和视口分支以各 spec 为准；长期视觉契约见 DESIGN，索引不另维护断言副本。

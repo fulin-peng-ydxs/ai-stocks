@@ -110,7 +110,7 @@ test.describe('系统组件四态预览', () => {
       const probe = document.createElement('span')
       probe.style.cssText = `
         position: fixed;
-        background: var(--el-fill-color-light);
+        background: var(--el-fill-color);
         color: var(--el-text-color-regular);
         border: 1px solid var(--el-border-color);
       `

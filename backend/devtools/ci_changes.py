@@ -84,6 +84,8 @@ def changed_paths(selected_range: tuple[str, str] | None) -> set[str] | None:
         return None
     base, head = selected_range
     committed = git("diff", "--no-renames", "--name-only", "-z", base, head, "--")
-    working = git("diff", "--no-renames", "--name-only", "-z", head, "--")
+    # 分开比较暂存区和工作树，避免未暂存的反向修改掩盖即将提交的文件。
+    staged = git("diff", "--cached", "--no-renames", "--name-only", "-z", head, "--")
+    working = git("diff", "--no-renames", "--name-only", "-z", "--")
     added = git("ls-files", "--others", "--exclude-standard", "-z")
-    return set(filter(None, (committed + working + added).split("\0")))
+    return set(filter(None, (committed + staged + working + added).split("\0")))

@@ -3,7 +3,7 @@
 ## 文档职责
 
 - `AGENTS.md` 是本仓库 AI 协作、服务/CLI 入口及专题导航的权威入口；验证选择、本地测试命令和总维护清单统一维护在 [开发验证规范](agent-works/testing/guide.md)，README 只摘录使用路径所需命令。
-- 常用/专项 CI、触发与调用、隔离、失败判据和新增测试接入的唯一正文是 [CI 编排与持续维护](agent-works/architecture/continuous-integration.md)；新增测试须按该专题接入与验收，套件及例外只登记在其指定配置中。
+- 常用/专项 CI、触发与调用、隔离、失败判据和新增测试接入的唯一正文是 [CI 编排与持续维护](agent-works/architecture/continuous-integration.md)；新增或变更测试须按该专题接入与验收，套件及例外只登记在其指定配置中。新增 E2E 先核对[浏览器准入](agent-works/e2e-automation/guide.md#playwright-准入条件)，同一变更接入可执行 CI 专项并验收。
 - `CLAUDE.md` 只作为 Claude Code 薄入口，避免复制本文件内容；实现事实以代码、`DESIGN.md` 和对应领域正文为准，README 维护使用与导航摘要。
 - 页面开发使用 [DESIGN](DESIGN.md) 和 [页面模板](agent-works/configurable-layout-system/page-template.md)，布局与外观配置运行机制见 [前端布局实现](agent-works/architecture/frontend-layout.md)。
 - 数据库实例、结构、初始化数据范围、升级与恢复及持续维护统一遵守 [数据库设计、初始化与演进](agent-works/architecture/database-lifecycle.md)，其他文档只维护导航或所属领域语义。
@@ -98,6 +98,7 @@ CLI 入口是 `backend/cli.py`，FastAPI 装配在 `backend/main.py`。
 
 - 路由层保持薄封装，复杂业务放 `services/` 或领域模块；测试文件使用 `test_*.py`。
 - 前端使用 Vue 3 Composition API + TypeScript，组件 PascalCase；API 封装在 `frontend/src/api/*.ts`，布局逻辑在 `frontend/src/layout/`。
+- 开发收尾、报告完成前必须按[开发验证规范](agent-works/testing/guide.md#开发收尾预检)执行 CI 变更影响与测试接入预检。提交前确认预检覆盖本次提交，范围或内容变化后重跑。预检失败时先处理并复验。
 - 行为、契约或检查规则变化时，按[开发验证规范](agent-works/testing/guide.md#验证选择与完成条件)同步测试及领域文档，按[CI 接入流程](agent-works/architecture/continuous-integration.md#接入扩展与变更影响)维护自动发现、专项归属和实际执行证据。
 
 ## 协作与提交

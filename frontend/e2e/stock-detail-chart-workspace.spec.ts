@@ -5,7 +5,6 @@ import {
   type BrowserContext,
   type BrowserContextOptions,
   type Page,
-  type Locator,
   type TestInfo,
 } from '@playwright/test'
 import {
@@ -20,6 +19,7 @@ import {
   type E2EAuthSnapshot,
   type TemporaryE2EUser,
 } from './helpers/auth'
+import { assertThreeChartTitles } from './helpers/stockChart'
 import { collectConsoleIssues } from './helpers/console'
 import { panelMinHeight, stockChartWorkspaceMinHeight } from '../src/components/stock-chart/workspaceOptions'
 import { expandSettingsSection } from './helpers/settings'
@@ -80,12 +80,6 @@ function runInStandardViewport(testInfo: TestInfo) {
     testInfo.project.name !== 'chromium-standard',
     '业务与权限闭环在标准视口串行执行；三关键视口由专用视觉用例覆盖',
   )
-}
-
-async function assertThreeChartTitles(workspace: Locator) {
-  await expect(workspace.locator('.stock-chart-panel__title')).toHaveText(['K线', '量能', 'MACD'])
-  await expect(workspace.getByRole('button', { name: 'K线口径说明', exact: true })).toBeVisible()
-  await expect(workspace.getByLabel('MACD（12,26,9·前复权）图例与当前值', { exact: true })).toBeVisible()
 }
 
 async function installPreferenceEndpoint(page: Page, seeds: PreferencePayload[] = [],
