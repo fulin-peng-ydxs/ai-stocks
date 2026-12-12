@@ -337,7 +337,8 @@ def run_backend(suite: str, scale_stocks: int | None = None) -> int:
                 "--strict-markers",
                 "-v",
                 "-o",
-                "faulthandler_timeout=120",
+                # 规模用例正常运行也可能超过两分钟。此项只触发栈转储，进程时限由 run_test_process 控制。
+                "faulthandler_timeout=300" if suite == "backend-scale" else "faulthandler_timeout=120",
                 "--durations=15",
                 "--tb=short",
                 f"--junitxml={artifact_dir / ('ci-' + suite + '.xml')}",
@@ -346,11 +347,13 @@ def run_backend(suite: str, scale_stocks: int | None = None) -> int:
             ],
             env,
         )
+        if code != 0:
+            print(f"{suite} pytest returncode={code}", file=sys.stderr)
         if code == 0 and coverage:
             validate_report(artifact_dir)
         if suite == "backend-scale":
             (artifact_dir / "scale-execution.json").write_text(json.dumps({
-                "suite": suite, "scale_stocks": scale_stocks,
+                "suite": suite, "scale_stocks": scale_stocks, "returncode": code,
                 "status": "passed" if code == 0 else "failed",
                 "junit": str(artifact_dir / f"ci-{suite}.xml"),
                 "manifest": str(artifact_dir / "ci-test-manifest.json"),
