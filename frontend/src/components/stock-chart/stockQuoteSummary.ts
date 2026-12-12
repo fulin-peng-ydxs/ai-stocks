@@ -59,6 +59,7 @@ function capacityWidth(capacity: TextCapacity, reserve = 0): string {
 /** 只在数据或可视窗口改变时汇总，光标摘要消费同一份容量而不参与重新计算。 */
 export function stockQuoteSummaryWidths(
   summaries: Iterable<StockQuoteSummaryModel>,
+  grouping: 'column' | 'metric' = 'column',
 ): StockQuoteSummaryWidths {
   const empty = (): TextCapacity => new Map()
   const section = () => ({ label: empty(), value: empty(), details: [] as TextCapacity[] })
@@ -78,7 +79,8 @@ export function stockQuoteSummaryWidths(
     includeSection(hero, summary.hero)
     const rows = Math.max(1, Math.floor(summary.rowsPerColumn))
     summary.metrics.forEach((metric, index) => {
-      const column = Math.floor(index / rows)
+      // 自适应网格按字段预留容量，列由浏览器重排，无需随容器尺寸重扫行情。
+      const column = grouping === 'metric' ? index : Math.floor(index / rows)
       columns[column] ??= { label: empty(), value: empty() }
       includeText(columns[column].label, metric.label)
       includeText(columns[column].value, metric.value)

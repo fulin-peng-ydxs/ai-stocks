@@ -6,11 +6,13 @@ import type { StockQuoteSummaryModel, StockQuoteSummaryWidths } from './stockQuo
 const props = withDefaults(defineProps<{
   summary: StockQuoteSummaryModel
   widths?: StockQuoteSummaryWidths
+  adaptive?: boolean
   columnGap?: 'standard' | 'relaxed'
 }>(), {
   columnGap: 'standard',
 })
 const columns = computed(() => {
+  if (props.adaptive) return [props.summary.metrics]
   const rows = Math.max(1, Math.floor(props.summary.rowsPerColumn))
   return Array.from(
     { length: Math.ceil(props.summary.metrics.length / rows) },
@@ -20,7 +22,7 @@ const columns = computed(() => {
 </script>
 
 <template>
-  <AppScrollArea as="dl" class="stock-quote-summary" :class="[`stock-quote-summary--gap-${columnGap}`, { 'stock-quote-summary--stable': widths }]">
+  <AppScrollArea as="dl" class="stock-quote-summary" :class="[`stock-quote-summary--gap-${columnGap}`, { 'stock-quote-summary--stable': widths, 'stock-quote-summary--adaptive': adaptive }]">
     <div class="stock-quote-summary__hero">
       <dt v-if="summary.hero.label">{{ summary.hero.label }}</dt>
       <div class="stock-quote-summary__hero-values">
@@ -36,12 +38,12 @@ const columns = computed(() => {
       </div>
     </div>
     <div v-for="(column, index) in columns" :key="index" class="stock-quote-summary__column">
-      <div v-for="metric in column" :key="metric.label" class="stock-quote-summary__metric">
-        <dt :style="{ width: widths?.columns[index]?.label }">
+      <div v-for="(metric, field) in column" :key="metric.label" class="stock-quote-summary__metric">
+        <dt :style="{ width: widths?.columns[adaptive ? field : index]?.label }">
           <span>{{ metric.label }}</span>
           <HelpHint v-if="metric.hint || metric.rawPrecision" :text="metric.hint || metric.rawPrecision || ''" />
         </dt>
-        <dd :style="{ width: widths?.columns[index]?.value, color: metric.color }" :class="`is-${metric.tone || 'neutral'}`">{{ metric.value }}</dd>
+        <dd :style="{ width: widths?.columns[adaptive ? field : index]?.value, color: metric.color }" :class="`is-${metric.tone || 'neutral'}`">{{ metric.value }}</dd>
       </div>
     </div>
     <div v-if="summary.supplement" class="stock-quote-summary__supplement">
@@ -78,12 +80,37 @@ const columns = computed(() => {
 .stock-quote-summary .is-up { color: var(--market-up-color); }
 .stock-quote-summary .is-down { color: var(--market-down-color); }
 
+.stock-quote-summary--adaptive {
+  width: 100%;
+}
+.stock-quote-summary--adaptive .stock-quote-summary__metric {
+  gap: var(--app-space-1);
+}
+.stock-quote-summary--adaptive .stock-quote-summary__supplement {
+  display: grid;
+  grid-template-rows: repeat(2, var(--app-line-height-table));
+  align-content: center;
+  align-items: center;
+  gap: var(--app-space-1) var(--app-space-2);
+}
+.stock-quote-summary--adaptive .stock-quote-summary__supplement-details {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  flex-direction: row;
+  gap: var(--app-space-2);
+}
+.stock-quote-summary--adaptive .stock-quote-summary__column {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--quote-rows, 4), var(--app-line-height-table));
+  gap: var(--app-space-1) var(--app-space-2);
+}
 @container app-viewport (max-width: 720px) {
-  .stock-quote-summary:has(.stock-quote-summary__supplement) {
+  .stock-quote-summary:not(.stock-quote-summary--adaptive):has(.stock-quote-summary__supplement) {
     --app-scroll-wrap: wrap;
   }
 
-  .stock-quote-summary__supplement {
+  .stock-quote-summary:not(.stock-quote-summary--adaptive) .stock-quote-summary__supplement {
     box-sizing: border-box;
     flex: 1 0 100%;
     flex-direction: row;
@@ -94,7 +121,7 @@ const columns = computed(() => {
     border-left: 0;
   }
 
-  .stock-quote-summary__supplement-details {
+  .stock-quote-summary:not(.stock-quote-summary--adaptive) .stock-quote-summary__supplement-details {
     margin-left: auto;
     flex-direction: row;
     gap: var(--app-space-2);

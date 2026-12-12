@@ -110,7 +110,11 @@ test('个人默认修改即保存并同步当前页面、详情现场独立于 U
     await expect(page.getByTestId('limit-ladder-boards')).not.toContainText('科创板')
     await expect(page.getByTestId('market-show-analysis')).toBeVisible()
     await page.getByTestId('market-show-analysis').click()
+    const operations = page.getByTestId('compare-chart-toggle-operations')
+    await operations.click()
     await expect(page.getByTestId('stock-analysis-benchmark')).toContainText('沪深 300')
+    await page.getByRole('button', { name: '关闭图表操作' }).click()
+    await expect(operations).toBeFocused()
 
     await page.goto('/limit-ladder?window=60&boards=star&ignore_st=1')
     await expect(page).toHaveURL(/\/limit-ladder$/)

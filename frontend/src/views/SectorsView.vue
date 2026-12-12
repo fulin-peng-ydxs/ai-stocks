@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { ANALYSIS_MODE_OPTIONS } from '@/utils/analysisOptions'
 import { formatNumber } from '@/utils/numberFormat'
-import AppSelect from '@/components/AppSelect.vue'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -21,13 +21,12 @@ import CompareQueueRail from '@/components/CompareQueueRail.vue'
 import type { CompareQueueItem } from '@/components/CompareQueueRail.vue'
 import HelpTip from '@/components/HelpTip.vue'
 import HelpTipItem from '@/components/HelpTipItem.vue'
-import StockQuoteSummary from '@/components/stock-chart/StockQuoteSummary.vue'
-import { useKlineHeaderQuote } from '@/composables/useKlineHeaderQuote'
-import { formatDateOnly } from '@/utils/dateTime'
+import MarketAnalysisQuote from '@/components/stock-chart/MarketAnalysisQuote.vue'
+import { useAnalysisHeaderQuote } from '@/composables/useKlineHeaderQuote'
 import KlineRangeSelect from '@/components/KlineRangeSelect.vue'
 import MarketCompareMetricStrip from '@/components/MarketCompareMetricStrip.vue'
 import type { MarketMetricStripItem } from '@/components/MarketCompareMetricStrip.vue'
-import MarketBenchmarkSelect from '@/components/MarketBenchmarkSelect.vue'
+import CompareChartOperations from '@/components/stock-chart/CompareChartOperations.vue'
 import MarketAnalysisHeader from '@/components/MarketAnalysisHeader.vue'
 import MarketMasterDetailWorkspace from '@/components/MarketMasterDetailWorkspace.vue'
 import PageSegmented from '@/components/PageSegmented.vue'
@@ -201,10 +200,7 @@ const TYPE_OPTIONS: { label: string; value: BoardType | '' }[] = [
   { label: '概念', value: 'concept' },
   { label: '行业', value: 'industry' },
 ]
-const CHART_MODE_OPTIONS = [
-  { label: '走势对比', value: 'compare' },
-  { label: 'K 线', value: 'kline' },
-]
+const analysisHost = ref<HTMLElement | null>(null)
 const LIST_SCOPE_OPTIONS = [
   { label: '全市场', value: 'all' },
   { label: '自选', value: 'watchlist' },
@@ -420,10 +416,13 @@ const klineWarmupBars = computed<Bar[]>(() =>
 )
 const {
   activeBar: chartActiveBar, supplement: chartMeasurementSummary,
-  quoteWindow: chartQuoteWindow, summary: headerSummary, widths: headerQuoteWidths,
-} = useKlineHeaderQuote(klineBars, () => `${activeCode.value}:${chartMode.value}:${chartPreferences.klinePeriod.value}`)
-const headerQuoteReady = computed(() => !chartLoading.value && !chartError.value
-  && loadedChartActiveCode.value === activeCode.value && headerSummary.value !== null)
+  quoteWindow: chartQuoteWindow, quote: headerQuote,
+} = useAnalysisHeaderQuote(klineBars, () => ({
+  label: '原始连续指数',
+  code: activeCode.value, loadedCode: loadedChartActiveCode.value,
+  mode: chartMode.value, period: chartPreferences.klinePeriod.value,
+  loading: chartLoading.value, error: chartError.value,
+}))
 const klineIndicators = computed(() => compareIndicators.value[
   isSelectionRefresh.value ? loadedChartActiveCode.value : activeCode.value
 ] ?? [])
@@ -1339,6 +1338,7 @@ const menuPageTitle = useMenuPageTitle()
 
         <template #analysis>
         <section
+          ref="analysisHost"
           class="chart-panel app-surface"
           aria-label="板块走势分析"
           data-testid="sectors-chart"
@@ -1355,7 +1355,7 @@ const menuPageTitle = useMenuPageTitle()
           >
             <template #description>
               <span>
-                {{ chartMode === 'compare' ? `与 ${Math.max(0, chartCodes.length - 1)} 个板块对比区间强弱` : `原始连续指数 · ${headerQuoteReady ? formatDateOnly(headerSummary?.time) : '行情摘要'}` }}
+                {{ chartMode === 'compare' ? `与 ${Math.max(0, chartCodes.length - 1)} 个板块对比区间强弱` : headerQuote.description }}
                 <template v-if="chartMode === 'compare' && activeRow?.leader_stock">
                   · 领涨 {{ activeRow.leader_stock }}
                   <strong :class="pctClass(activeRow.leader_pct)">{{ fmtPct(activeRow.leader_pct) }}</strong>
@@ -1363,14 +1363,7 @@ const menuPageTitle = useMenuPageTitle()
               </span>
             </template>
             <template v-if="chartMode === 'kline' && activeRow" #summary>
-              <StockQuoteSummary
-                v-if="headerQuoteReady && headerSummary"
-                :summary="headerSummary"
-                :widths="headerQuoteWidths"
-                column-gap="relaxed"
-                data-testid="sectors-quote"
-              />
-              <span v-else class="app-caption-text">{{ chartLoading ? '行情摘要加载中…' : '行情摘要暂不可用' }}</span>
+              <MarketAnalysisQuote :quote="headerQuote" test-id="sectors-quote" />
             </template>
             <template #controls>
               <KlineRangeSelect
@@ -1379,24 +1372,20 @@ const menuPageTitle = useMenuPageTitle()
                 test-id="sectors-range-recovery"
                 aria-label="调整无数据的K线范围"
               />
-              <div v-if="chartMode === 'compare' && compareMetricKind === 'line'" class="benchmark-control">
-                <span class="market-analysis-control-label">对比指数</span>
-                <MarketBenchmarkSelect
-                  v-model="benchmarkCode"
-                  test-id="sectors-benchmark"
-                />
-              </div>
-              <AppSelect
-                v-if="chartMode === 'compare' && compareMetric === 'cum'"
-                v-model="compareWindow"
-                data-testid="sectors-compare-range"
-                width="compact"
-              >
-                <el-option v-for="o in COMPARE_RANGE_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
-              </AppSelect>
+              <CompareChartOperations
+                v-if="chartMode === 'compare'"
+                :host="analysisHost"
+                :show-benchmark="compareMetricKind === 'line'"
+                :show-range="compareMetric === 'cum'"
+                :ranges="COMPARE_RANGE_OPTIONS"
+                benchmark-test-id="sectors-benchmark"
+                range-test-id="sectors-compare-range"
+                v-model:benchmark="benchmarkCode"
+                v-model:range="compareWindow"
+              />
               <PageSegmented
                 v-model="chartMode"
-                :options="CHART_MODE_OPTIONS"
+                :options="ANALYSIS_MODE_OPTIONS"
                 aria-label="图表模式"
                 test-id="sectors-chart-mode"
                 tone="primary"
@@ -1602,14 +1591,6 @@ const menuPageTitle = useMenuPageTitle()
 }
 .chart-panel :deep(.market-analysis-header__description strong) {
   font-variant-numeric: tabular-nums;
-}
-.benchmark-control {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  color: var(--el-text-color-secondary);
-  font-size: var(--app-font-size-caption);
-  white-space: nowrap;
 }
 .chart-stage {
   position: relative;

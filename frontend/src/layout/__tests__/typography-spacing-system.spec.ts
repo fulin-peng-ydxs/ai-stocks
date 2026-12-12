@@ -537,7 +537,7 @@ describe('字体与间距设计契约', () => {
     const benchmark = read(join(SRC_DIR, 'components/MarketBenchmarkSelect.vue'))
     expect(benchmark).not.toContain('AppFilterSelect')
     expect(benchmark).toContain('<AppSelect')
-    expect(benchmark).toContain('width="short"')
+    expect(benchmark).toContain(`:width="inDrawer ? 'fill' : 'short'"`)
     expect(floatingContractViolations('<template><MarketBenchmarkSelect width="120px" /></template>', 'example.vue'))
       .toEqual(['example.vue:1 market-benchmark-select: benchmark width must be owned by shared selector'])
   })

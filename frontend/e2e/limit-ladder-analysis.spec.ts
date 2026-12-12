@@ -235,12 +235,16 @@ test('桌面分析、详情返回与 1100×620 低高度上下文保持', async 
   await expect(page.getByTestId(`limit-ladder-card-${stock.code}`)).toBeVisible()
   await page.getByTestId(`limit-ladder-card-select-${stock.code}`).click()
   await expect(page.getByTestId('stock-analysis-panel')).toBeVisible()
+  const operations = page.getByTestId('compare-chart-toggle-operations')
+  await operations.click()
   await expect(page.getByTestId('stock-analysis-benchmark')).toContainText('中证 500')
   const benchmarkOverflow = await page.getByTestId('stock-analysis-benchmark').evaluate((node) => {
     const selected = node.querySelector<HTMLElement>('.el-select__selected-item')!
     return selected.scrollWidth - selected.clientWidth
   })
   expect(benchmarkOverflow).toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: '关闭图表操作' }).click()
+  await expect(operations).toBeFocused()
   await expect(page.getByTestId('stock-analysis-open-detail')).toBeVisible()
   await expect(page).toHaveURL(/\/limit-ladder$/)
   // 热点现保留全部材料供宽度测量，折叠通过 inert/裁剪实现，不能再断言旧版截断的 DOM 数量。

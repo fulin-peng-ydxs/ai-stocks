@@ -45,7 +45,7 @@
 - K 线范围、复权口径和涨跌测算统一进入 `StockChartOperationsDrawer`；范围通过工作区的 `rangeDays` / `update:rangeDays` 消费页面原有会话状态，数据请求和裁切仍归调用方，标题行展示当前范围。无数据时保留栏级范围恢复入口。由默认配置派生的操作只改页面会话并按需重拉行情，不反写默认值。切换周期保留操作模式，清空光标、选点和区间并恢复完整缩放；测算交易日数取底层实际交易日数量。
 - 详情通过工作区 `quoteWindowChange` 接收窗口行情及测算样本，加入市值、股本、量比和估值后调用 `stockQuoteSummaryWidths()`。
 - 市值和股本随光标日期联动：日线取当天，周/月/年线取该根最后实际交易日，不累计、不向前填充缺口、不回退最新值，也不以最新股本乘复权价估算。股本读取 `stock_share_capital_daily` 同日事实；历史估值、成交额、换手率和前收等缺失仍为空。无光标时恢复最新行情摘要；单位按摘要实际值换算，移动光标不发起请求。
-- 个股详情通过常驻 `StockQuoteSummary` 消费最新报价、工作区光标及测算结果，并传 `showKlineTooltip=false` 避免图内重复读数；光标离开后恢复最新行情。板块详情、股票与板块外层列表分析区通过 `useKlineHeaderQuote` 承接同样的事件生命周期；外层 K 线分析头部常驻展示基础行情与测算，并关闭内容浮层。头部分区与空间不足时的重排遵守 DESIGN 的 `MarketAnalysisHeader` 契约。
+- 个股详情通过常驻 `StockQuoteSummary` 消费最新报价、工作区光标及测算结果，并传 `showKlineTooltip=false` 避免图内重复读数；光标离开后恢复最新行情。板块详情、股票与板块外层列表分析区通过 `useKlineHeaderQuote` 承接同样的事件生命周期；外层 K 线分析头部常驻展示基础行情与测算，并关闭内容浮层。外层通过 `useAnalysisHeaderQuote` 统一校验加载状态和标的归属，`MarketAnalysisQuote` 负责显示。外层摘要按字段汇总可视窗口容量，浏览器按摘要可用宽度重排，详情与浮层保留按列汇总。头部分区与空间不足时的重排遵守 DESIGN 的 `MarketAnalysisHeader` 契约。
 - MACD 展示消费后端五个原子指标。
 - 工作区通过 `useStockChartTheme` 消费响应式主题；明暗、预设 key 或同 key 后端 token 覆盖变化都会重绘现有实例。
 
@@ -53,6 +53,7 @@
 
 - `StocksView`、`BoardView` 与 `LimitLadderView` 共同消费 `MarketMasterDetailWorkspace` 和 `StockAnalysisPanel`，统一列表收起、当前观察、最多 6 只对比队列、走势对比与 K 线模式，消费页不复制图表状态机。天梯以所选交易日作为行情截止日，详情入口受 `stocks:view` 控制。
 - `useStockAnalysisSelection` 管理当前观察和对比队列；`useStockAnalysisSession` 将远端默认值单向投影为页面会话态，`stocks` 与 `board` 按页面键隔离。
+- 股票走势对比的「图表操作」抽屉承载对比指数，累计涨跌时同时提供数据范围。只更新分析会话，页面设置中的默认值独立保留。两处沿用 `analysisOptions.ts` 同一组股票周期，包含「全部」，不提供板块专用的「单日」。
 - 走势对比与 K 线共用当前复权口径，默认前复权；MACD 保持独立的前复权标注。通过 `GET /stocks/benchmarks/{index_code}/bars` 取显式市场交易日，停牌日延用最后有效收盘。固定 N 日涨幅需要 N+1 个收盘点，加载范围同时覆盖指标条需要的窗口。
 - 对比指数时统一从首个共同有效日期起算并据此计算超额，个别序列上市较晚只缩短基准期、不否决整体；纯股票间对比时各序列从自身首个有效值起算、上市前留空，不因个别序列缺起点而否决整体。完全没有共同有效日期时显示不可比较状态。日历失败或为空时进入可重试错误态，重试只重拉日历；单只股票失败时保留已成功曲线，重试只请求失败股票。
 

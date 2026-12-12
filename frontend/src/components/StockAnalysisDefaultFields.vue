@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ANALYSIS_MODE_OPTIONS, STOCK_COMPARE_RANGE_OPTIONS } from '@/utils/analysisOptions'
 import AppSelect from '@/components/AppSelect.vue'
 import { computed, watch } from 'vue'
 import MarketBenchmarkSelect from '@/components/MarketBenchmarkSelect.vue'
@@ -39,18 +40,17 @@ watch(compareMetrics, (metrics) => {
     <PageSegmented
       v-model="defaultChartMode"
       aria-label="默认图表模式"
-      :options="[
-        { label: '走势对比', value: 'compare' },
-        { label: 'K线', value: 'kline' },
-      ]"
+      :options="ANALYSIS_MODE_OPTIONS"
     />
   </PageSettingItem>
   <PageSettingItem label="默认对比周期">
     <AppSelect
       v-model="compareRange"
+      aria-label="默认对比周期"
+      data-testid="stock-analysis-default-range"
       width="medium"
     >
-      <el-option v-for="days in [5, 10, 20, 60, 120, 250]" :key="days" :value="days" :label="`${days}日`" />
+      <el-option v-for="option in STOCK_COMPARE_RANGE_OPTIONS" :key="option.value" :value="option.value" :label="option.label" />
     </AppSelect>
   </PageSettingItem>
   <PageSettingItem label="默认对比指数">

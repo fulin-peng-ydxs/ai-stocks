@@ -5,7 +5,8 @@
 // 指标池与周期选项均为数据驱动（常量数组），便于后续把走势对比抽成可复用组件。
 import type { SectorBar } from '@/api/sectors'
 import type { Bar } from '@/api/stocks'
-import { ALL_DAYS, klineRangeQueryStart } from '@/composables/useKlinePrefs'
+import { STOCK_COMPARE_RANGE_OPTIONS } from '@/utils/analysisOptions'
+import { klineRangeQueryStart } from '@/composables/useKlinePrefs'
 import { formatMarketPercent, marketValueClass } from '@/utils/marketValue'
 import { formatMoney } from '@/utils/money'
 
@@ -38,13 +39,7 @@ export const COMPARE_METRIC_META: Record<CompareMetric, CompareMetricMeta> = {
 export interface CompareRangeOption { label: string; value: number }
 export const COMPARE_RANGE_OPTIONS: CompareRangeOption[] = [
   { label: '单日', value: 1 },
-  { label: '5日', value: 5 },
-  { label: '10日', value: 10 },
-  { label: '20日', value: 20 },
-  { label: '60日', value: 60 },
-  { label: '120日', value: 120 },
-  { label: '250日', value: 250 },
-  { label: '全部', value: ALL_DAYS },
+  ...STOCK_COMPARE_RANGE_OPTIONS,
 ]
 
 /** 板块全历史使用 ISO 日期下界，不以个股行情的覆盖起点裁剪 board_bar / index_bar。 */

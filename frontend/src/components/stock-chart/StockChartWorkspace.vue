@@ -9,14 +9,11 @@ import {
   onBeforeUnmount,
   onDeactivated,
   onMounted,
-  provide,
   ref,
   watch,
 } from 'vue'
 import * as echarts from 'echarts'
-import { Operation } from '@element-plus/icons-vue'
 import type { Bar, IndicatorRow } from '@/api/stocks'
-import AppIconButton from '@/components/AppIconButton.vue'
 import ChartOperationGroup from '@/components/ChartOperationGroup.vue'
 import KlineRangeSelect from '@/components/KlineRangeSelect.vue'
 import { klineRangeLabel } from '@/composables/useKlinePrefs'
@@ -26,7 +23,6 @@ import { useStatusColorPalette } from '@/components/chartTheme'
 import { initVectorEChart } from '@/components/echartsRenderer'
 import type { StockAdjustMode } from '@/composables/useStockAnalysisSession'
 import type { AuxiliaryChartType, ChartType } from '@/composables/useStockChartPreferences'
-import { PAGE_OVERLAY_TARGET } from '@/layout/pageOverlay'
 import {
   WORKSPACE_PROFILE_SIZE,
   WORKSPACE_RESIZE_ACTIVE,
@@ -38,7 +34,7 @@ import StockChartPanelDivider from './StockChartPanelDivider.vue'
 import StockChartPanelHeader from './StockChartPanelHeader.vue'
 import StockChartLegend from './StockChartLegend.vue'
 import type { StockChartLegendItem } from './StockChartLegend.vue'
-import StockChartOperationsDrawer from './StockChartOperationsDrawer.vue'
+import ChartOperationsEntry from './ChartOperationsEntry.vue'
 import type { StockQuoteSupplement, StockQuoteTone } from './stockQuoteSummary'
 import {
   KLINE_MA_DEFINITIONS,
@@ -231,7 +227,6 @@ const operationOverlayTarget = computed(() => {
   // 让抽屉正文在真实余量内滚动，避免末项随超高画布一起被裁掉。
   return clipsContent && positionsOverlay ? parent : workspace
 })
-provide(PAGE_OVERLAY_TARGET, operationOverlayTarget)
 const ancestorWorkspaceResizeActive = inject(WORKSPACE_RESIZE_ACTIVE, ref(false))
 const ancestorWorkspaceProfileSize = inject(WORKSPACE_PROFILE_SIZE, null)
 const chartElements = new Map<WorkspacePanelKey, HTMLElement>()
@@ -243,8 +238,6 @@ const klinePointerInside = ref(false)
 const measurementMode = ref<MeasurementMode>(props.returnMeasurementMode)
 const selectedPeriod = ref<KlinePeriod>(props.klinePeriod)
 const selectedAdjustMode = ref<StockAdjustMode>(props.adjustMode)
-const operationsDrawerOpen = ref(false)
-const operationsTrigger = ref<HTMLElement | null>(null)
 const rangeStartIndex = ref<number | null>(null)
 const rangeEndIndex = ref<number | null>(null)
 const liveRatios = ref<number[]>([])
@@ -675,14 +668,6 @@ function setAdjustMode(value: string | number | boolean): void {
   emit('update:adjustMode', value)
 }
 
-function openOperationsDrawer(event: MouseEvent): void {
-  operationsTrigger.value = event.currentTarget as HTMLElement | null
-  operationsDrawerOpen.value = true
-}
-
-function restoreOperationsTriggerFocus(): void {
-  operationsTrigger.value?.focus()
-}
 
 function enterKlinePanel(): void {
   if (props.enableReturnMeasurement) klinePointerInside.value = true
@@ -1322,17 +1307,43 @@ onBeforeUnmount(() => {
               <time v-if="rows.length" class="stock-chart-panel__date">
                 {{ formatDateOnly(rows[metricIndex]?.bar.date) }}
               </time>
-              <AppIconButton
+              <ChartOperationsEntry
                 v-if="chartOperationsVisible"
-                label="图表操作"
-                :aria-expanded="operationsDrawerOpen"
-                :aria-controls="`${groupId}-kline-operations`"
-                data-testid="stock-chart-toggle-operations"
-
-                @click="openOperationsDrawer"
+                :host="operationOverlayTarget"
+                toolbar-label="K线图表操作"
+                test-id="stock-chart-toggle-operations"
               >
-                <Operation />
-              </AppIconButton>
+                <slot name="operation-actions" />
+                <ChartOperationGroup v-if="rangeDays !== undefined" label="K线范围">
+                  <KlineRangeSelect
+                    :model-value="rangeDays"
+                    :test-id="rangeTestId"
+                    width="fill"
+                    aria-label="K线范围"
+                    @update:model-value="emit('update:rangeDays', $event)"
+                  />
+                </ChartOperationGroup>
+                <ChartOperationGroup v-if="enableAdjustModeSwitch" label="复权口径">
+                  <PageSegmented
+                    :model-value="selectedAdjustMode"
+                    :options="ADJUST_MODE_OPTIONS"
+                    class="app-control-width-fill"
+                    test-id="stock-chart-adjust-mode"
+                    aria-label="K线复权口径"
+                    @update:model-value="setAdjustMode"
+                  />
+                </ChartOperationGroup>
+                <ChartOperationGroup v-if="enableReturnMeasurement" label="涨跌测算">
+                  <PageSegmented
+                    :model-value="measurementMode"
+                    :options="MEASUREMENT_MODE_OPTIONS"
+                    class="app-control-width-fill"
+                    test-id="stock-chart-measurement-mode"
+                    aria-label="区间涨跌测算模式"
+                    @update:model-value="setMeasurementMode"
+                  />
+                </ChartOperationGroup>
+              </ChartOperationsEntry>
               <slot name="header-actions" />
             </div>
           </template>
@@ -1407,44 +1418,6 @@ onBeforeUnmount(() => {
         @keydown="onSeparatorKeydown($event, index)"
       />
     </template>
-
-    <StockChartOperationsDrawer
-      v-if="rangeDays !== undefined || enableReturnMeasurement || enableAdjustModeSwitch"
-      v-model="operationsDrawerOpen"
-      :drawer-id="`${groupId}-kline-operations`"
-      @closed="restoreOperationsTriggerFocus"
-    >
-      <slot name="operation-actions" />
-      <ChartOperationGroup v-if="rangeDays !== undefined" label="K线范围">
-        <KlineRangeSelect
-          :model-value="rangeDays"
-          :test-id="rangeTestId"
-          width="fill"
-          aria-label="K线范围"
-          @update:model-value="emit('update:rangeDays', $event)"
-        />
-      </ChartOperationGroup>
-      <ChartOperationGroup v-if="enableAdjustModeSwitch" label="复权口径">
-        <PageSegmented
-          :model-value="selectedAdjustMode"
-          :options="ADJUST_MODE_OPTIONS"
-          class="app-control-width-fill"
-          test-id="stock-chart-adjust-mode"
-          aria-label="K线复权口径"
-          @update:model-value="setAdjustMode"
-        />
-      </ChartOperationGroup>
-      <ChartOperationGroup v-if="enableReturnMeasurement" label="涨跌测算">
-        <PageSegmented
-          :model-value="measurementMode"
-          :options="MEASUREMENT_MODE_OPTIONS"
-          class="app-control-width-fill"
-          test-id="stock-chart-measurement-mode"
-          aria-label="区间涨跌测算模式"
-          @update:model-value="setMeasurementMode"
-        />
-      </ChartOperationGroup>
-    </StockChartOperationsDrawer>
   </section>
 </template>
 

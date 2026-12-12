@@ -82,6 +82,8 @@ test.describe('板块行情工作台', () => {
       await expect(compareChart).toBeVisible()
       await expect(page.getByTestId('sectors-compare-rail').getByRole('button')).toHaveCount(1)
       await expect(compareChart).toHaveAttribute('data-benchmark-code', '000905.SH')
+      const operations = page.getByTestId('compare-chart-toggle-operations')
+      await operations.click()
       await expect(page.getByTestId('sectors-benchmark')).toContainText('中证 500')
       await expect.poll(async () => Number(
         await compareChart.getAttribute('data-benchmark-point-count'),
@@ -121,6 +123,8 @@ test.describe('板块行情工作台', () => {
       await expect(page.getByText('虚线为中证 500', { exact: false }))
         .toBeVisible()
 
+      await page.getByRole('button', { name: '关闭图表操作' }).click()
+      await expect(operations).toBeFocused()
       const watchlistButton = page.getByTestId(`sectors-watchlist-${watchlistBoard.board_code}`)
       await watchlistButton.click()
       await expect(watchlistButton).toHaveAccessibleName(
@@ -148,6 +152,14 @@ test.describe('板块行情工作台', () => {
       await expect(listChart.locator('.stock-chart-panel--volume')).toBeVisible()
       await expect(listChart.locator('.stock-chart-panel--macd')).toBeVisible()
       await expectBoardChartContracts(page, listChart)
+      const quote = page.getByTestId('sectors-quote')
+      await expect(quote.locator('.stock-quote-summary__metric')).toHaveCount(8)
+      await expect.poll(() => quote.evaluate((root) => {
+        const fields = root.querySelectorAll('.stock-quote-summary__metric')
+        const rows = new Set(Array.from(fields, (field) => field.getBoundingClientRect().top))
+        const width = parseFloat(getComputedStyle(root).width)
+        return rows.size === (width >= 640 ? 2 : width >= 520 ? 3 : 4)
+      })).toBe(true)
 
       await page.getByTestId('page-settings-trigger').click()
       const listDrawer = page.getByTestId('page-settings-drawer')

@@ -1,5 +1,5 @@
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
-import { ALL_DAYS } from '@/composables/useKlinePrefs'
+import { STOCK_COMPARE_RANGE_OPTIONS } from '@/utils/analysisOptions'
 import { useDefaultedSessionValue } from '@/composables/useDefaultedSessionValue'
 import { normalizeMarketBenchmarkCode } from '@/utils/marketBenchmarks'
 import {
@@ -34,7 +34,7 @@ export function createDefaultStockAnalysisPreferences(
   }
 }
 
-export const STOCK_COMPARE_RANGES = [5, 10, 20, 60, 120, 250, ALL_DAYS] as const
+const STOCK_COMPARE_RANGES = STOCK_COMPARE_RANGE_OPTIONS.map(({ value }) => value)
 
 export interface StockAnalysisDefaults {
   defaultChartMode: unknown
@@ -48,7 +48,7 @@ export interface StockAnalysisDefaults {
 
 function normalizeCompareRange(value: unknown): number {
   const candidate = Number(value)
-  return (STOCK_COMPARE_RANGES as readonly number[]).includes(candidate) ? candidate : 60
+  return STOCK_COMPARE_RANGES.includes(candidate) ? candidate : 60
 }
 
 export function normalizeStockAnalysisPreferences(
@@ -73,7 +73,7 @@ export function normalizeStockAnalysisPreferences(
     showAnalysisPanel: typeof input.showAnalysisPanel === 'boolean'
       ? input.showAnalysisPanel
       : fallback.showAnalysisPanel,
-    compareRange: (STOCK_COMPARE_RANGES as readonly number[]).includes(Number(input.compareRange))
+    compareRange: STOCK_COMPARE_RANGES.includes(Number(input.compareRange))
       ? Number(input.compareRange)
       : fallback.compareRange,
     benchmarkCode: normalizeMarketBenchmarkCode(input.benchmarkCode ?? fallback.benchmarkCode),
