@@ -127,7 +127,11 @@ flowchart TD
 
 ### 文件日志归档与清理
 
-`start.sh` 与 `start-web.sh` 通过 `scripts/service_logs.py` 收集各自服务及子进程的 stdout/stderr，覆盖应用日志、Uvicorn、Vite 与启动异常。收集器与服务分别使用独立 session；后端原有 PID/进程组和运行档案契约不变，热重载仍共享同一输出管道，服务组退出后收集器读到 EOF 退出。每个日志路径使用文件锁保证单写入者，初始化失败时不启动业务进程。脚本托管时内部设置 `AI_STOCKS_LOG_COLLECTED=1`，阻止应用额外写一份 `ai_stocks.log`；该内部标记不需要用户配置。
+`start.sh` 与 `start-web.sh` 共用 `scripts/service_runtime.py` 启动入口。macOS 通过用户级临时 launchd 作业启动服务与收集器，使其 resource/jetsam coalition 脱离 Codex 等桌面应用；只有独立 session 或父 PID 变为 1 不能证明解除应用生命周期归属。作业不安装登录项、不自动重启，业务退出后移除；启动握手失败只撤销本次唯一作业，不退回应用归属启动。其他平台沿用独立 session。后端原有 PID/进程组和运行档案契约不变，启停仍走项目脚本。
+
+macOS 启动环境通过权限为 `0700` 的临时目录和 `0600` 的文件交接，worker 读取后删除环境快照，握手结束清理目录；不把密钥放入 launchctl 参数或持久 plist。`logs/backend.lifecycle.log`、`logs/frontend.lifecycle.log`（专用端口相应带端口后缀）记录启动 PID、退出码、退出信号和临时作业标识，复用对应服务的滚动/保留策略，不记录命令或环境。可用 `launchctl print pid/<业务PID>` 核对 coalition 名称属于 `local.ai-stocks.*`，不能仍属于桌面应用。该归属检查不替代健康检查；应用更新退出的实际链路只在明确安排的维护窗口验证。
+
+输出日志仍由 `scripts/service_logs.py` 收集各自服务及子进程的 stdout/stderr，覆盖应用日志、Uvicorn、Vite 与启动异常。收集器与服务分别使用独立 session；热重载仍共享同一输出管道，服务组退出后收集器读到 EOF 退出。每个日志路径使用文件锁保证单写入者，初始化失败时不启动业务进程。脚本托管时内部设置 `AI_STOCKS_LOG_COLLECTED=1`，阻止应用额外写一份 `ai_stocks.log`；该内部标记不需要用户配置。
 
 策略读取 YAML 基线 `logging`，遵循 `AI_STOCKS_CONFIG`，不读取 PG `app_config`。修改后须重启对应服务，不随应用热重载或 `/api/config/reload` 更新。
 

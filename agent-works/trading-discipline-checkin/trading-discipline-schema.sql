@@ -453,6 +453,8 @@ BEGIN
          '维护交易规则','api','POST','/api/trade-discipline/rules',20,TRUE),
         ('trade-discipline:checkin-view','/trade-discipline','trade-discipline:checkin-view',
          '查看履约记录','api','GET','/api/trade-discipline/checkins',30,TRUE),
+        -- 此已登记记账权限同时控制账户初始化、日结、撤回与本人记录重置
+        -- POST /api/trade-discipline/ledger/reset；不另补授既有角色权限。
         ('trade-discipline:checkin-submit','/trade-discipline','trade-discipline:checkin-submit',
          '提交履约记录','api','POST','/api/trade-discipline/checkins',40,TRUE);
 

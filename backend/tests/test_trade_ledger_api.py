@@ -11,6 +11,49 @@ from backend.tests.test_trade_discipline_t4 import (
 )
 
 
+def test_reset_api_confirmation_permissions_and_private_scope(client, pg, market, monkeypatch):  # noqa: F811
+    from backend.services.trade_ledger_service import TradeLedgerService
+    from backend.storage.trade_ledger_repository import TradeLedgerRepository
+
+    target = _seed_market(market)[0]
+    monkeypatch.setattr("backend.services.trade_discipline_service.get_client", lambda: market)
+    owner = _make_user(pg, ["trade-discipline:checkin-view", "trade-discipline:checkin-submit"])
+    reader = _make_user(pg, ["trade-discipline:checkin-view"])
+    headers = _auth(owner[0], owner[1])
+    path = "/api/trade-discipline/ledger/reset"
+    try:
+        service = TradeLedgerService(TradeLedgerRepository(
+            pg, tenant_id=owner[1], owner_user_id=owner[0]), market)
+        assert service.context(target)["has_resettable_records"] is False
+        no_records = client.post(path, json={"expected_account_revision": 0,
+            "confirmation": "重置全部交易记录"}, headers=headers)
+        assert no_records.status_code == 422, no_records.text
+        assert service.context(target)["account_revision"] == 0
+        service.initialize(target, [{"stock_code": "600000.SH", "quantity": "100"}], "5000", 0)
+        loaded = client.get("/api/trade-discipline/ledger", params={"trade_date": str(target)}, headers=headers)
+        assert loaded.json()["data"]["has_resettable_records"] is True
+        payload = {"expected_account_revision": 1, "confirmation": "重置全部交易记录"}
+        assert client.post(path, json=payload).status_code == 401
+        assert client.post(path, json=payload, headers=_auth(reader[0], reader[1])).status_code == 403
+        for bad in ({"expected_account_revision": 1}, dict(payload, confirmation="yes"),
+                    dict(payload, owner_user_id=reader[0]), dict(payload, expected_account_revision=True)):
+            assert client.post(path, json=bad, headers=headers).status_code == 422
+        assert client.post(path, json=dict(payload, expected_account_revision=0), headers=headers).status_code == 409
+        assert service.context(target)["positions"]
+        result = client.post(path, json=payload, headers=headers)
+        assert result.status_code == 200, result.text
+        assert result.json()["data"] == {"account_revision": 2}
+        assert service.context(target)["initialized_on"] is None
+        assert service.context(target)["has_resettable_records"] is False
+        assert client.post(path, json=dict(payload, expected_account_revision=2), headers=headers).status_code == 422
+        assert service.context(target)["account_revision"] == 2
+        assert client.post(path, json=payload, headers=headers).status_code == 409
+        assert client.get("/api/trade-discipline/ledger/history", headers=headers).json()["data"]["total"] == 0
+    finally:
+        _remove_user(pg, owner)
+        _remove_user(pg, reader)
+
+
 def test_ledger_api_actual_record_and_private_read(client, pg, market, monkeypatch):  # noqa: F811
     dates = _seed_market(market)
     monkeypatch.setattr("backend.services.trade_discipline_service.get_client", lambda: market)

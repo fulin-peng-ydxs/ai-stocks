@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.common.exceptions import ConflictError, NotFoundError, ValidationError
+from backend.common.exceptions import ConflictError, NotFoundError, StorageError, ValidationError
 from backend.services.trade_ledger import assessment, calculate_day, prepare_opening
 from backend.services.trade_ledger_service import TradeLedgerService
 from backend.storage.trade_ledger_repository import TradeLedgerRepository
@@ -247,6 +247,149 @@ def ledger(pg, market, *, owner=TEST_OWNER):
 def submit_payload(context, events):
     return {"request_id": uuid4().hex, "expected_account_revision": context["account_revision"],
             "expected_revision": context["current_revision_no"], "events": events, "omissions": []}
+
+
+def test_reset_removes_all_records_preserves_rules_and_rejects_old_writes(pg, market):
+    dates = _seed_market(market)
+    service = ledger(pg, market)
+    rid = _published_rule(service.discipline)
+    rule_before = service.discipline.get_rule(rid)
+    # 兼容旧版只读历史：连同成交、原因引用和全部修订一起删除。
+    old = service.discipline.submit_checkin(rid, dates[0], {
+        "assessment": "breached", "no_operation": False, "violation_detail": "漏单",
+        "reason_code": "other", "operations": [_operation(dates[0])],
+    })
+    service.initialize(dates[0], [{"stock_code": "600000.SH", "quantity": "100"}], "5000", 0)
+    stale = submit_payload(service.context(dates[0]), [])
+    service.submit(dates[0], stale)
+    service.submit(dates[0], submit_payload(service.context(dates[0]), []))
+    service.withdraw(dates[0], service.context(dates[0])["account_revision"])
+    revision = service.context(dates[0])["account_revision"]
+    with pytest.raises(ConflictError):
+        service.reset(revision - 1)
+    assert service.repo.history(include_withdrawn=True)["total"] == 1
+    assert service.reset(revision) == {"account_revision": revision + 1}
+    empty = service.context(dates[0])
+    assert empty["initialized_on"] is None and empty["cash"] is None
+    assert empty["positions"] == empty["opening_positions"] == []
+    assert empty["snapshot"] is None and empty["current_revision_no"] == 0
+    assert service.repo.history(include_withdrawn=True)["total"] == 0
+    for table in ("trade_discipline_operation", "trade_discipline_violation",
+                  "trade_discipline_checkin_revision", "trade_discipline_checkin",
+                  "trade_discipline_ledger_revision", "trade_discipline_ledger_day"):
+        assert pg.query_df(f"SELECT count(*) AS n FROM {table} "
+                           "WHERE tenant_id=%s AND owner_user_id=%s", service.repo.owner).iloc[0]["n"] == 0
+    with pytest.raises(NotFoundError):
+        service.repo.get_checkin_by_id(old["checkin_id"])
+    assert service.discipline.get_rule(rid) == rule_before
+    with pytest.raises(ConflictError):
+        service.initialize(dates[0], [], None, 0)
+    service.initialize(dates[0], [], None, revision + 1)
+    with pytest.raises(ConflictError):
+        service.submit(dates[0], stale)
+    service.submit(dates[0], submit_payload(service.context(dates[0]), []))
+    assert service.repo.history()["total"] == 1
+
+
+def test_reset_availability_tracks_opening_and_legacy_records_not_rules_or_revision(pg, market):
+    from datetime import timedelta
+
+    target = _seed_market(market)[0]
+    service = ledger(pg, market)
+    assert service.context(target)["has_resettable_records"] is False
+    rid = _published_rule(service.discipline)
+    assert service.context(target)["has_resettable_records"] is False
+    with pytest.raises(ValidationError, match="没有可重置"):
+        service.reset(0)
+    assert service.context(target)["account_revision"] == 0
+    service.discipline.submit_checkin(rid, target, {
+        "assessment": "complied", "no_operation": True, "operations": [],
+    })
+    assert service.context(target)["initialized_on"] is None
+    assert service.context(target)["has_resettable_records"] is True
+    service.reset(0)
+    assert service.context(target)["has_resettable_records"] is False
+    with pytest.raises(ValidationError, match="没有可重置"):
+        service.reset(1)
+    assert service.context(target)["account_revision"] == 1
+    # 空仓、未填资金也有可重置的期初起算配置；查看起算日前不能误判无数据。
+    service.initialize(target, [], None, 1)
+    before = service.context(target - timedelta(days=1))
+    assert before["positions"] == [] and before["has_resettable_records"] is True
+    service.reset(2)
+    assert service.context(target)["has_resettable_records"] is False
+
+
+def test_reset_availability_includes_withdrawn_history_without_opening_data(pg, market):
+    target = _seed_market(market)[0]
+    service = ledger(pg, market)
+    service.initialize(target, [], None, 0)
+    service.submit(target, submit_payload(service.context(target), []))
+    service.withdraw(target, 2)
+    # 构造合法的无期初、仅保留已撤回历史状态，单独验证历史存在性分支。
+    pg.execute("UPDATE trade_discipline_account SET initialized_on=NULL "
+               "WHERE tenant_id=%s AND owner_user_id=%s AND id=%s", service.repo.scope)
+    assert service.repo.history()["total"] == 0
+    assert service.context(target)["has_resettable_records"] is True
+    service.reset(3)
+    assert service.context(target)["has_resettable_records"] is False
+
+
+def test_reset_is_owner_scoped_and_transactional(pg, market, monkeypatch):
+    from backend.tests.conftest import clean_owner
+
+    target = _seed_market(market)[0]
+    services = [ledger(pg, market), ledger(pg, market, owner="reset_other"),
+                TradeLedgerService(TradeLedgerRepository(
+                    pg, tenant_id="reset_other_tenant", owner_user_id=TEST_OWNER), market)]
+    try:
+        for service in services:
+            service.initialize(target, [{"stock_code": "600000.SH", "quantity": "100"}], "5000", 0)
+            service.submit(target, submit_payload(service.context(target), []))
+        original = services[0].repo.reset_records
+
+        def fail_after_deletes(conn):
+            original(conn)
+            raise RuntimeError("模拟事务失败")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(services[0].repo, "reset_records", fail_after_deletes)
+            with pytest.raises(StorageError, match="模拟事务失败"):
+                services[0].reset(2)
+        assert services[0].context(target)["account_revision"] == 2
+        assert services[0].repo.history()["total"] == 1
+        services[0].reset(2)
+        assert services[0].context(target)["has_resettable_records"] is False
+        for service in services[1:]:
+            assert service.context(target)["has_resettable_records"] is True
+            assert Decimal(service.context(target)["positions"][0]["quantity"]) == 100
+            assert service.repo.history()["total"] == 1
+    finally:
+        for service in services[1:]:
+            clean_owner(pg, *service.repo.owner)
+
+
+def test_concurrent_reset_accepts_the_confirmed_account_revision_once(pg, market):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    target = _seed_market(market)[0]
+    service = ledger(pg, market)
+    service.initialize(target, [], "5000", 0)
+    barrier = Barrier(2)
+
+    def reset_once():
+        barrier.wait(timeout=5)
+        try:
+            return service.reset(1)
+        except ConflictError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: reset_once(), range(2)))
+    assert results.count("conflict") == 1
+    assert {"account_revision": 2} in results
+    assert service.context(target)["account_revision"] == 2
 
 
 def _quick_rules(service):

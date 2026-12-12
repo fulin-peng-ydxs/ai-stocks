@@ -145,15 +145,19 @@ const RANKED_STOCK_RESULT_COLUMNS = [
   { key: 'subScores', label: '分项达标分' },
 ]
 
-const DATA_OVERVIEW_KPI_ITEMS = [
+const DATA_OVERVIEW_CORE_ITEMS = [
   { key: 'latestTradeDate', label: '最新交易日' },
   { key: 'codes', label: '在市 / 退市' },
   { key: 'barRows', label: '日线总行数' },
+  { key: 'assets', label: '在用数据表' },
+  { key: 'quality', label: '未解决质检' },
+]
+
+const DATA_OVERVIEW_DOMAIN_ITEMS = [
   { key: 'intraday', label: '分时归档' },
   { key: 'stStatus', label: 'ST 点时事实' },
   { key: 'board', label: '板块数据' },
   { key: 'score', label: '日线四层评分' },
-  { key: 'quality', label: '未解决质检' },
   { key: 'gaps', label: '缺口 / 滞后' },
 ]
 
@@ -1030,13 +1034,12 @@ const REGISTRY: PageRegistryEntry[] = [
           { key: 'board', label: '板块数据' },
         ],
       },
-      summary: {
-        items: DATA_OVERVIEW_KPI_ITEMS,
-      },
+      core: { items: DATA_OVERVIEW_CORE_ITEMS },
+      panorama: { items: DATA_OVERVIEW_DOMAIN_ITEMS },
       assetTable: {
         columns: [
           { key: 'database', label: '数据库' },
-          { key: 'name', label: '中文名' },
+          { key: 'name', label: '数据名称' },
           { key: 'table', label: '物理表' },
           { key: 'category', label: '业务分类' },
           { key: 'lifecycle', label: '生命周期' },
@@ -1059,20 +1062,31 @@ const REGISTRY: PageRegistryEntry[] = [
       slots: [
         { id: 'toolbar', component: 'toolbar', region: 'action', order: 1 },
         {
-          id: 'summary',
+          id: 'core',
           component: 'kpi-grid',
           region: 'main',
           label: '核心指标',
           order: 1,
           config: {
-            visibleItems: DATA_OVERVIEW_KPI_ITEMS.map((item) => item.key),
+            visibleItems: DATA_OVERVIEW_CORE_ITEMS.map((item) => item.key),
           },
         },
-        { id: 'quality', component: 'stat-strip', region: 'main', label: '四层质量摘要', order: 2 },
-        { id: 'workspace', component: 'tabs', region: 'main', growMain: true, minH: 300, label: '数据治理工作区', order: 3, config: { defaultActive: 'assets' } },
-        { id: 'assetTable', component: 'wide-table', region: 'main', parentId: 'workspace', label: '数据资产表', order: 4, config: { pagination: false, hiddenColumns: [] } },
+        {
+          id: 'panorama', component: 'kpi-grid', region: 'main', label: '全景分类内指标', order: 2,
+          config: { visibleItems: DATA_OVERVIEW_DOMAIN_ITEMS.map(item => item.key) },
+        },
+        { id: 'workspace', component: 'tabs', region: 'main', growMain: true, minH: 520, label: '数据治理工作区', order: 3, config: { defaultActive: 'assets' } },
+        {
+          id: 'assetTable', component: 'wide-table', region: 'main', parentId: 'workspace',
+          label: '数据资产表', order: 4,
+          config: {
+            pagination: false,
+            hiddenColumns: ['database', 'table', 'lifecycle', 'dataSource', 'ownershipScope', 'storageBytes'],
+          },
+        },
         { id: 'stockTable', component: 'data-table', region: 'main', parentId: 'workspace', label: '逐股分层体检表', order: 5, config: { pagination: true } },
-        { id: 'settings', component: 'settings-drawer', region: 'overlay', label: '页面设置', order: 6 },
+        { id: 'quality', component: 'stat-strip', region: 'main', parentId: 'workspace', label: '日线四层质量', order: 6 },
+        { id: 'settings', component: 'settings-drawer', region: 'overlay', label: '页面设置', order: 7 },
       ],
       editable: [densityKnob()],
     },

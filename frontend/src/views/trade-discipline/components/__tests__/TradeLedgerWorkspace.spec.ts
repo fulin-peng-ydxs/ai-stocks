@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { defineComponent, h, KeepAlive, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import TradeLedgerWorkspace from '../TradeLedgerWorkspace.vue'
@@ -12,10 +13,10 @@ import { ledgerEventPayload, type LedgerContext } from '@/api/tradeLedger'
 import { useAuthStore } from '@/stores/auth'
 import { useStockSet } from '@/stores/stockSet'
 
-const api = vi.hoisted(() => ({ context: vi.fn(), initialize: vi.fn(), submit: vi.fn(), preview: vi.fn(), history: vi.fn(), revision: vi.fn(), withdraw: vi.fn() }))
+const api = vi.hoisted(() => ({ context: vi.fn(), initialize: vi.fn(), submit: vi.fn(), preview: vi.fn(), history: vi.fn(), revision: vi.fn(), withdraw: vi.fn(), reset: vi.fn() }))
 vi.mock('@/api/tradeLedger', async (original) => ({
   ...await original<typeof import('@/api/tradeLedger')>(),
-  getLedgerContext: api.context, initializeLedger: api.initialize,
+  getLedgerContext: api.context, initializeLedger: api.initialize, resetLedger: api.reset,
   submitLedger: api.submit, previewLedger: api.preview, getLedgerHistory: api.history, getLedgerRevision: api.revision, withdrawLedger: api.withdraw,
 }))
 const version = { rule_id: 'r', version_no: 1, name: '趋势纪律', capital: '100000',
@@ -24,7 +25,8 @@ const version = { rule_id: 'r', version_no: 1, name: '趋势纪律', capital: '1
 function context(extra: Partial<LedgerContext> = {}): LedgerContext {
   return { trade_date: '2026-10-23', account_revision: 1, initialized_on: '2026-10-23',
     can_edit: true, latest_trade_date: null, current_revision_no: 0, snapshot: null,
-    rules: [version], opening_positions: [], opening_cash: null, positions: [], cash: null, ...extra }
+    rules: [version], opening_positions: [], opening_cash: null, positions: [], cash: null, ...extra,
+    has_resettable_records: extra.has_resettable_records ?? extra.initialized_on !== null }
 }
 function mountWorkspace(props = {}, editorStub = true, navigation = { role: 'normal', permissions: [] as string[] }) {
   const pinia = createPinia()
@@ -42,6 +44,8 @@ function mountWorkspace(props = {}, editorStub = true, navigation = { role: 'nor
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  api.initialize.mockReset()
+  api.reset.mockReset()
   api.context.mockResolvedValue(context())
   api.history.mockResolvedValue({ total: 0, list: [] })
   api.preview.mockResolvedValue({ trade_date: '2026-10-23', assessment: 'complied', events: [], positions: [],
@@ -49,6 +53,240 @@ beforeEach(() => {
   api.submit.mockResolvedValue({})
 })
 describe('账户日结简化填报', () => {
+  it.each([
+    ['尚未初始化', { initialized_on: null, account_revision: 0, has_resettable_records: false }, false],
+    ['重置后只剩账户修订号', { initialized_on: null, account_revision: 20, has_resettable_records: false }, false],
+    ['只剩交易规则', { initialized_on: null, rules: [version], has_resettable_records: false }, false],
+    ['空仓期初账户', { positions: [], has_resettable_records: true }, true],
+    ['当前日期无持仓但有其他历史', { initialized_on: null, positions: [], has_resettable_records: true }, true],
+  ] as const)('重置按钮按后端完整数据范围判断：%s', async (_name, extra, enabled) => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
+    api.context.mockResolvedValue(context(extra as Partial<LedgerContext>))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      const reset = wrapper.get('[data-testid="ledger-reset"]')
+      expect(reset.attributes('disabled') === undefined).toBe(enabled)
+      await reset.trigger('click')
+      await flushPromises()
+      expect(confirm).toHaveBeenCalledTimes(enabled ? 1 : 0)
+      expect(api.reset).not.toHaveBeenCalled()
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('持仓页重置须二次确认，取消不写入，成功后回到期初录入并通知摘要刷新', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValueOnce('cancel').mockResolvedValue('confirm' as never)
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      const button = wrapper.get('[data-testid="ledger-reset"]')
+      await button.trigger('click')
+      await flushPromises()
+      expect(api.reset).not.toHaveBeenCalled()
+      api.reset.mockResolvedValue({ account_revision: 2 })
+      api.context.mockResolvedValue(context({ initialized_on: null, account_revision: 2, can_edit: false }))
+      await button.trigger('click')
+      await flushPromises()
+      expect(confirm).toHaveBeenCalledWith(expect.any(Function), '重置全部交易记录',
+        expect.objectContaining({ confirmButtonType: 'danger', confirmButtonText: '确认重置' }))
+      expect(api.reset).toHaveBeenCalledExactlyOnceWith(1)
+      expect(wrapper.find('[data-testid="ledger-initialize"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="ledger-reset"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.emitted('submitted')).toHaveLength(1)
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('重置失败进入待核对状态，无填报权限时隐藏重置入口', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    api.reset.mockRejectedValue(new Error('账户已变化'))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('账户已变化')
+      expect(wrapper.text()).toContain('重置结果待核对')
+      expect(wrapper.find('[data-testid="ledger-initialize"]').exists()).toBe(false)
+      expect(wrapper.emitted('submitted')).toBeUndefined()
+      await wrapper.setProps({ canSubmit: false })
+      expect(wrapper.find('[data-testid="ledger-reset"]').exists()).toBe(false)
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('二次确认期间刷新账户使原重置确认失效', async () => {
+    let accept!: () => void
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(() => new Promise(resolve => {
+      accept = () => resolve('confirm' as never)
+    }))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      await (wrapper.vm as unknown as { load: () => Promise<void> }).load()
+      accept()
+      await flushPromises()
+      expect(api.reset).not.toHaveBeenCalled()
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('重置提交期间阻止重复点击和离开，失败后解除忙态', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    let reject!: (reason: Error) => void
+    api.reset.mockImplementation(() => new Promise((_resolve, fail) => { reject = fail }))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="ledger-reset"]').classes()).toContain('is-loading')
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      expect(api.reset).toHaveBeenCalledTimes(1)
+      expect(await (wrapper.vm as unknown as { requestLeave: () => Promise<boolean> }).requestLeave()).toBe(false)
+      reject(new Error('网络中断'))
+      await flushPromises()
+      expect(wrapper.get('[data-testid="ledger-reset"]').classes()).not.toContain('is-loading')
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('初始化请求只禁用重置按钮，不显示重置加载态', async () => {
+    api.context.mockResolvedValue(context({ initialized_on: null, account_revision: 0, can_edit: false }))
+    let finish!: (value: LedgerContext) => void
+    api.initialize.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.findComponent({ name: 'ElCheckbox' }).setValue(true)
+      const initialize = wrapper.findAll('button').find(button => button.text() === '确认期初持仓')!
+      await initialize.trigger('click')
+      await flushPromises()
+      expect(api.initialize).toHaveBeenCalledTimes(1)
+      expect(initialize.classes()).toContain('is-loading')
+      const reset = wrapper.get('[data-testid="ledger-reset"]')
+      expect(reset.attributes('disabled')).toBeDefined()
+      expect(reset.classes()).not.toContain('is-loading')
+      await reset.trigger('click')
+      expect(api.reset).not.toHaveBeenCalled()
+    } finally { finish(context()); await flushPromises(); wrapper.unmount() }
+  })
+
+  it.each([true, false])('重置超时后隐藏旧事实，只读核对恢复实际账户（已重置=%s）', async resetApplied => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const held = context({ positions: [{ stock_code: '600000.SH', stock_name: '浦发银行',
+      quantity: '100', available_quantity: '100', cost: '1000', rule_id: null, stock_rule_id: null }] })
+    api.context.mockResolvedValue(held)
+    api.reset.mockRejectedValue(Object.assign(new Error('timeout'), { isAxiosError: true, code: 'ECONNABORTED' }))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('浦发银行')
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('重置结果待核对')
+      expect(wrapper.text()).not.toContain('浦发银行')
+      expect(wrapper.text()).not.toContain('已提交持仓')
+      expect(wrapper.emitted('records-uncertain')).toHaveLength(1)
+      expect(api.context).toHaveBeenCalledTimes(1)
+      expect(wrapper.get('[data-testid="ledger-reset"]').attributes('disabled')).toBeDefined()
+      api.context.mockResolvedValue(resetApplied
+        ? context({ initialized_on: null, account_revision: 2, can_edit: false }) : held)
+      await wrapper.findAll('button').find(button => button.text() === '核对账户状态')!.trigger('click')
+      await flushPromises()
+      expect(api.context).toHaveBeenCalledTimes(2)
+      expect(api.reset).toHaveBeenCalledTimes(1)
+      expect(wrapper.emitted('submitted')).toHaveLength(1)
+      expect(wrapper.text()).not.toContain('重置结果待核对')
+      expect(wrapper.find('[data-testid="ledger-initialize"]').exists()).toBe(resetApplied)
+      if (!resetApplied) expect(wrapper.text()).toContain('浦发银行')
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('核对请求失败继续隐藏旧记录，再次核对不重发删除请求', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    api.reset.mockRejectedValue(new Error('网络中断'))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      await flushPromises()
+      api.context.mockRejectedValue(new Error('仍然离线'))
+      await wrapper.findAll('button').find(button => button.text() === '核对账户状态')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('重置结果待核对')
+      expect(wrapper.text()).toContain('仍然离线')
+      expect(wrapper.find('[data-testid="ledger-initialize"]').exists()).toBe(false)
+      expect(wrapper.emitted('submitted')).toBeUndefined()
+      api.context.mockResolvedValue(context({ initialized_on: null, account_revision: 2 }))
+      await wrapper.findAll('button').find(button => button.text() === '核对账户状态')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="ledger-initialize"]').exists()).toBe(true)
+      expect(api.reset).toHaveBeenCalledTimes(1)
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('确认等待期参与离开保护，离开先取消确认且不发送重置请求', async () => {
+    let accept!: () => void
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(() => new Promise(resolve => {
+      accept = () => resolve('confirm' as never)
+    }))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      const exposed = wrapper.vm as unknown as { isDirty: () => boolean; requestLeave: () => Promise<boolean> }
+      expect(exposed.isDirty()).toBe(true)
+      expect(await exposed.requestLeave()).toBe(true)
+      expect(exposed.isDirty()).toBe(false)
+      accept()
+      await flushPromises()
+      expect(api.reset).not.toHaveBeenCalled()
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it.each([{ mode: 'history' as const }, { canSubmit: false }])('确认期间上下文变化废弃原确认（%o）', async changes => {
+    let accept!: () => void
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(() => new Promise(resolve => {
+      accept = () => resolve('confirm' as never)
+    }))
+    const wrapper = mountWorkspace({ mode: 'positions' })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      await wrapper.setProps(changes)
+      accept()
+      await flushPromises()
+      expect(api.reset).not.toHaveBeenCalled()
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
+  it('KeepAlive停用后迟到的确认失效，再激活后必须重新确认', async () => {
+    const decisions: (() => void)[] = []
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(() => new Promise(resolve => {
+      decisions.push(() => resolve('confirm' as never))
+    }))
+    const visible = ref(true)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
+    const Host = defineComponent({ setup: () => () => h(KeepAlive, null, { default: () => visible.value
+      ? h(TradeLedgerWorkspace, { mode: 'positions', tradeDate: '2026-10-23', canSubmit: true }) : h('div', '其他页面') }) })
+    const wrapper = mount(Host, { global: { plugins: [createPinia(), ElementPlus, router], directives: { permission: {} },
+      stubs: { StockOptionSelect: true, TradeOperationEditor: true, TradeDatePicker: true } } })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      visible.value = false
+      await flushPromises()
+      decisions[0]!()
+      await flushPromises()
+      expect(api.reset).not.toHaveBeenCalled()
+      visible.value = true
+      await flushPromises()
+      api.reset.mockResolvedValue({ account_revision: 2 })
+      await wrapper.get('[data-testid="ledger-reset"]').trigger('click')
+      decisions[1]!()
+      await flushPromises()
+      expect(api.reset).toHaveBeenCalledTimes(1)
+    } finally { wrapper.unmount(); confirm.mockRestore() }
+  })
+
   it('首次加载中的空账户工作区不触发未保存拦截', async () => {
     let finish!: (value: LedgerContext) => void
     api.context.mockReturnValue(new Promise<LedgerContext>(resolve => { finish = resolve }))
@@ -356,7 +594,7 @@ describe('账户日结简化填报', () => {
         finishConfirmation!()
         await flushPromises()
       }
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('2026-10-23'), '撤回最新日结', expect.objectContaining({
+      expect(confirm).toHaveBeenCalledWith(expect.any(Function), '撤回最新日结', expect.objectContaining({
         confirmButtonText: '确认撤回', cancelButtonText: '取消', confirmButtonType: 'danger', closeOnClickModal: false,
       }))
       expect(wrapper.findAllComponents({ name: 'AppDetailDrawer' }).some(drawer => drawer.attributes('title') === '撤回最新日结')).toBe(false)

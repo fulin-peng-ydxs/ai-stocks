@@ -74,7 +74,7 @@ const qualityDefaults = {
   defaultSeverity: 'all' as 'all' | 'high',
   hideDoneRows: false,
 }
-const { settings, isDirty, reset } = usePageSettings('data-quality', qualityDefaults)
+const { settings, isDirty, reset, hydrated } = usePageSettings('data-quality', qualityDefaults)
 
 // 布局声明统一取自 pageRegistry（单一事实源），不再页面内联手写 PageLayout。
 const qualityLayout = getPageLayout('data-quality')
@@ -208,7 +208,15 @@ async function applyDefaultFiltersOnce(): Promise<void> {
   suppressFilterReload = false
   await load()
 }
-watch(() => [settings.defaultStatus, settings.defaultSeverity], () => { void applyDefaultFiltersOnce() })
+watch(
+  [() => settings.defaultStatus, () => settings.defaultSeverity, hydrated],
+  ([status, severity], [oldStatus, oldSeverity, wasHydrated]) => {
+    if (status === oldStatus && severity === oldSeverity) return
+    // 首次远端偏好可能晚于显式下钻。仅在用户随后修改默认设置时替换本次选择。
+    if (!wasHydrated && hasRouteFilters()) return
+    void applyDefaultFiltersOnce()
+  },
+)
 
 async function resetQueryFilters(): Promise<void> {
   if (!hasQueryFilters.value) return
@@ -521,18 +529,34 @@ function batchMarkNormal() {
   ignoreDlg.value = true
 }
 
-onMounted(() => {
-  applyDefaultFilters()
-  // 支持从概览/总览带参下钻：?severity=high（按严重度）或 ?code=600000.SH（按个股）
-  const sev = route.query.severity
-  if (typeof sev === 'string' && ['high', 'mid', 'low'].includes(sev)) filters.value.severity = [sev]
-  const code = route.query.code
-  if (typeof code === 'string' && code) { filters.value.code = code; filters.value.status = [] }
-  const issueType = route.query.issue_type
-  if (typeof issueType === 'string') {
-    filters.value.issue_type = issueType.split(',').filter((x) => Object.prototype.hasOwnProperty.call(ISSUE_TYPE_LABEL, x))
+function hasRouteFilters() {
+  return !!(route.query.severity || route.query.issue_type || route.query.code)
+}
+
+// 工作区按路径缓存，二次下钻不会重新挂载。一次替换筛选，避免旧代码、类型或页码混入新查询。
+async function applyQualityRoute() {
+  suppressFilterReload = true
+  assetType.value = 'all'
+  page.value = 1
+  const { severity, code, issue_type: issueType } = route.query
+  const validSeverity = typeof severity === 'string' && ['high', 'mid', 'low'].includes(severity)
+  const stock = typeof code === 'string' ? code : ''
+  filters.value = {
+    code: stock,
+    issue_type: typeof issueType === 'string'
+      ? issueType.split(',').filter(key => Object.prototype.hasOwnProperty.call(ISSUE_TYPE_LABEL, key)) : [],
+    severity: validSeverity ? [severity] : hasRouteFilters() ? [] : [...defaultSeverityFilters.value],
+    status: stock ? [] : validSeverity ? ['open'] : [...defaultStatusFilters.value],
   }
-  load()
+  await nextTick()
+  suppressFilterReload = false
+  await load()
+}
+onMounted(applyQualityRoute)
+watch(() => route.fullPath, (_, from) => {
+  if (route.path === '/data/quality' && (hasRouteFilters() || from.split('?')[0] === '/data/overview')) {
+    void applyQualityRoute()
+  }
 })
 const menuPageTitle = useMenuPageTitle()
 </script>

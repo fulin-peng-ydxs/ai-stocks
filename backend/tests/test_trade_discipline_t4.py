@@ -277,6 +277,7 @@ def test_trade_discipline_routes_are_openapi_visible_and_precisely_guarded(clien
         **{("POST", path): {"trade-discipline:checkin-submit"} for path in (
             "/api/trade-discipline/ledger/initialize", "/api/trade-discipline/ledger/days",
             "/api/trade-discipline/ledger/preview", "/api/trade-discipline/ledger/withdraw",
+            "/api/trade-discipline/ledger/reset",
         )},
     }
     found: dict[tuple[str, str], set[str]] = {}

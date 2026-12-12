@@ -101,6 +101,17 @@ class TradeLedgerService:
             self.repo.initialize(conn, trade_date, prepared, cash)
         return self.context(trade_date)
 
+    def reset(self, expected_account_revision: int) -> dict:
+        """与初始化、成交、撤回共用账户锁，原子删除当前用户的全部交易记录。"""
+        with self.repo.transaction() as conn:
+            account = self.repo.account(conn, lock=True)
+            if account["revision"] != expected_account_revision:
+                raise ConflictError("账户已变化，请刷新后重新确认重置")
+            if not self.repo.has_resettable_records(conn, account):
+                raise ValidationError("当前没有可重置的交易记录")
+            self.repo.reset_records(conn)
+            return {"account_revision": account["revision"] + 1}
+
     def context(self, trade_date: date) -> dict:
         # 账户、日结和期初来自同一数据库快照，避免并发修正时读到半新半旧状态。
         with self.repo.transaction() as conn:
@@ -125,6 +136,7 @@ class TradeLedgerService:
             return json_value({
                 "trade_date": trade_date, "account_revision": account["revision"],
                 "initialized_on": account["initialized_on"], "can_edit": can_edit,
+                "has_resettable_records": self.repo.has_resettable_records(conn, account),
                 "latest_trade_date": latest["trade_date"] if latest else None,
                 "current_revision_no": day["current_revision_no"] if day else 0,
                 "snapshot": snapshot, "rules": rules,

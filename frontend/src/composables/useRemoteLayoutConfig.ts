@@ -9,17 +9,17 @@
  * 后端不可达或 403 时静默回落本地默认/缓存，页面照常渲染，不阻塞首屏。
  */
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { componentMetaForSlot, getPageEntry, useLayoutConfig, type PageLayout } from '@/layout'
+import { componentMetaForSlot, getPageEntry, useLayoutConfig, type PageLayout, type UseLayoutConfigOptions } from '@/layout'
 import { getEffectiveLayoutConfig, saveLayoutUserConfig } from '@/api/layout'
 import { layoutPreferenceIdentity, pageDensitySaveBarrier, registerPageDensityConsumer } from './pageDensitySync'
 
-export function useRemoteLayoutConfig(base: PageLayout) {
+export function useRemoteLayoutConfig(base: PageLayout, migrateValues?: UseLayoutConfigOptions['migrateValues']) {
   const ownerIdentity = layoutPreferenceIdentity()
   const registryEntry = getPageEntry(base.pageKey)
   const componentMetaBySlot = registryEntry
     ? Object.fromEntries(registryEntry.layout.slots.map((slot) => [slot.id, componentMetaForSlot(registryEntry, slot)]))
     : undefined
-  const config = useLayoutConfig(base, { componentMetaBySlot })
+  const config = useLayoutConfig(base, { componentMetaBySlot, migrateValues })
   const remoteHydrated = ref(false)
   const remoteError = ref(false)
   const saving = ref(false)

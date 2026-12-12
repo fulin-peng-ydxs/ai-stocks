@@ -3,7 +3,8 @@ import { formatPercent } from '@/utils/marketValue'
 import { formatNumber, progressPercent } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import { enumText } from '@/utils/displayText'
-import { ArrowRight } from '@element-plus/icons-vue'
+import { buildDomains, domains, domainOf, formatRowCount, tableNeedsAttention, type DomainKey } from './overviewDomains'
+import { ArrowUp, ArrowDown, Tickets, TrendCharts, Grid, DataAnalysis, FolderOpened, Setting } from '@element-plus/icons-vue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
 import AppAdvancedSearch from '@/components/AppAdvancedSearch.vue'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
@@ -20,13 +21,14 @@ import AppPagination from '@/components/AppPagination.vue'
 import AppSearchInput from '@/components/AppSearchInput.vue'
 import AppStatusNotice from '@/components/AppStatusNotice.vue'
 import StockCodeMultiSelect from '@/components/data/StockCodeMultiSelect.vue'
-import { onMounted, ref, computed, watch } from 'vue'
+import { nextTick, onMounted, ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   getOverview, getCatalog, getDimensions, getStockQuality, LAYER_DESC, LAYER_ISSUE_SUMMARY,
   BOARD_ISSUE_ITEMS, ISSUE_TYPE_LABEL, ISSUE_LAYER, type Overview, type QualityLayer, type CatalogTable,
   type CatalogDatabaseSummary, type Dimension, type StockQuality,
 } from '@/api/data'
+import AppAsyncRegion from '@/components/AppAsyncRegion.vue'
 import AppStateBlock from '@/components/AppStateBlock.vue'
 import AppTabToolbar from '@/components/AppTabToolbar.vue'
 import HelpHint from '@/components/HelpHint.vue'
@@ -43,15 +45,20 @@ import { useDefaultedSessionValue } from '@/composables/useDefaultedSessionValue
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/constants/pagination'
 import LayoutHost from '@/layout/components/LayoutHost.vue'
 import { getPageLayout } from '@/layout'
+import { overviewPreferences, metricSlots } from './overviewPreferences'
+import AppRowActions from '@/components/AppRowActions.vue'
 import { useRemoteLayoutConfig } from '@/composables/useRemoteLayoutConfig'
 import { useComponentPageSizeSession } from '@/composables/useComponentPageSizeSession'
-import { getErrorMessage } from '@/utils/error'
+import { getApiErrorCode, getErrorMessage, getErrorStatus } from '@/utils/error'
 import { createLatestRequestGuard } from '@/utils/latestRequestGuard'
 import { formatDateTimeSeconds, formatDateOnly } from '@/utils/dateTime'
 
 const router = useRouter()
 const settingsOpen = ref(false)
+const rangeOptions = [{ label: '全部', value: false }, { label: '仅看异常', value: true }]
 const overviewDefaults = {
+  visibleDomains: domains.map(domain => domain.key),
+  defaultAttentionOnly: false,
   focusLayer: 'all' as 'all' | 'L12' | 'L34',
 }
 const {
@@ -61,10 +68,7 @@ const {
 
 // 布局声明统一取自 pageRegistry（单一事实源），不再页面内联手写 PageLayout。
 const overviewLayout = getPageLayout('data-overview')
-const defaultKpiItems = (
-  overviewLayout.slots.find((slot) => slot.id === 'summary')?.config?.visibleItems as string[] | undefined
-) ?? []
-const validKpiItems = new Set(defaultKpiItems)
+const { defaultMetricKeys, migrateOverviewValues } = overviewPreferences(overviewLayout)
 const {
   effective: overviewEffective,
   knobs: layoutKnobs,
@@ -79,7 +83,7 @@ const {
   layerValuesOf,
   componentLayerValuesOf, componentAllowedLayers,
   whenRemoteHydrated, saveRemoteUserConfig, remoteSaveError,
-} = useRemoteLayoutConfig(overviewLayout)
+} = useRemoteLayoutConfig(overviewLayout, migrateOverviewValues)
 
 // 抽屉「布局 / 组件设置」由 PageSettingsDrawer 自动渲染；tabs 与表格字段按 registry 实例元数据继承。
 const drawerConfig = { knobs: layoutKnobs, valueOf, sourceOf, setKnob, componentValueOf, setComponentKnob, componentSourceOf, layerValuesOf, componentLayerValuesOf, componentAllowedLayers, save: saveRemoteUserConfig }
@@ -88,47 +92,72 @@ useLegacyPageSettingsMigration({
   componentSourceOf, setComponentKnob, whenRemoteHydrated,
   whenPageSettingsHydrated, legacySnapshot, savePageSettings,
   saveRemoteUserConfig, remoteSaveFailed: () => remoteSaveError.value,
-  legacyComponentMappings: [{
+  legacyComponentMappings: metricSlots.map(slotId => ({
     legacyField: 'kpi',
-    slotId: 'summary',
+    slotId,
     componentField: 'visibleItems',
-    transform: (value) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return defaultKpiItems
-      return Object.entries(value as Record<string, unknown>)
-        .filter(([key, visible]) => validKpiItems.has(key) && visible !== false)
+    transform: (value: unknown) => {
+      const keys = defaultMetricKeys(slotId)
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return keys
+      return Object.entries(value).filter(([key, visible]) => keys.includes(key) && visible !== false)
         .map(([key]) => key)
     },
-  }],
+  })),
 })
-// 工作区 tab 单向：组件配置层默认值（workspace.defaultActive）→ 会话 ref；切换不写回配置层。
-const workspaceTabDefault = computed<'assets' | 'stocks' | 'board'>(() =>
-  (componentValueOf('workspace', 'defaultActive') as 'assets' | 'stocks' | 'board') || 'assets',
-)
-const activeWorkspaceTab = useDefaultedSessionValue(workspaceTabDefault)
-const visibleKpiItems = computed(() => new Set(
-  (componentValueOf('summary', 'visibleItems') as string[] | undefined) ?? defaultKpiItems,
-))
-function kpiVisible(key: string): boolean {
-  return visibleKpiItems.value.has(key)
+type WorkspaceTab = 'assets' | 'stocks' | 'board'
+const workspaceTabDefault = computed<WorkspaceTab>(() => {
+  const tab = componentValueOf('workspace', 'defaultActive')
+  return tab === 'stocks' || tab === 'board' ? tab : 'assets'
+})
+const layersExpanded = ref(true)
+const workspace = ref<{ $el: HTMLElement }>()
+// 用户先行切换或从全景定位后，迟到的默认页签不能覆盖本次选择。
+const workspaceChosen = ref(false)
+const activeWorkspaceTab = useDefaultedSessionValue(workspaceTabDefault, {
+  shouldSync: () => !workspaceChosen.value,
+})
+function locateWorkspace(tab: WorkspaceTab) {
+  workspaceChosen.value = true
+  activeWorkspaceTab.value = tab
+  void nextTick(() => {
+    if (activeWorkspaceTab.value !== tab) return
+    const target = workspace.value?.$el
+    if (!target?.isConnected) return
+    target.scrollIntoView?.({ block: 'start', inline: 'nearest' })
+    target.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+  })
 }
+const coreKeys = computed(() =>
+  (componentValueOf('core', 'visibleItems') as string[] | undefined) ?? defaultMetricKeys('core'))
+const panoramaKeys = computed(() =>
+  (componentValueOf('panorama', 'visibleItems') as string[] | undefined) ?? defaultMetricKeys('panorama'))
 function tableBorder(slotId: string): boolean {
   return componentValueOf(slotId, 'border') === true
 }
+function loadFailure(cause: unknown, subject: string, refresh: boolean) {
+  if (getErrorStatus(cause) === 403 || getApiErrorCode(cause) === 403) {
+    return { variant: 'permission' as const, title: `无权限查看${subject}`, retry: false }
+  }
+  const title = `${subject}${refresh ? '刷新' : '加载'}失败`
+  return { title, description: getErrorMessage(cause, '请检查网络或稍后重试'), retry: true }
+}
+type LoadFailure = ReturnType<typeof loadFailure>
+
 const loading = ref(true)
-const error = ref('')
+const error = ref<LoadFailure>()
 const ov = ref<Overview | null>(null)
 const tables = ref<CatalogTable[]>([])
 const dims = ref<Dimension[]>([])
 const catalogSummary = ref<Partial<Record<'duckdb' | 'postgres', CatalogDatabaseSummary>>>({})
 const catalogLoading = ref(false)
-const catalogError = ref('')
+const catalogError = ref<LoadFailure>()
 const dimensionsLoading = ref(true)
-const dimensionsError = ref('')
+const dimensionsError = ref<LoadFailure>()
 
 // 逐股质量
 const sq = ref<StockQuality | null>(null)
 const sqLoading = ref(true)
-const sqError = ref('')
+const sqError = ref<LoadFailure>()
 const refreshing = computed(() =>
   loading.value || catalogLoading.value || dimensionsLoading.value || sqLoading.value,
 )
@@ -152,6 +181,39 @@ type AssetMode = 'all' | 'duckdb' | 'postgres' | 'planned'
 const assetMode = ref<AssetMode>('all')
 const assetKeyword = ref('')
 const assetCategory = ref('')
+const assetDomain = ref<DomainKey>()
+const rangeChosen = ref(false)
+const attentionOnly = useDefaultedSessionValue(computed(() => settings.defaultAttentionOnly === true), {
+  shouldSync: () => !rangeChosen.value,
+})
+function resetSettings() {
+  rangeChosen.value = false
+  workspaceChosen.value = false
+  reset()
+  resetLayout()
+  attentionOnly.value = false
+  activeWorkspaceTab.value = workspaceTabDefault.value
+}
+const assetAttentionOnly = ref(false)
+const domainIcons = { basic: Tickets, market: TrendCharts, board: Grid, research: DataAnalysis, user: FolderOpened, system: Setting }
+function clearDomain() {
+  assetDomain.value = undefined
+  assetAttentionOnly.value = false
+}
+function showAssets(domain: DomainKey, attention = false) {
+  assetMode.value = 'all'
+  // 全景只统计当前事实表。下钻时恢复相同口径，高级搜索仍可重新包含旧表。
+  showLegacyAssets.value = false
+  assetKeyword.value = ''
+  assetCategory.value = ''
+  assetDomain.value = domain
+  assetAttentionOnly.value = attention
+  locateWorkspace('assets')
+}
+function matchesDomain(row: CatalogTable) {
+  if (assetDomain.value && domainOf(row) !== assetDomain.value) return false
+  return !assetAttentionOnly.value || tableNeedsAttention(row)
+}
 const showLegacyAssets = ref(false)
 const exactLoading = ref<Record<string, boolean>>({})
 const exactErrors = ref<Record<string, string>>({})
@@ -183,16 +245,18 @@ const activeAssetCount = computed(() =>
   + (catalogSummary.value.postgres?.active_tables ?? 0),
 )
 const assetModeOptions = computed(() => [
-  { label: `全部 ${activeAssetCount.value}`, value: 'all' },
-  { label: `DuckDB ${catalogSummary.value.duckdb?.active_tables ?? 0}`, value: 'duckdb' },
-  { label: `PG ${catalogSummary.value.postgres?.active_tables ?? 0}`, value: 'postgres' },
-  { label: `规划中 ${plannedAssets.value.length}`, value: 'planned' },
+  { label: catalogReady.value ? `全部 ${activeAssetCount.value}` : '全部', value: 'all' },
+  { label: catalogReady.value ? `DuckDB ${catalogSummary.value.duckdb?.active_tables ?? 0}` : 'DuckDB', value: 'duckdb' },
+  { label: catalogReady.value ? `PG ${catalogSummary.value.postgres?.active_tables ?? 0}` : 'PG', value: 'postgres' },
+  { label: catalogReady.value && !dimensionsError.value && !dimensionsLoading.value
+    ? `规划中 ${plannedAssets.value.length}` : '规划中', value: 'planned' },
 ])
 
 const categoryOptions = computed(() => {
   const values = assetMode.value === 'planned'
     ? plannedAssets.value.map((item) => item.status)
-    : enrichedTables.value
+    : enrichedTables.value.filter(matchesDomain)
+      .filter(item => showLegacyAssets.value || item.lifecycle !== 'legacy_readonly')
       .filter((item) => assetMode.value === 'all' || item.database === assetMode.value)
       .map((item) => item.category)
   return [...new Set(values)].sort().map((value) => ({
@@ -211,6 +275,7 @@ const displayedAssets = computed(() => {
     })
   }
   return enrichedTables.value.filter((item) => {
+    if (!matchesDomain(item)) return false
     if (assetMode.value !== 'all' && item.database !== assetMode.value) return false
     if (!showLegacyAssets.value && item.lifecycle === 'legacy_readonly') return false
     if (assetCategory.value && item.category !== assetCategory.value) return false
@@ -221,27 +286,40 @@ const displayedAssets = computed(() => {
 
 const hasAssetFilters = computed(() => (
   assetMode.value !== 'all'
+  || !!assetDomain.value
   || assetCategory.value !== ''
   || assetKeyword.value.trim() !== ''
   || showLegacyAssets.value
 ))
 
-watch(assetMode, () => { assetCategory.value = '' })
+watch(assetMode, mode => {
+  assetCategory.value = ''
+  if (mode === 'planned') clearDomain()
+})
 
 const catalogRequest = createLatestRequestGuard()
-async function loadCatalog(includeLegacy = showLegacyAssets.value) {
+// 重置期间仍允许检索和从全景下钻。后续编辑同时废弃旧重置的目录和筛选写入。
+let filterRevision = 0
+watch([assetMode, assetCategory, assetKeyword, assetDomain, assetAttentionOnly, showLegacyAssets],
+  () => { filterRevision++ }, { flush: 'sync' })
+
+async function loadCatalog(includeLegacy = showLegacyAssets.value, resetRevision?: number) {
   const request = catalogRequest.begin()
+  const applicable = () => catalogRequest.isCurrent(request)
+    && (resetRevision == null || filterRevision === resetRevision)
   catalogLoading.value = true
-  catalogError.value = ''
+  catalogError.value = undefined
   try {
     const response = await getCatalog({ database: 'all', include_legacy: includeLegacy })
-    if (!catalogRequest.isCurrent(request)) return null
+    if (!applicable()) return null
     tables.value = response.tables
     catalogSummary.value = response.summary
     return true
   } catch (e) {
-    if (!catalogRequest.isCurrent(request)) return null
-    catalogError.value = getErrorMessage(e, '数据资产目录加载失败')
+    if (!applicable()) return null
+    catalogError.value = loadFailure(e, '数据资产目录', tables.value.length > 0)
+    tables.value = []
+    catalogSummary.value = {}
     return false
   } finally {
     if (catalogRequest.isCurrent(request)) catalogLoading.value = false
@@ -251,17 +329,19 @@ async function loadCatalog(includeLegacy = showLegacyAssets.value) {
 async function toggleLegacyAssets(value: boolean) {
   const previous = showLegacyAssets.value
   showLegacyAssets.value = value
-  if (await loadCatalog(value) === false) showLegacyAssets.value = previous
+  if (await loadCatalog(value) === false && showLegacyAssets.value === value) showLegacyAssets.value = previous
 }
 
 async function resetAssetFilters() {
   if (!hasAssetFilters.value) return
   // 旧表开关改变目录请求范围；先确保默认目录加载成功，失败时完整保留当前筛选态。
-  if (showLegacyAssets.value && !await loadCatalog(false)) return
+  const revision = filterRevision
+  if (showLegacyAssets.value && (!await loadCatalog(false, revision) || revision !== filterRevision)) return
   assetMode.value = 'all'
   assetCategory.value = ''
   assetKeyword.value = ''
   showLegacyAssets.value = false
+  clearDomain()
 }
 
 async function loadExactCount(row: CatalogTable) {
@@ -284,12 +364,6 @@ async function loadExactCount(row: CatalogTable) {
   } finally {
     exactLoading.value = { ...exactLoading.value, [row.key]: false }
   }
-}
-
-function formatRowCount(row: CatalogTable): string {
-  if (row.row_count == null) return '—'
-  const value = formatNumber(row.row_count, 'count')
-  return row.row_count_mode === 'estimated' ? `约 ${value}` : value
 }
 
 function formatBytes(value: number | null): string {
@@ -350,7 +424,7 @@ function fieldMetadataSource(field: CatalogTable['fields'][number]): string {
 
 function formatQualityIssues(row: CatalogTable): string {
   if (row.open_issues == null) return '—'
-  return row.open_issues > 0 ? `${row.open_issues} 待处理` : '0'
+  return row.open_issues > 0 ? `${formatNumber(row.open_issues, 'count')} 待处理` : '0'
 }
 
 // 表级质量徽章：纳入鲜活度（最新时间空/滞后 → 不再误判"正常"）。
@@ -361,17 +435,35 @@ function tableFreshness(row: CatalogTable): { type: string; text: string } {
   return { type: 'success', text: '鲜活' }
 }
 
-const metrics = computed(() => overviewMetrics(ov.value).filter((item) => kpiVisible(item.key)))
+const metrics = computed(() => overviewMetrics(error.value ? null : ov.value))
+const catalogReady = computed(() =>
+  !catalogError.value && (!catalogLoading.value || tables.value.length > 0)
+  && catalogSummary.value.duckdb?.connected !== false && catalogSummary.value.postgres?.connected !== false,
+)
+const summaryMetrics = computed(() => {
+  const items = metrics.value.filter(item => !error.value && ov.value &&
+    ['latestTradeDate', 'codes', 'barRows', 'quality'].includes(item.key))
+  const summary = catalogSummary.value
+  const complete = catalogReady.value && summary.duckdb && summary.postgres
+  items.splice(3, 0, {
+    key: 'assets', label: '在用数据表',
+    value: complete ? formatNumber(activeAssetCount.value, 'count') : '—',
+    unit: complete ? '张' : undefined,
+    summary: complete ? `DuckDB ${formatNumber(summary.duckdb?.active_tables, 'count')} · PG ${formatNumber(summary.postgres?.active_tables, 'count')}`
+      : catalogLoading.value ? '正在加载' : '目录不可用',
+    info: { kind: 'help', text: '只统计两库的当前事实表，不含迁移旧表、未登记表和规划维度。' },
+  })
+  return items.filter(item => coreKeys.value.includes(item.key))
+})
 
 // 卡片外壳只展示，所有导航均由具名入口触发；页内定位与台账处理不混用。
 function metricAction(action?: OverviewAction) {
-  if (action === 'stocks') activeWorkspaceTab.value = 'stocks'
+  if (action === 'stocks') locateWorkspace('stocks')
   else if (action === 'gaps') gotoQuality(undefined, 'history_data_gap,stale')
   else if (action === 'intraday-ingest') router.push({ path: '/data/ingest', query: { task_type: 'intraday_ingest' } })
   else if (action === 'intraday-quality') gotoQuality(undefined, 'intraday_gap,intraday_partial,intraday_invalid')
   else if (action === 'st-refresh') gotoStRefresh()
-  else if (action === 'board') activeWorkspaceTab.value = 'board'
-  else if (action === 'quality') gotoQuality()
+  else if (action === 'board') locateWorkspace('board')
 }
 const intradayIssueTypes = 'intraday_gap,intraday_partial,intraday_invalid'
 function gotoStockIntraday(code: string) {
@@ -467,12 +559,14 @@ const overviewRequest = createLatestRequestGuard()
 async function loadOverview() {
   const request = overviewRequest.begin()
   loading.value = true
-  error.value = ''
+  error.value = undefined
   try {
     const response = await getOverview()
     if (overviewRequest.isCurrent(request)) ov.value = response
   } catch (e) {
-    if (overviewRequest.isCurrent(request)) error.value = getErrorMessage(e, '数据概览加载失败')
+    if (!overviewRequest.isCurrent(request)) return
+    error.value = loadFailure(e, '数据概览', !!ov.value)
+    ov.value = null
   } finally {
     if (overviewRequest.isCurrent(request)) loading.value = false
   }
@@ -482,12 +576,14 @@ const dimensionsRequest = createLatestRequestGuard()
 async function loadDimensions() {
   const request = dimensionsRequest.begin()
   dimensionsLoading.value = true
-  dimensionsError.value = ''
+  dimensionsError.value = undefined
   try {
     const response = await getDimensions()
     if (dimensionsRequest.isCurrent(request)) dims.value = response.dimensions
   } catch (e) {
-    if (dimensionsRequest.isCurrent(request)) dimensionsError.value = getErrorMessage(e, '规划维度加载失败')
+    if (!dimensionsRequest.isCurrent(request)) return
+    dimensionsError.value = loadFailure(e, '规划维度', dims.value.length > 0)
+    dims.value = []
   } finally {
     if (dimensionsRequest.isCurrent(request)) dimensionsLoading.value = false
   }
@@ -497,7 +593,7 @@ const stockQualityRequest = createLatestRequestGuard()
 async function loadSq() {
   const request = stockQualityRequest.begin()
   sqLoading.value = true
-  sqError.value = ''
+  sqError.value = undefined
   try {
     const response = await getStockQuality({
       codes: sqSelected.value.length ? sqSelected.value.join(',') : undefined,
@@ -505,7 +601,9 @@ async function loadSq() {
     })
     if (stockQualityRequest.isCurrent(request)) sq.value = response
   } catch (error) {
-    if (stockQualityRequest.isCurrent(request)) sqError.value = getErrorMessage(error, '逐股质量加载失败')
+    if (!stockQualityRequest.isCurrent(request)) return
+    sqError.value = loadFailure(error, '逐股质量', !!sq.value)
+    sq.value = null
   } finally {
     if (stockQualityRequest.isCurrent(request)) sqLoading.value = false
   }
@@ -572,7 +670,7 @@ const boardOverallCoverage = computed(() => {
     ready: acc.ready + (item.ready ?? 0),
     target: acc.target + (item.target ?? 0),
   }), { ready: 0, target: 0 })
-  return coveragePct(totals.ready, totals.target)
+  return totals.target ? coveragePct(totals.ready, totals.target) : null
 })
 const boardIssueItems = computed(() => {
   const issues = ov.value?.board?.issues_by_type ?? {}
@@ -589,7 +687,6 @@ const boardFreshnessItems = computed(() => {
   const board = ov.value?.board
   const latest = ov.value?.latest_trade_date || ''
   return [
-    { key: 'trade', label: '最新交易日', value: ov.value?.latest_trade_date, stale: false, confirmed: false, status: '基准' },
     {
       key: 'bar', label: '板块指数', value: board?.latest_bar_date,
       ...coverageFreshness(board?.latest_bar_date, latest, board?.bar_ready, board?.bar_target,
@@ -602,6 +699,47 @@ const boardFreshnessItems = computed(() => {
     },
   ]
 })
+const boardCoverageRows = computed(() => boardCoverageItems.value.map(item => {
+  const fresh = boardFreshnessItems.value.find(entry => entry.key === item.key)
+  const known = !!item.target && item.ready != null
+  return {
+    ...item, known, latest: fresh?.value,
+    stale: known && !!fresh?.stale,
+    state: !known ? '暂无统计' : fresh?.status ?? (item.pending ? '待补采' : item.confirmed ? '缺失已人工确认' : '已覆盖'),
+  }
+}))
+const boardSummary = computed(() => {
+  const board = ov.value?.board
+  return [
+    { label: '板块总数', value: formatNumber(board?.board_dict, 'count') },
+    { label: '概念板块', value: formatNumber(board?.concept_count, 'count') },
+    { label: '行业板块', value: formatNumber(board?.industry_count, 'count') },
+    { label: '综合覆盖', value: formatPercent(boardOverallCoverage.value, { input: 'percent', completion: true }) },
+    { label: '待处理问题', value: formatNumber(board?.open_issues, 'count'), warning: !!board?.open_issues },
+  ]
+})
+const panorama = computed(() => {
+  const overview = error.value ? null : ov.value
+  return buildDomains(
+    overview, catalogReady.value ? tables.value : null,
+    overview ? metrics.value.filter(item => panoramaKeys.value.includes(item.key)) : [],
+    boardCoverageItems.value, boardFreshnessItems.value.filter(item => item.stale).map(item => item.key),
+  )
+})
+const selectedDomain = computed(() => panorama.value.find(domain => domain.key === assetDomain.value))
+const displayedDomains = computed(() => panorama.value.filter(domain => settings.visibleDomains.includes(domain.key)))
+const shownDomains = computed(() => attentionOnly.value
+  ? displayedDomains.value.filter(domain => domain.attention).map(domain => ({
+    ...domain,
+    // 覆盖缺失可能尚未生成台账，保留对应的板块详情入口。
+    rows: domain.rows.filter(row => row.attention || (row.key === 'board' && domain.rows.some(item => item.attention))),
+  }))
+  : displayedDomains.value)
+const severityActions = computed(() => Object.entries({ high: '高危', mid: '中危', low: '低危' })
+  .map(([key, label]) => ({
+    key, label: `${label} ${formatNumber(ov.value?.quality.by_severity[key] ?? 0, 'count')} 项`,
+    kind: 'navigation' as const, onClick: () => gotoQuality(key),
+  })))
 function dateOnly(value?: string | null): string {
   return formatDateOnly(value)
 }
@@ -650,104 +788,125 @@ const menuPageTitle = useMenuPageTitle()
 <template>
   <LayoutHost :component-value-of="componentValueOf" :layout="overviewEffective">
     <template #action>
-    <div class="page-head">
-      <div>
-      <h2 class="app-page-title">
-        {{ menuPageTitle }}
-        <HelpTip title="数据概览看什么？" :width="420">
-          <HelpTipItem question="页面提供什么">
-            <ul>
-              <li>展示核心 KPI、按数据维度归并的数据资产表、四层质量达标率和逐股分层体检。</li>
-            </ul>
-          </HelpTipItem>
-          <HelpTipItem question="问题如何处理">
-            <ul>
-              <li>统计详情通过指标旁的信息入口查看；具名链接定位覆盖或质量台账，采集按钮进入任务参数页。</li>
-            </ul>
-          </HelpTipItem>
-        </HelpTip>
-      </h2>
-      <p class="page-subtitle">查看数据规模、覆盖与质量；通过具名入口定位明细和处理问题。</p>
+      <div class="page-head">
+        <h2 class="app-page-title">
+          {{ menuPageTitle }}
+          <HelpTip title="数据概览看什么？" :width="420">
+            <HelpTipItem question="页面提供什么">
+              <ul>
+                <li>按业务分类查看数据规模与覆盖，逐股分层体检展示日线四层质量，板块数据展示覆盖与问题明细。</li>
+              </ul>
+            </HelpTipItem>
+            <HelpTipItem question="问题如何处理">
+              <ul>
+                <li>统计详情通过指标旁的信息入口查看；具名链接定位覆盖或质量台账，采集按钮进入任务参数页。</li>
+              </ul>
+            </HelpTipItem>
+          </HelpTip>
+        </h2>
+        <AppControlRow class="page-head-actions">
+          <el-button :loading="refreshing" @click="load">刷新</el-button>
+          <PageSettingsTrigger :dirty="isDirty" @click="settingsOpen = true" />
+        </AppControlRow>
       </div>
-      <AppControlRow class="page-head-actions">
-        <el-button :loading="refreshing" @click="load">刷新</el-button>
-        <PageSettingsTrigger :dirty="isDirty" @click="settingsOpen = true" />
-      </AppControlRow>
-    </div>
     </template>
 
-    <template #summary>
+    <template #core>
       <div class="overview-summary" data-testid="overview-summary">
-        <AppStateBlock
-          v-if="error"
-          state="error"
-          :title="ov ? '数据概览刷新失败' : '数据概览加载失败'"
-          :description="error"
-          retry
-          @retry="loadOverview"
-        />
+        <!-- 摘要和全景分别消费概览、目录，独立降级。共享请求只在首次出现的区域提供恢复入口。 -->
+        <AppStateBlock v-if="error" state="error" size="compact" v-bind="error" @retry="loadOverview" />
         <AppStateBlock
           v-else-if="loading && !ov"
           state="loading"
           title="正在加载数据概览…"
+          size="compact"
         />
-        <AppScrollArea v-else class="metric-scroll" axis="x" aria-label="核心数据指标">
+        <AppScrollArea v-if="summaryMetrics.length && (ov || !loading)" class="metric-scroll" axis="x" aria-label="核心数据指标">
           <div class="stat-grid" data-testid="overview-kpi-grid" v-loading="loading && !!ov">
             <DataMetricCard
-              v-for="metric in metrics" :key="metric.key"
+              v-for="metric in summaryMetrics" :key="metric.key"
+              class="core-metric" :class="{ 'quality-metric': metric.key === 'quality' }"
               :data-testid="metric.testId"
               :label="metric.label" :value="metric.value" :unit="metric.unit"
               :summary="metric.summary" :tone="metric.tone"
               :info="metric.info" :action-label="metric.actionLabel"
               @action="metricAction(metric.action)"
-            />
+            >
+              <template v-if="metric.key === 'quality'" #header-action>
+                <el-button link type="primary" size="small" data-button-kind="navigation" @click="gotoQuality()">
+                  查看质量台账
+                </el-button>
+              </template>
+              <template v-if="metric.key === 'quality'" #action>
+                <AppRowActions :actions="severityActions" :inline-limit="0" more-label="按等级查看"
+                  aria-label="未解决质检按等级查看" test-id="overview-severity-menu" />
+              </template>
+            </DataMetricCard>
           </div>
         </AppScrollArea>
       </div>
     </template>
 
-    <template #quality>
-      <el-card
-        v-if="!error && ov?.quality.by_layer?.length"
-        shadow="never"
-        class="quality-summary app-card-compact"
-        data-testid="overview-quality-summary"
-      >
-          <template #header>
-            <div class="quality-heading">
-              <span>日线四层质量</span>
-              <span class="hint">最近质检：{{ formatDateTimeSeconds(ov.last_scan_at, '尚未质检') }}
-                <HelpHint label="最近质检时间说明" text="质量台账由立即质检或定时质检更新；逐股覆盖实时检查，可能与尚未刷新或已忽略的台账不同。" />
-              </span>
-            </div>
-          </template>
-          <div class="quality-layer-grid">
-            <div v-for="l in ov.quality.by_layer" :key="l.layer" class="layer-card app-surface">
-              <div class="layer-name">
-                <span>{{ l.layer }} · {{ l.name_cn }}</span>
-                <DataMetricDetails :label="`${l.layer} · ${l.name_cn}`" :rows="layerDetails(l)" :notes="[l.desc]" />
-              </div>
-              <template v-if="l.total">
-                <div class="layer-progress">
-                  <el-progress :percentage="coveragePct(l.pass_stocks, l.total)" :show-text="false"
-                    :status="l.pass_rate >= 0.99 ? 'success' : l.pass_rate >= 0.9 ? 'warning' : 'exception'" />
-                  <span>{{ formatPercent(l.total ? l.pass_stocks / l.total : null, { input: 'ratio', completion: true }) }}</span>
-                </div>
-                <div class="layer-foot">{{ formatNumber(l.pass_stocks, 'count') }} / {{ formatNumber(l.total, 'count') }} 只达标</div>
-              </template>
-              <span v-else class="hint">尚无可检查股票</span>
-            </div>
+    <template #panorama>
+      <section class="panorama" aria-label="数据全景" data-testid="overview-panorama">
+        <div class="quality-heading">
+          <div class="app-inline-info">
+            <span class="app-section-title">数据全景</span>
+            <HelpHint label="数据全景统计说明" text="日期为对应数据的最新业务日，表数只统计当前事实表。仅看异常显示可见指标中的覆盖缺口、未就绪、日期滞后或存在待处理项的分类。不同表可能关联同一问题，表数与台账项数分开统计。" />
           </div>
-      </el-card>
+          <PageSegmented v-model="attentionOnly" test-id="overview-attention" aria-label="全景显示范围"
+            :options="rangeOptions" @update:model-value="rangeChosen = true" />
+        </div>
+        <AppStateBlock v-if="catalogError" size="compact" state="error" v-bind="catalogError" @retry="loadCatalog()" />
+        <AppStateBlock v-else-if="!catalogLoading && !catalogReady" size="compact" state="error"
+          title="部分数据库未连接，暂不汇总表数" retry @retry="loadCatalog()" />
+        <div v-if="shownDomains.length" class="panorama-grid" :class="{ 'two-pairs': shownDomains.length === 4 }">
+          <article v-for="domain in shownDomains" :key="domain.key" class="domain-panel app-surface"
+            :data-testid="`overview-domain-${domain.key}`">
+            <div class="quality-heading">
+              <div class="app-inline-info">
+                <el-icon class="domain-icon"><component :is="domainIcons[domain.key]" /></el-icon>
+                <span class="panel-title">{{ domain.title }}</span>
+                <span v-if="domain.total != null" class="app-caption-text">{{ formatNumber(domain.total, 'count') }} 张表</span>
+              </div>
+              <AppControlRow size="small">
+                <el-button v-if="domain.attentionCount" class="domain-alert" link type="warning"
+                  data-button-kind="navigation" @click="showAssets(domain.key, true)">
+                  {{ formatNumber(domain.attentionCount, 'count') }} 张异常表
+                </el-button>
+                <el-button link type="primary" data-button-kind="navigation" @click="showAssets(domain.key)">
+                  查看资产
+                </el-button>
+              </AppControlRow>
+            </div>
+            <DataMetricCard v-for="row in domain.rows" :key="row.key" inline
+              :data-testid="row.testId" :label="row.label" :value="row.value" :unit="row.unit"
+              :summary="row.summary" :tone="row.tone" :info="row.info" :progress="row.progress"
+              :attention="row.attention" :action-label="row.actionLabel" @action="metricAction(row.action)" />
+            <span v-if="!domain.rows.length && domain.attentionCount" class="app-caption-text">
+              查看异常表可定位数据滞后或待处理项
+            </span>
+            <span v-else-if="!domain.rows.length" class="app-caption-text">
+              {{ catalogLoading || loading ? '正在加载…' : !catalogReady || error ? '部分统计不可用' : '暂无可展示的统计' }}
+            </span>
+          </article>
+        </div>
+        <span v-else-if="!displayedDomains.length" class="app-caption-text">可在页面设置中选择要显示的分类。</span>
+        <AppStateBlock v-else-if="loading || catalogLoading" state="loading" title="正在核对异常…" size="compact" />
+        <span v-else-if="error || !catalogReady" class="app-caption-text">部分统计不可用，无法确认所有异常</span>
+        <AppStateBlock v-else state="empty" size="compact" title="当前可见分类的指标与在用表未检出异常" />
+      </section>
     </template>
 
     <template #workspace>
       <el-card
         shadow="never"
         class="app-workspace-card overview-workspace-card app-card-compact"
+        ref="workspace"
         data-testid="overview-workspace"
       >
-        <el-tabs v-model="activeWorkspaceTab" class="app-workspace-tabs overview-tabs">
+        <el-tabs v-model="activeWorkspaceTab" class="app-workspace-tabs overview-tabs"
+          @update:model-value="workspaceChosen = true">
           <el-tab-pane label="数据资产" name="assets">
             <div class="app-workspace-panel overview-panel">
               <AppTabToolbar label="数据资产操作栏" data-testid="overview-assets-toolbar">
@@ -760,6 +919,10 @@ const menuPageTitle = useMenuPageTitle()
                   }"
                 >
                   <template #context>
+                    <el-button v-if="selectedDomain" link type="primary" data-button-kind="navigation"
+                      data-testid="overview-clear-domain" @click="clearDomain">
+                      {{ selectedDomain.title }}{{ assetAttentionOnly ? ' · 异常表' : '' }} · 清除分类
+                    </el-button>
                     <PageSegmented
                       v-model="assetMode"
                       :options="assetModeOptions"
@@ -812,26 +975,15 @@ const menuPageTitle = useMenuPageTitle()
                 <template #description>
                   {{ assetMode === 'planned'
                     ? '规划维度不参与物理表统计'
-                    : `当前显示 ${formatNumber(displayedAssets.length, 'count')} 张；展开可查看真实字段并按需精确统计` }}
+                    : catalogReady ? `当前显示 ${formatNumber(displayedAssets.length, 'count')} 张；展开可查看真实字段并按需精确统计` : '' }}
                 </template>
               </AppTabToolbar>
 
               <AppStateBlock
                 v-if="assetMode === 'planned' && dimensionsError"
-                state="error"
-                title="规划维度加载失败"
-                :description="dimensionsError"
-                retry
-                @retry="loadDimensions"
+                state="error" v-bind="dimensionsError" @retry="loadDimensions"
               />
-              <AppStateBlock
-                v-else-if="assetMode !== 'planned' && catalogError"
-                state="error"
-                :title="tables.length ? '数据资产目录刷新失败' : '数据资产目录加载失败'"
-                :description="catalogError"
-                retry
-                @retry="loadCatalog()"
-              />
+              <span v-else-if="catalogError" class="app-caption-text">数据资产目录不可用，请查看上方数据全景。</span>
 
               <AppDataTable
                 v-else-if="assetMode === 'planned'"
@@ -861,6 +1013,7 @@ const menuPageTitle = useMenuPageTitle()
                 :data="displayedAssets"
                 size="small"
                 height="100%"
+                :empty-text="hasAssetFilters ? '没有匹配的数据表，请调整或重置筛选' : '暂无数据表'"
                 aria-label="数据资产表"
                 data-testid="overview-asset-table"
                 :border="tableBorder('assetTable')"
@@ -871,6 +1024,11 @@ const menuPageTitle = useMenuPageTitle()
                   <template #default="{ row }">
                     <div class="expand">
                       <AppDetailFields :columns="2">
+                        <AppDetailField label="数据库" :value="databaseLabel(row.database)" />
+                        <AppDetailField label="物理表" :value="row.table" />
+                        <AppDetailField label="数据源" :value="row.data_source" />
+                        <AppDetailField label="归属范围" :value="enumText(SCOPE_LABEL, row.ownership_scope, '归属待核验')" />
+                        <AppDetailField label="表及索引空间" :value="formatBytes(row.storage_bytes)" />
                         <AppDetailField label="用途" :value="row.purpose" />
                         <AppDetailField label="事实源" :value="databaseLabel(row.source_of_truth)" />
                         <AppDetailField label="生命周期" :value="LIFECYCLE_LABEL[row.lifecycle]" />
@@ -927,16 +1085,23 @@ const menuPageTitle = useMenuPageTitle()
                     </div>
                   </template>
                 </AppTableColumn>
+                <AppTableColumn v-if="assetColumnVisible('category')" label="业务分类" prop="category" />
                 <AppTableColumn v-if="assetMode === 'all' && assetColumnVisible('database')" label="数据库" role="status">
                   <template #default="{ row }">
                     <el-tag type="info" size="small" effect="plain">{{ databaseLabel(row.database) }}</el-tag>
                   </template>
                 </AppTableColumn>
-                <AppTableColumn v-if="assetColumnVisible('name')" label="中文名" prop="name_cn" />
+                <AppTableColumn v-if="assetColumnVisible('name')" label="数据名称" prop="name_cn">
+                  <template #default="{ row }">
+                    {{ row.name_cn }}
+                    <el-tag v-if="row.lifecycle !== 'active' && !assetColumnVisible('lifecycle')" size="small" effect="plain" type="warning">
+                      {{ LIFECYCLE_LABEL[row.lifecycle] }}
+                    </el-tag>
+                  </template>
+                </AppTableColumn>
                 <AppTableColumn v-if="assetColumnVisible('table')" label="物理表" prop="table">
                   <template #default="{ row }"><span class="mono">{{ row.table }}</span></template>
                 </AppTableColumn>
-                <AppTableColumn v-if="assetColumnVisible('category')" label="业务分类" prop="category" />
                 <AppTableColumn v-if="assetColumnVisible('lifecycle')" label="生命周期" role="status">
                   <template #default="{ row }">
                     <el-tag
@@ -959,13 +1124,13 @@ const menuPageTitle = useMenuPageTitle()
                   prop="data_source"
                 />
                 <AppTableColumn
-                  v-if="assetMode === 'duckdb' && assetColumnVisible('latestTime')"
+                  v-if="assetMode !== 'postgres' && assetColumnVisible('latestTime')"
                   label="最新业务日"
                 >
-                  <template #default="{ row }">{{ formatDateTimeSeconds(row.latest_time) }}</template>
+                  <template #default="{ row }">{{ row.freshness_policy?.column === 'trade_date' ? dateOnly(row.latest_time) : formatDateTimeSeconds(row.latest_time) }}</template>
                 </AppTableColumn>
                 <AppTableColumn
-                  v-if="assetMode === 'duckdb' && assetColumnVisible('freshness')"
+                  v-if="assetMode !== 'postgres' && assetColumnVisible('freshness')"
                   label="鲜活度"
                   role="status"
                 >
@@ -994,7 +1159,7 @@ const menuPageTitle = useMenuPageTitle()
                   </template>
                 </AppTableColumn>
                 <AppTableColumn
-                  v-if="assetMode === 'duckdb' && assetColumnVisible('qualityIssues')"
+                  v-if="assetMode !== 'postgres' && assetColumnVisible('qualityIssues')"
                   label="质量问题"
                   role="number"
                 >
@@ -1028,6 +1193,36 @@ const menuPageTitle = useMenuPageTitle()
 
           <el-tab-pane label="逐股分层体检" name="stocks" lazy>
             <div class="app-workspace-panel overview-panel">
+              <section class="quality-summary" data-testid="overview-quality-summary" aria-label="日线四层质量">
+                <div class="quality-heading">
+                  <span class="panel-title">日线四层质量 <span class="app-caption-text">全市场</span></span>
+                  <el-button text type="primary" size="small" :aria-expanded="layersExpanded"
+                    :aria-label="layersExpanded ? '收起日线四层质量' : '展开日线四层质量'"
+                    @click="layersExpanded = !layersExpanded">
+                    {{ layersExpanded ? '收起' : '展开' }}
+                    <el-icon class="el-icon--right"><ArrowDown v-if="!layersExpanded" /><ArrowUp v-else /></el-icon>
+                  </el-button>
+                </div>
+                <AppAsyncRegion v-if="layersExpanded" :loading="loading" :has-content="!!ov?.quality.by_layer?.length"
+                  :error="error?.title" loading-title="正在加载日线分层统计…" empty-title="暂无日线分层统计" state-size="inline">
+                  <template #error><span class="app-caption-text">分层统计不可用，请查看上方数据概览。</span></template>
+                  <div class="quality-layer-grid">
+                    <div v-for="layer in ov?.quality.by_layer" :key="layer.layer" class="layer-card app-surface">
+                      <div class="layer-name">
+                        <span>{{ layer.layer }} · {{ layer.name_cn }}</span>
+                        <DataMetricDetails :label="`${layer.layer} · ${layer.name_cn}`" :rows="layerDetails(layer)" :notes="[layer.desc]" />
+                        <strong v-if="layer.total">{{ formatPercent(layer.pass_stocks / layer.total, { input: 'ratio', completion: true }) }}</strong>
+                      </div>
+                      <div v-if="layer.total" class="layer-progress">
+                        <el-progress :percentage="coveragePct(layer.pass_stocks, layer.total)" :show-text="false"
+                          :status="layer.pass_stocks === layer.total ? 'success' : layer.pass_rate >= 0.9 ? 'warning' : 'exception'" />
+                        <span>{{ coverageText(layer.pass_stocks, layer.total) }} 只达标</span>
+                      </div>
+                      <span v-else class="app-caption-text">尚无可检查股票</span>
+                    </div>
+                  </div>
+                </AppAsyncRegion>
+              </section>
               <AppTabToolbar label="逐股分层体检操作栏" data-testid="overview-stocks-toolbar">
                 <template #actions>
                   <StockCodeMultiSelect
@@ -1042,19 +1237,7 @@ const menuPageTitle = useMenuPageTitle()
                   异常入口查看对应台账 · 最新交易日 {{ formatDateOnly(sq?.latest_trade_date) }}
                 </template>
               </AppTabToolbar>
-              <AppStateBlock
-                v-if="sqLoading && !sq"
-                state="loading"
-                title="正在加载逐股质量…"
-              />
-              <AppStateBlock
-                v-else-if="sqError"
-                state="error"
-                :title="sq ? '逐股质量刷新失败' : '逐股质量加载失败'"
-                :description="sqError"
-                retry
-                @retry="loadSq"
-              />
+              <AppStateBlock v-if="sqError" state="error" v-bind="sqError" @retry="loadSq" />
               <template v-else>
                 <AppDataTable
                   :data="sq?.list ?? []"
@@ -1123,148 +1306,113 @@ const menuPageTitle = useMenuPageTitle()
 
           <el-tab-pane label="板块数据" name="board" lazy class="board-pane">
           <AppScrollArea class="board-pane-scroll">
-            <div class="app-workspace-panel overview-panel" v-if="ov?.board">
-              <div class="board-hero">
-                <div class="board-hero-main app-surface">
-                  <span class="board-eyebrow">同花顺板块源</span>
-                  <div class="board-title-line">
-                    <span class="board-total">{{ formatNumber(ov.board.board_dict, 'count') }}</span>
-                    <span class="board-title-text">个概念 / 行业板块</span>
-                  </div>
-                  <div class="board-type-row" aria-label="板块类型分布">
-                    <span>概念 <b>{{ formatNumber(ov.board.concept_count, 'count') }}</b></span>
-                    <span>行业 <b>{{ formatNumber(ov.board.industry_count, 'count') }}</b></span>
-                    <span>综合覆盖 <b>{{ formatPercent(boardOverallCoverage, { input: 'percent', completion: true }) }}</b></span>
-                  </div>
-                </div>
-                <div class="board-hero-status app-surface" :class="{ 'is-warning': ov.board.open_issues > 0, 'app-surface--warning': ov.board.open_issues > 0 }">
-                  <span class="board-status-label">质量台账待处理</span>
-                  <strong>{{ ov.board.open_issues }} 项</strong>
-                  <span>覆盖与鲜活度单独检查</span>
-                </div>
-              </div>
-
-              <div class="board-layout">
-                <div class="board-main">
-                  <div class="board-section-head">
-                    <div>
-                      <span class="panel-title">覆盖进度</span>
-                      <HelpHint label="板块覆盖统计口径说明" text="覆盖率和日期显示真实入库数据；当前有效的人工确认单独列示，不计入待补采，也不计为已采齐。资金流覆盖指基准交易日的即时快照。" />
-                    </div>
-                    <AppControlRow class="board-section-actions">
-                      <el-tag
-                        size="small"
-                        effect="plain"
-                        class="board-coverage-tag"
-                        :type="boardCoverageState.type"
-                      >
-                        {{ boardCoverageState.label }}
-                      </el-tag>
-                      <el-button data-testid="overview-board-ingest" type="primary" @click="gotoBoard()">
-                        去采集板块
-                      </el-button>
-                    </AppControlRow>
-                  </div>
-                  <div class="board-coverage-grid">
-                    <div v-for="item in boardCoverageItems" :key="item.key" class="cov-card app-surface">
-                      <div class="cov-card-top">
-                        <div>
-                          <div class="cov-label">{{ item.label }}
-                            <HelpHint :text="item.desc" :label="`${item.label}口径说明`" />
-                          </div>
-                        </div>
-                        <div class="cov-pct" :class="[item.confirmed ? 'confirmed' : item.status === 'success' ? 'done' : item.status]">{{ item.target ? formatPercent(item.target ? (item.ready ?? 0) / item.target : null, { input: 'ratio', completion: true }) : '—' }}</div>
-                      </div>
-                      <el-progress
-                        v-if="item.target"
-                        :percentage="item.pct"
-                        :status="item.status"
-                        :stroke-width="9"
-                        :show-text="false"
-                      />
-                      <div class="cov-foot">
-                        <span>{{ item.target ? coverageText(item.ready, item.target) + ' 个板块' : '尚无覆盖目标' }}</span>
-                      </div>
-                      <div v-if="item.ignored" class="app-caption-text">
-                        缺失已人工确认 {{ item.ignored }} 个<span v-if="item.pending">，待补采 {{ item.pending }} 个</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="board-freshness-strip">
-                    <div v-for="item in boardFreshnessItems" :key="item.key" class="fresh-cell app-surface" :class="{ stale: item.stale, 'app-surface--warning-border': item.stale, confirmed: item.confirmed }">
-                      <span class="fresh-label">{{ item.label }}</span>
-                      <strong>{{ dateOnly(item.value) }}</strong>
-                      <span>{{ item.status }}</span>
-                    </div>
+            <AppAsyncRegion :loading="loading" :has-content="!!ov?.board" :error="error?.title"
+              loading-title="正在加载板块数据…">
+              <template #error><span class="app-caption-text">板块统计不可用，请查看上方数据概览。</span></template>
+              <template #empty>
+                <AppStateBlock state="empty" title="暂无板块数据" description="请先在数据采集页运行板块采集">
+                  <template #extra>
+                    <el-button data-testid="overview-board-ingest" data-button-kind="navigation" link type="primary" @click="gotoBoard()">
+                      去采集板块
+                    </el-button>
+                  </template>
+                </AppStateBlock>
+              </template>
+              <div v-if="ov?.board" class="board-content">
+                <div class="board-totals app-surface" aria-label="板块概况">
+                  <div v-for="item in boardSummary" :key="item.label" class="board-total">
+                    <span class="app-caption-text">{{ item.label }}</span>
+                    <strong class="app-data-emphasis" :class="{ 'txt-warn': item.warning }">{{ item.value }}</strong>
                   </div>
                 </div>
-
-                <div class="board-side">
-                  <div class="board-side-block issue-panel app-surface">
-                    <div class="board-side-title">
-                      <span>质量问题</span>
-                      <HelpHint label="板块台账说明" text="显示已记录的未解决问题；零问题不等于覆盖完整，需结合覆盖进度和最近质检时间。" />
-                    </div>
-                    <div v-if="boardIssueItems.length" class="board-issue-list">
-                      <div v-for="item in boardIssueItems" :key="item.key" class="issue-card app-surface app-surface--notice-warning">
-                        <span class="issue-copy">
-                          <span class="issue-tag">{{ item.label }}</span>
-                          <span class="issue-hint">{{ item.hint }}</span>
-                        </span>
-                        <el-button data-button-kind="navigation" v-if="ISSUE_TYPE_LABEL[item.key]" link type="primary" @click="gotoQuality(undefined, item.key)">查看 {{ formatNumber(item.count, 'count') }} 项<el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button>
-                        <span v-else class="hint">{{ formatNumber(item.count, 'count') }} 项</span>
-                      </div>
-                    </div>
-                    <div v-else class="issue-ok-card app-surface app-surface--notice-success-border">
-                      <span class="issue-ok-dot"></span>
-                      <span>无待处理板块问题</span>
-                    </div>
-                  </div>
-
-                  <div class="board-side-block app-surface" v-if="ov.board.last_update">
-                    <div class="board-side-title">
-                      <span class="app-inline-info app-inline-info--nowrap">
-                        <span>最近采集</span>
-                        <DataMetricDetails label="最近板块采集" :rows="[{ label: '物理表', value: ov.board.last_update.table_name }]" :notes="ov.board.last_update.detail ? [ov.board.last_update.detail] : []" />
+                <div class="quality-heading">
+                  <AppControlRow size="small">
+                    <span class="app-caption-text">来源 同花顺</span>
+                    <template v-if="ov.board.last_update">
+                      <span class="app-inline-info">
+                        最近采集
+                        <DataMetricDetails label="最近板块采集" :rows="[{ label: '物理表', value: ov.board.last_update.table_name }]"
+                          :notes="ov.board.last_update.detail ? [ov.board.last_update.detail] : []" />
                       </span>
+                      <span>{{ tables.find(t => t.table === ov?.board?.last_update?.table_name)?.name_cn || ov.board.last_update.table_name }}</span>
+                      <span>{{ formatDateTimeSeconds(ov.board.last_update.updated_at) }}</span>
                       <el-tag size="small" effect="plain" :type="boardUpdateStatus(ov.board.last_update.status).type">
                         {{ boardUpdateStatus(ov.board.last_update.status).label }}
                       </el-tag>
-                    </div>
-                    <div class="board-update-card">
-                      <span>{{ tables.find((table) => table.table === ov?.board?.last_update?.table_name)?.name_cn || ov.board.last_update.table_name }}</span>
-                      <strong>{{ formatDateTimeSeconds(ov.board.last_update.updated_at, '') }}</strong>
-                    </div>
-                  </div>
+                    </template>
+                    <span v-else class="app-caption-text">暂无采集记录</span>
+                  </AppControlRow>
+                  <el-button data-testid="overview-board-ingest" type="primary" @click="gotoBoard()">去采集板块</el-button>
                 </div>
+                <div class="quality-heading">
+                  <span class="app-inline-info">
+                    <span class="panel-title">覆盖与鲜活度</span>
+                    <HelpHint label="板块覆盖统计口径说明" text="每行列出已覆盖数 / 应覆盖数。综合覆盖按三类已覆盖数之和除以应覆盖数之和计算。已确认缺失不计入待补采，不增加真实覆盖。最新日期只表示已有部分数据。" />
+                    <el-tag class="board-coverage-tag" size="small" effect="plain" :type="boardCoverageState.type">
+                      {{ boardCoverageState.label }}
+                    </el-tag>
+                  </span>
+                  <span class="app-caption-text">基准交易日 {{ dateOnly(ov.latest_trade_date) }}</span>
+                </div>
+                <AppDataTable :data="boardCoverageRows" embedded :max-height="null" size="small" row-key="key"
+                  aria-label="板块覆盖与鲜活度" data-testid="overview-board-coverage">
+                  <AppTableColumn label="数据类型" role="name">
+                    <template #default="{ row }">
+                      <span class="app-inline-info">{{ row.label }}
+                        <HelpHint v-if="row.desc" :text="row.desc" :label="`${row.label}口径说明`" />
+                      </span>
+                    </template>
+                  </AppTableColumn>
+                  <AppTableColumn label="覆盖进度" role="text">
+                    <template #default="{ row }">
+                      <div v-if="row.known" class="coverage-progress">
+                        <span>{{ formatPercent(row.ready / row.target, { input: 'ratio', completion: true }) }}</span>
+                        <span class="app-caption-text">{{ coverageText(row.ready, row.target) }}</span>
+                        <el-progress :percentage="row.pct" :show-text="false" :status="row.status" />
+                      </div>
+                      <span v-else>—</span>
+                    </template>
+                  </AppTableColumn>
+                  <AppTableColumn label="已确认缺失" role="number">
+                    <template #default="{ row }">{{ row.known ? formatNumber(row.ignored, 'count') : '—' }}</template>
+                  </AppTableColumn>
+                  <AppTableColumn label="待补采" role="number">
+                    <template #default="{ row }">
+                      <span :class="{ 'txt-warn': row.known && row.pending }">{{ row.known ? formatNumber(row.pending, 'count') : '—' }}</span>
+                    </template>
+                  </AppTableColumn>
+                  <AppTableColumn label="最新日期" role="date">
+                    <template #default="{ row }">{{ dateOnly(row.latest) }}</template>
+                  </AppTableColumn>
+                  <AppTableColumn label="状态" role="status">
+                    <template #default="{ row }">
+                      <span :class="{ 'txt-warn': row.stale || (row.known && row.pending) }">{{ row.state }}</span>
+                    </template>
+                  </AppTableColumn>
+                </AppDataTable>
+                <span class="app-inline-info">
+                  <span class="panel-title">质量问题</span>
+                  <HelpHint label="板块台账说明" text="仅显示台账中已记录的未解决问题。零问题不代表覆盖完整，请结合覆盖进度和实际质检记录判断。" />
+                </span>
+                <AppDataTable v-if="boardIssueItems.length" :data="boardIssueItems" embedded :max-height="null"
+                  size="small" row-key="key" aria-label="板块质量问题" data-testid="overview-board-issues">
+                  <AppTableColumn label="问题类型" prop="label" role="entity" />
+                  <AppTableColumn label="处理建议" prop="hint" role="text" />
+                  <AppTableColumn label="问题数" role="number">
+                    <template #default="{ row }"><span class="txt-warn">{{ formatNumber(row.count, 'count') }}</span></template>
+                  </AppTableColumn>
+                  <AppTableColumn label="操作" role="action-compact">
+                    <template #default="{ row }">
+                      <AppRowActions v-if="ISSUE_TYPE_LABEL[row.key]" :aria-label="`${row.label}操作`" :actions="[{
+                        key: 'details', label: '查看详情', kind: 'navigation', onClick: () => gotoQuality(undefined, row.key),
+                      }]" />
+                      <span v-else>—</span>
+                    </template>
+                  </AppTableColumn>
+                </AppDataTable>
+                <span v-else class="app-caption-text">{{ ov.board.open_issues ? '暂无问题类型明细' : '暂无待处理的板块问题' }}</span>
               </div>
-            </div>
-            <AppStateBlock
-              v-else-if="loading && !ov"
-              state="loading"
-              title="正在加载板块数据…"
-            />
-            <AppStateBlock
-              v-else-if="error"
-              state="error"
-              title="板块概览加载失败"
-              :description="error"
-              retry
-              @retry="loadOverview"
-            />
-            <AppStateBlock
-              v-else
-              state="empty"
-              title="暂无板块数据"
-              description="请先在数据采集页运行板块采集"
-            >
-              <template #extra>
-                <el-button data-testid="overview-board-ingest" size="small" type="primary" @click="gotoBoard()">
-                  去采集板块
-                </el-button>
-              </template>
-            </AppStateBlock>
+            </AppAsyncRegion>
           </AppScrollArea>
           </el-tab-pane>
         </el-tabs>
@@ -1278,9 +1426,20 @@ const menuPageTitle = useMenuPageTitle()
       :dirty="isDirty || layoutDirty"
       page-key="data-overview"
       :config="drawerConfig"
-      @reset="reset(); resetLayout()"
+      @reset="resetSettings"
     >
       <template #business>
+        <PageSettingSection section-key="panorama" title="数据全景">
+          <PageSettingItem label="显示分类">
+            <el-checkbox-group v-model="settings.visibleDomains" aria-label="全景显示分类">
+              <el-checkbox v-for="domain in domains" :key="domain.key" :value="domain.key">{{ domain.title }}</el-checkbox>
+            </el-checkbox-group>
+          </PageSettingItem>
+          <PageSettingItem label="默认显示范围">
+            <PageSegmented v-model="settings.defaultAttentionOnly" aria-label="全景默认显示范围"
+              :options="rangeOptions" />
+          </PageSettingItem>
+        </PageSettingSection>
         <PageSettingSection section-key="stock-check" title="逐股体检">
           <PageSettingItem label="默认关注层">
             <PageSegmented v-model="settings.focusLayer" aria-label="默认关注层" :options="[
@@ -1299,6 +1458,32 @@ const menuPageTitle = useMenuPageTitle()
 <style scoped>
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; }
 .overview-summary { min-width: 0; }
+.panorama {
+  display: grid;
+  gap: var(--app-space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+.panorama-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--app-space-3);
+}
+.domain-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-space-3);
+}
+.domain-panel > .quality-heading { margin-bottom: var(--app-space-1); }
+.domain-icon { color: var(--el-color-primary); }
+.panorama-grid.two-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container app-viewport (max-width: 1180px) {
+  .panorama-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container app-viewport (max-width: 800px) {
+  .panorama-grid, .panorama-grid.two-pairs { grid-template-columns: minmax(0, 1fr); }
+}
 .panel-title {
   color: var(--el-text-color-primary);
   font-size: var(--app-font-size-table);
@@ -1308,9 +1493,14 @@ const menuPageTitle = useMenuPageTitle()
   flex: 1 1 auto;
 }
 .metric-scroll { flex: 0 0 auto; }
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--app-space-3); }
+.stat-grid { display: flex; flex-wrap: wrap; gap: var(--app-space-3); }
+.stat-grid .core-metric { flex: 1 1 0; min-width: min(100%, 128px); }
+/* 给标题旁的台账入口留出空间，宽屏下各指标仍然等宽。 */
+.stat-grid .quality-metric { min-width: min(100%, 216px); }
 .quality-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--app-space-2); line-height: var(--app-line-height-table); }
-.quality-layer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--app-space-3); }
+.quality-summary { flex: none; }
+.quality-layer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--app-space-2); margin-top: var(--app-space-1); }
+.layer-name strong { margin-left: auto; font-variant-numeric: tabular-nums; }
 .stock-intraday-cell { display: flex; align-items: center; gap: var(--app-space-2); }
 .hint { color: var(--el-text-color-secondary); margin-left: 6px; }
 .hint { font-size: var(--app-font-size-caption); color: var(--el-text-color-secondary); }
@@ -1355,299 +1545,51 @@ const menuPageTitle = useMenuPageTitle()
   color: var(--el-text-color-secondary);
   font-size: var(--app-font-size-caption);
 }
-.layer-card { padding: 8px 10px; }
-.layer-name { display: flex; align-items: center; gap: var(--app-space-1); font-size: var(--app-font-size-table); line-height: var(--app-line-height-table); font-weight: var(--app-font-weight-section); margin-bottom: 6px; }
-.layer-foot { font-size: var(--app-font-size-caption); line-height: var(--app-line-height-caption); color: var(--el-text-color-secondary); margin-top: 4px; }
-.layer-progress { display: flex; align-items: center; gap: var(--app-space-2); }
-.layer-progress .el-progress { flex: 1; min-width: 0; }
+.layer-card { padding: var(--app-space-2); }
+.layer-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-1); font-size: var(--app-font-size-table); line-height: var(--app-line-height-table); font-weight: var(--app-font-weight-section); margin-bottom: 6px; }
+.layer-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2); }
+.layer-progress .el-progress { flex: 1 1 32px; min-width: 0; }
 .layer-progress > span { font-size: var(--app-font-size-caption); line-height: var(--app-line-height-caption); color: var(--el-text-color-primary); }
 
 .txt-warn { color: var(--app-warning-text); font-weight: var(--app-font-weight-section); }
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
 
 
-/* ── 板块数据 tab ── */
-/* el-tabs 内容区 overflow:hidden 会裁超高内容，板块面板须自行承接滚动。 */
 .board-pane-scroll { height: 100%; }
-.board-pane-scroll :deep(> .app-scroll-area__renderer > .el-scrollbar__wrap > .app-scroll-area__content) > .overview-panel {
-  height: auto;
-  min-height: 100%;
-}
-.board-hero {
-  flex: 0 0 auto;
+.board-content {
+  padding-right: var(--app-space-2);
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(150px, auto);
-  align-items: stretch;
-  gap: var(--app-space-3);
-  margin-bottom: var(--app-space-3);
-}
-.board-hero-main {
-  position: relative;
-  min-width: 0;
-  padding: var(--app-space-4);
-  overflow: hidden;
-}
-.board-eyebrow {
-  display: block;
-  font-size: var(--app-font-size-caption);
-  color: var(--el-text-color-secondary);
-  line-height: var(--app-line-height-caption);
-}
-.board-title-line {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-2);
-  margin-top: var(--app-space-1);
-}
-.board-total {
-  font-size: var(--app-font-size-kpi-lg);
-  line-height: var(--app-line-height-compact);
-  font-weight: var(--app-font-weight-strong);
-  color: var(--el-text-color-primary);
-}
-.board-title-text {
-  font-size: var(--app-font-size-body);
-  color: var(--el-text-color-regular);
-}
-.board-type-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-2) var(--app-space-4);
-  margin-top: var(--app-space-3);
-  color: var(--el-text-color-secondary);
   font-size: var(--app-font-size-table);
 }
-.board-type-row b {
-  color: var(--el-text-color-primary);
-  font-size: var(--app-font-size-data);
-  line-height: var(--app-line-height-data);
-  font-weight: var(--app-font-weight-section);
-}
-.board-hero-status {
-  min-width: 150px;
-  padding: var(--app-space-3);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--app-space-1);
-}
-.board-status-label,
-.fresh-label,
-.issue-hint {
-  font-size: var(--app-font-size-caption);
-  color: var(--el-text-color-secondary);
-}
-.board-hero-status strong {
-  font-size: var(--app-font-size-data);
-  font-weight: var(--app-font-weight-section);
-  line-height: var(--app-line-height-data);
-  color: var(--el-text-color-primary);
-}
-.board-hero-status span:last-child {
-  font-size: var(--app-font-size-caption);
-  color: var(--el-text-color-regular);
-}
-.board-layout {
+.board-totals {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
-  gap: var(--app-space-3);
-  align-items: stretch;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.board-main,
-.board-side {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-3);
-  min-height: 0;
-}
-.board-section-head,
-.board-side-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
   gap: var(--app-space-2);
-}
-.board-section-head {
-  flex: 0 0 auto;
-}
-.board-section-head .hint,
-.board-side-title .hint {
-  margin-left: var(--app-space-2);
-}
-.board-section-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-2);
-}
-.board-coverage-tag {
-  cursor: default;
-}
-.board-coverage-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--app-space-3);
-}
-.cov-card {
-  min-width: 0;
-  padding: var(--app-space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-2);
-}
-.cov-card-top,
-.cov-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--app-space-2);
-}
-.cov-card-top {
-  align-items: flex-start;
-}
-.cov-label {
-  font-size: var(--app-font-size-table);
-  font-weight: var(--app-font-weight-section);
-  color: var(--el-text-color-primary);
-}
-.cov-pct {
-  flex: 0 0 auto;
-  font-size: var(--app-font-size-data);
-  line-height: var(--app-line-height-data);
-  font-weight: var(--app-font-weight-section);
-  color: var(--app-warning-text);
-}
-.cov-pct.done {
-  color: var(--el-color-success);
-}
-.cov-pct.exception {
-  color: var(--app-danger-text);
-}
-.cov-pct.confirmed {
-  color: var(--el-text-color-secondary);
-}
-.cov-foot {
-  align-items: center;
-  font-size: var(--app-font-size-caption);
-  color: var(--el-text-color-secondary);
-}
-.cov-foot span:first-child {
-  color: var(--el-text-color-primary);
-  font-weight: var(--app-font-weight-section);
-}
-.board-freshness-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--app-space-3);
-}
-.fresh-cell {
-  min-width: 0;
-  padding: var(--app-space-3);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--app-space-1) var(--app-space-2);
-  align-items: baseline;
-}
-.fresh-cell strong {
-  font-size: var(--app-font-size-table);
-  color: var(--el-text-color-primary);
-}
-.fresh-cell span:last-child {
-  justify-self: end;
-  font-size: var(--app-font-size-caption);
-  color: var(--el-color-success);
-}
-.fresh-cell.stale span:last-child,
-.fresh-cell.stale strong {
-  color: var(--app-warning-text);
-}
-.fresh-cell.confirmed span:last-child {
-  color: var(--el-text-color-secondary);
-}
-.board-side-block {
-  padding: var(--app-space-3);
-}
-.issue-panel {
-  flex: 1 1 auto;
-}
-.board-side-title {
-  margin-bottom: var(--app-space-2);
-  font-size: var(--app-font-size-table);
-  font-weight: var(--app-font-weight-section);
-  color: var(--el-text-color-primary);
-}
-.board-issue-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-2);
-}
-.issue-card {
-  width: 100%;
-  min-height: 54px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
   padding: var(--app-space-2) var(--app-space-3);
-  color: inherit;
-  text-align: left;
 }
-.issue-copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
-}
-.issue-tag {
-  font-size: var(--app-font-size-table);
-  font-weight: var(--app-font-weight-section);
-  color: var(--el-text-color-primary);
-}
-.issue-ok-card {
-  min-height: 54px;
-  display: flex;
+.board-total { display: grid; gap: var(--app-space-1); }
+.board-total .app-caption-text { color: var(--el-text-color-secondary); }
+.coverage-progress {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--app-space-2);
-  padding: var(--app-space-3);
-  color: var(--el-color-success);
-  font-size: var(--app-font-size-table);
-}
-.issue-ok-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--el-color-success);
-}
-.board-update-card {
-  display: flex;
-  flex-direction: column;
   gap: var(--app-space-1);
 }
-.board-update-card strong {
-  color: var(--el-text-color-primary);
-  font-size: var(--app-font-size-table);
+.coverage-progress .el-progress { grid-column: 1 / -1; min-width: 0; }
+.coverage-progress span { font-variant-numeric: tabular-nums; }
+@container app-viewport (max-width: 1100px) {
+  .stat-grid .core-metric { padding-inline: var(--app-space-2); }
+  .quality-layer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container app-viewport (max-height: 700px) {
-  .stat-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: var(--app-space-2); }
+  .metric-scroll .stat-grid { gap: var(--app-space-2); }
   .layer-card { padding: 3px var(--app-space-2); }
   .layer-name { margin-bottom: 2px; font-size: var(--app-font-size-caption); }
 
   .overview-tabs :deep(.el-tabs__header) { margin-bottom: var(--app-space-1); }
-}
-
-@container app-viewport (max-width: 1100px) {
-  .board-hero {
-    grid-template-columns: 1fr;
-  }
-  .board-layout {
-    grid-template-columns: 1fr;
-  }
-  .board-coverage-grid,
-  .board-freshness-strip {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

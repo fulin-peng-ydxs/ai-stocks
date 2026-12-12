@@ -38,7 +38,7 @@ import { decimalToMinorUnits, formatMinorUnits, multiplyToMinorUnits } from '@/u
 import { manualConditionDefaults, checklistDefaults } from '@/utils/tradeDisciplineConditions'
 import type { CheckinAssessment, CheckinOperation, RuleVersionDetail, StockOption, TradeDisciplineRule } from '@/api/tradeDiscipline'
 import { getLedgerContext, initializeLedger, ledgerEventPayload, submitLedger, previewLedger,
-  withdrawLedger, getLedgerHistory, getLedgerRevision,
+  withdrawLedger, resetLedger, getLedgerHistory, getLedgerRevision,
   type LedgerContext, type LedgerEvent, type LedgerOmission, type LedgerSnapshot, type LedgerHistoryRow } from '@/api/tradeLedger'
 import type { StockConditionPanelDefaults } from '@/layout/configPanel'
 import FixedDecimalInput from './FixedDecimalInput.vue'
@@ -46,6 +46,7 @@ import StockOptionSelect from './StockOptionSelect.vue'
 import TradeOperationEditor from './TradeOperationEditor.vue'
 import TradeLedgerRecord from '@/components/trade-discipline/TradeLedgerRecord.vue'
 import { ledgerOperationsForRule } from '@/utils/tradeLedgerRecord'
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
 
 const props = withDefaults(defineProps<{
   mode: 'checkin' | 'positions' | 'history'
@@ -62,6 +63,7 @@ const props = withDefaults(defineProps<{
 }>(), { pageSize: 20, tableBorder: false })
 const emit = defineEmits<{
   submitted: []
+  'records-uncertain': []
   'request-date-change': [date: string]
   'request-checkin': [date: string]
   'page-size-change': [size: number]
@@ -72,6 +74,11 @@ const selectedStocks = ref(new Map<string, StockOption>())
 const loading = ref(false)
 const error = ref('')
 const busy = ref(false)
+const resetBusy = ref(false)
+// 写请求失败可能发生在提交之后；核对前不能把旧持仓或历史当作当前事实展示。
+const resetNeedsVerification = ref(false)
+const confirmation = useScopedConfirmation()
+const confirmationPending = confirmation.pending
 const editing = ref(false)
 const events = ref<LedgerEvent[]>([])
 const omissions = ref<LedgerOmission[]>([])
@@ -115,7 +122,6 @@ const detailStockOptions = ref<StockOption[]>([])
 const detailBusy = ref(false)
 const detailError = ref('')
 const detailRuleIds = ref<string[]>([])
-const withdrawConfirm = ref(false)
 let loadSeq = 0
 let previewSeq = 0
 let historySeq = 0
@@ -123,8 +129,9 @@ let detailSeq = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let requestId = crypto.randomUUID()
 const initialized = computed(() => !!context.value?.initialized_on)
-const disabled = computed(() => !props.canSubmit || !context.value?.can_edit || (!!context.value.snapshot && !editing.value) || busy.value)
-const showEntryControls = computed(() => props.mode === 'checkin' && !loading.value && initialized.value
+const hasResettableRecords = computed(() => context.value?.has_resettable_records === true)
+const disabled = computed(() => !props.canSubmit || !context.value?.can_edit || (!!context.value.snapshot && !editing.value) || busy.value || resetNeedsVerification.value)
+const showEntryControls = computed(() => props.mode === 'checkin' && !loading.value && !resetNeedsVerification.value && initialized.value
   && !!context.value?.initialized_on && props.tradeDate >= context.value.initialized_on
   && props.canSubmit && context.value.can_edit && (!context.value.snapshot || editing.value))
 const shown = computed(() => preview.value ?? context.value?.snapshot ?? null)
@@ -164,9 +171,11 @@ watch(linkableTrades, candidates => {
 })
 // 首次加载尚无用户输入，空工作区也应有比较基线；实际输入与保存中仍按同一判据保护。
 baseline.value = snapshot()
-const dirty = () => busy.value || baseline.value !== snapshot()
+const dirty = () => busy.value || confirmationPending.value || baseline.value !== snapshot()
 async function requestLeave(): Promise<boolean> {
-  if (busy.value) { ElMessage.warning('正在保存账户记录，请完成后再离开'); return false }
+  if (busy.value) { ElMessage.warning(resetBusy.value ? '正在重置交易记录，请完成后再离开' : '正在保存账户记录，请完成后再离开'); return false }
+  // 先取消尚未执行的危险命令，再判断是否还有真正未保存的输入。
+  confirmation.cancel()
   if (!dirty()) return true
   try {
     await ElMessageBox.confirm('当前记录尚未提交，离开会丢失本次修改。', '放弃未提交修改？', {
@@ -225,6 +234,12 @@ async function load() {
     initialConfirmed.value = false
     requestId = crypto.randomUUID()
     baseline.value = snapshot()
+    if (resetNeedsVerification.value) {
+      resetNeedsVerification.value = false
+      // 即使重置实际已成功，丢失的响应也不会走提交成功分支；核对后刷新其他入口。
+      emit('submitted')
+      if (props.mode === 'history') void loadHistory()
+    }
   } catch (err) {
     if (seq === loadSeq) { error.value = getErrorMessage(err, '交易账户加载失败'); context.value = null }
   } finally { if (seq === loadSeq) loading.value = false }
@@ -328,7 +343,7 @@ async function save() {
   finally { busy.value = false }
 }
 async function initialize() {
-  if (!props.canSubmit || !context.value || busy.value) return
+  if (!props.canSubmit || !context.value || busy.value || resetNeedsVerification.value) return
   if (!initialConfirmed.value) { ElMessage.warning('请确认期初持仓已完整录入；空仓也需要确认'); return }
   busy.value = true
   try {
@@ -343,22 +358,18 @@ async function initialize() {
   finally { busy.value = false }
 }
 async function withdraw() {
-  if (!context.value || !props.canSubmit || !context.value.can_edit || busy.value || withdrawConfirm.value) return
+  if (!context.value || !props.canSubmit || !context.value.can_edit || busy.value || confirmationPending.value || resetNeedsVerification.value) return
   const tradeDate = props.tradeDate
   const accountRevision = context.value.account_revision
   const contextSeq = loadSeq
-  withdrawConfirm.value = true
-  try {
-    await ElMessageBox.confirm(
-      `撤回 ${tradeDate} 的日结后，持仓恢复到前一日结，当日规则评价退出统计，历史修订仍保留。之后可重新填报。`,
-      '撤回最新日结',
-      { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '确认撤回',
-        cancelButtonText: '取消', closeOnClickModal: false, closeOnPressEscape: false, showClose: false },
-    )
-  } catch { return }
-  finally { withdrawConfirm.value = false }
+  const confirmed = await confirmation.confirm(
+    `撤回 ${tradeDate} 的日结后，持仓恢复到前一日结，当日规则评价退出统计，历史修订仍保留。之后可重新填报。`,
+    '撤回最新日结',
+    { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '确认撤回',
+      cancelButtonText: '取消', closeOnClickModal: false, closeOnPressEscape: false, showClose: false },
+  )
   // 确认只对打开时的交易日与账户版本有效，避免现场变化后撤回另一条日结。
-  if (contextSeq !== loadSeq || props.tradeDate !== tradeDate || context.value?.account_revision !== accountRevision
+  if (!confirmed || contextSeq !== loadSeq || props.tradeDate !== tradeDate || context.value?.account_revision !== accountRevision
     || !props.canSubmit || !context.value.can_edit || busy.value) return
   busy.value = true
   previewError.value = ''
@@ -369,7 +380,52 @@ async function withdraw() {
   } catch (err) { previewError.value = getErrorMessage(err, '撤回失败') }
   finally { busy.value = false }
 }
+async function resetRecords() {
+  if (!context.value || !hasResettableRecords.value || !props.canSubmit || busy.value || confirmationPending.value || loading.value || resetNeedsVerification.value) return
+  const accountRevision = context.value.account_revision
+  const contextSeq = loadSeq
+  const confirmed = await confirmation.confirm(
+    '将永久清空你在当前租户的全部打卡、历史修订、成交、资金和持仓记录，交易规则保留。此操作无法撤销，之后需要重新录入期初持仓与资金。确认重置？',
+    '重置全部交易记录',
+    { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '确认重置',
+      cancelButtonText: '取消', closeOnClickModal: false, closeOnPressEscape: false, showClose: false },
+  )
+  // 确认期间切换日期、刷新账户或丢失权限后，原确认失效。
+  if (!confirmed || contextSeq !== loadSeq || context.value?.account_revision !== accountRevision
+    || !hasResettableRecords.value || !props.canSubmit || busy.value || loading.value) return
+  busy.value = true
+  resetBusy.value = true
+  error.value = ''
+  // 撤下可复用的历史详情，并废弃可能晚到的旧预览/历史响应。
+  ++previewSeq
+  ++historySeq
+  ++detailSeq
+  if (timer) clearTimeout(timer)
+  preview.value = null
+  previewBusy.value = false
+  history.value = []
+  historyBusy.value = false
+  total.value = 0
+  page.value = 1
+  detailOpen.value = false
+  detail.value = null
+  detailSnapshot.value = null
+  detailBusy.value = false
+  detailStockOptions.value = []
+  detailRuleIds.value = []
+  try {
+    await resetLedger(accountRevision)
+    await load()
+    emit('submitted')
+    ElMessage.success('全部交易记录已重置，请重新录入期初持仓和资金')
+  } catch (err) {
+    resetNeedsVerification.value = true
+    error.value = getErrorMessage(err, '未收到确定的重置结果')
+    emit('records-uncertain')
+  } finally { resetBusy.value = false; busy.value = false }
+}
 async function loadHistory() {
+  if (resetNeedsVerification.value || resetBusy.value) return
   const seq = ++historySeq
   historyBusy.value = true
   historyError.value = ''
@@ -409,7 +465,7 @@ async function loadRevision() {
   finally { if (seq === detailSeq) detailBusy.value = false }
 }
 async function startAmend() {
-  if (!props.canSubmit || !context.value?.can_edit || !context.value.snapshot) return false
+  if (!props.canSubmit || !context.value?.can_edit || !context.value.snapshot || resetNeedsVerification.value) return false
   editing.value = true
   return true
 }
@@ -439,6 +495,7 @@ watch(() => [events.value, omissions.value, reviewNote.value], () => {
   }
 }, { deep: true })
 watch(() => props.tradeDate, () => { void load() }, { immediate: true })
+watch(() => [props.mode, props.tradeDate, props.canSubmit], () => confirmation.cancel())
 watch(() => props.preferredRuleId, (id) => {
   if (id && rules.value.some(rule => rule.rule_id === id)) { selectedRule.value = id; addRule() }
 })
@@ -455,14 +512,15 @@ defineExpose({ isDirty: dirty, requestLeave, load, startAmend, reload: loadHisto
       <AppTabToolbar class="app-control-width-fill" :label="mode === 'positions' ? '持仓查看操作' : '当日记录操作'">
         <template #actions>
           <AppControlItem :label="mode === 'positions' ? '查看日期' : '交易日'">
-            <TradeDatePicker :model-value="tradeDate" :disabled="busy" @update:model-value="$event && emit('request-date-change', $event)" />
+            <TradeDatePicker :model-value="tradeDate" :disabled="busy || resetNeedsVerification" @update:model-value="$event && emit('request-date-change', $event)" />
           </AppControlItem>
-          <template v-if="mode === 'checkin' && context?.snapshot && !editing && canSubmit && context.can_edit">
+          <template v-if="mode === 'checkin' && !resetNeedsVerification && context?.snapshot && !editing && canSubmit && context.can_edit">
             <el-button v-permission="'trade-discipline:checkin-submit'" :disabled="busy" @click="startAmend">{{ context.snapshot.evaluations.some(result => result.confirmed === false) ? '继续填写当日记录' : '修正最新记录' }}</el-button>
             <el-button v-permission="'trade-discipline:checkin-submit'" type="danger" plain :disabled="busy" :loading="busy" @click="withdraw">撤回最新日结</el-button>
           </template>
+          <el-button v-if="mode === 'positions' && canSubmit && context" v-permission="'trade-discipline:checkin-submit'" data-testid="ledger-reset" type="danger" plain :disabled="!hasResettableRecords || busy || loading || confirmationPending || resetNeedsVerification" :loading="resetBusy" @click="resetRecords">重置全部交易记录</el-button>
         </template>
-        <template v-if="!loading && initialized && context?.initialized_on && tradeDate >= context.initialized_on" #description>
+        <template v-if="!loading && !resetNeedsVerification && initialized && context?.initialized_on && tradeDate >= context.initialized_on" #description>
           <AppControlRow class="ledger-summary" justify="end" aria-live="polite">
             <strong>{{ mode === 'positions' ? '已提交持仓' : preview ? '填写后预计持仓' : context?.snapshot ? '当日收盘持仓' : '期初持仓' }} {{ formatNumber(positionCount, 'count') }} 只</strong>
             <span v-if="mode === 'checkin' && shown">当日峰值 {{ formatNumber(shown.peak_positions, 'count') }} 只</span>
@@ -473,7 +531,8 @@ defineExpose({ isDirty: dirty, requestLeave, load, startAmend, reload: loadHisto
         </template>
       </AppTabToolbar>
     </template>
-    <AppStateBlock v-if="loading" state="loading" title="正在加载交易账本…" />
+    <AppStateBlock v-if="loading" state="loading" :title="resetNeedsVerification ? '正在核对账户状态…' : '正在加载交易账本…'" />
+    <AppStateBlock v-else-if="resetNeedsVerification" state="error" title="重置结果待核对" :description="`${error}。请核对账户状态，核对只读取记录，不会再次执行重置。`" retry retry-text="核对账户状态" @retry="load" />
     <AppStateBlock v-else-if="error && !context" state="error" title="交易账户加载失败" :description="error" retry @retry="load" />
     <template v-else-if="mode !== 'history'">
       <AppStatusNotice v-if="error" tone="warning" :title="error" />
@@ -516,7 +575,7 @@ defineExpose({ isDirty: dirty, requestLeave, load, startAmend, reload: loadHisto
           </div>
           <AppControlRow justify="between" class="ledger-opening-confirm">
             <el-checkbox v-model="initialConfirmed">已完整录入真实期初持仓（没有股票即为空仓）</el-checkbox>
-            <el-button v-if="canSubmit" v-permission="'trade-discipline:checkin-submit'" type="primary" :disabled="!initialConfirmed" :loading="busy" @click="initialize">确认期初持仓</el-button>
+            <el-button v-if="canSubmit" v-permission="'trade-discipline:checkin-submit'" type="primary" :disabled="!initialConfirmed || busy" :loading="busy && !resetBusy" @click="initialize">确认期初持仓</el-button>
             <span v-else class="app-caption-text">当前账号没有填报权限，暂不能初始化。</span>
           </AppControlRow>
         </AppForm>
@@ -670,7 +729,7 @@ defineExpose({ isDirty: dirty, requestLeave, load, startAmend, reload: loadHisto
       </AppDataTable>
 
     </template>
-    <template v-if="mode === 'history' || showEntryControls" #footer>
+    <template v-if="!resetNeedsVerification && (mode === 'history' || showEntryControls)" #footer>
       <AppPagination v-if="mode === 'history'" :current-page="page" :page-size="pageSize" :total="total" @current-change="page = $event; loadHistory()" @size-change="page = 1; emit('page-size-change', $event)" />
       <template v-else>
         <el-button v-if="editing && context?.snapshot && context.can_edit" :disabled="busy" @click="load">取消修正</el-button>

@@ -18,9 +18,22 @@ test.describe('板块数据管理闭环', () => {
     // 三视口并发时后端会串行 DuckDB 查询，等待概览真实完成而非对初始占位断言。
     await expect(card.locator('.data-metric-value')).not.toHaveText('—', { timeout: 30_000 })
     await card.getByRole('button', { name: '查看板块', exact: true }).click()
-    await expect(page.getByText('覆盖进度', { exact: true })).toBeVisible()
-    await expect(page.getByText(/^成分覆盖\s*\?$/)).toBeVisible()
-    await expect(page.getByText(/^指数覆盖\s*\?$/)).toBeVisible()
+    const coverage = page.getByTestId('overview-board-coverage')
+    await expect(coverage).toBeVisible()
+    for (const label of ['成分覆盖', '指数覆盖', '资金流覆盖']) {
+      await expect(coverage.getByRole('button', { name: label + '口径说明', exact: true })).toBeVisible()
+    }
+    await expect(coverage.getByText('已确认缺失', { exact: true })).toBeVisible()
+    await expect(coverage.getByText('最新日期', { exact: true })).toBeVisible()
+    // 仅检查可见性无法发现最右侧状态列被横向滚动区裁切。
+    await expect(coverage.getByRole('columnheader', { name: '状态' })).toBeInViewport({ ratio: 0.95 })
+    const issues = page.getByTestId('overview-board-issues')
+    if (await issues.count()) {
+      await issues.getByRole('columnheader', { name: '问题类型' }).scrollIntoViewIfNeeded()
+      await expect(issues.getByRole('columnheader', { name: '操作' })).toBeInViewport({ ratio: 0.95 })
+    } else {
+      await expect(page.getByText(/暂无待处理的板块问题|暂无问题类型明细/)).toBeVisible()
+    }
     await expect(page.getByTestId('overview-board-ingest')).toBeVisible()
     await page.getByTestId('overview-board-ingest').click()
 

@@ -957,7 +957,7 @@ describe('组件消费关系与配置一致性（P4）', () => {
   it('页面展示能力归组件设置，业务选项不再保留平行字段或空分组', () => {
     const overview = getPageEntry('data-overview')!
     const ingest = getPageEntry('data-ingest')!
-    expect(applicableComponentFields(overview, 'summary').map((field) => field.key))
+    expect(applicableComponentFields(overview, 'core').map((field) => field.key))
       .toContain('visibleItems')
     expect(applicableComponentFields(ingest, 'taskLogDrawer').map((field) => field.key))
       .toContain('autoScroll')
@@ -966,19 +966,27 @@ describe('组件消费关系与配置一致性（P4）', () => {
     const ingestSource = sourceForPage('data-ingest')
     const sectorDetailSource = sourceForPage('sectors-detail')
     expect(overviewSource).not.toContain('settings.kpi')
-    expect(overviewSource).toContain("componentValueOf('summary', 'visibleItems')")
+    expect(overviewSource).toContain("componentValueOf('core', 'visibleItems')")
     expect(ingestSource).not.toContain('settings.autoScroll')
     expect(ingestSource).toContain("componentValueOf('taskLogDrawer', 'autoScroll')")
     expect(sectorDetailSource).not.toContain('<template #business>')
   })
 
-  it('分时归档登记为既有概览指标选项，默认可见并复用 visibleItems 配置', () => {
+  it('数据概览独立配置核心和分类指标，逐股页签承接四层质量', () => {
     const page = getPageEntry('data-overview')!
-    expect(page.componentMeta?.summary?.items).toContainEqual({ key: 'intraday', label: '分时归档' })
-    expect(getPageLayout('data-overview').slots.find((slot) => slot.id === 'summary')?.config?.visibleItems)
-      .toContain('intraday')
-    expect(applicableComponentFields(page, 'summary').map((field) => field.key)).toEqual(['visibleItems'])
-    expect(getPageLayout('data-overview').slots.find((slot) => slot.id === 'workspace')?.minH).toBe(300)
+    for (const [id, keys] of Object.entries({
+      core: ['latestTradeDate', 'codes', 'barRows', 'assets', 'quality'],
+      panorama: ['intraday', 'stStatus', 'board', 'score', 'gaps'],
+    })) {
+      expect(page.componentMeta?.[id]?.items?.map(item => item.key)).toEqual(keys)
+      expect(page.layout.slots.find(slot => slot.id === id)?.config?.visibleItems).toEqual(keys)
+      expect(applicableComponentFields(page, id).map(field => field.key)).toEqual(['visibleItems'])
+    }
+    expect(page.layout.slots.find(slot => slot.id === 'workspace')?.minH).toBe(520)
+    expect(page.componentMeta?.workspace?.tabs?.map(tab => tab.key)).toEqual(['assets', 'stocks', 'board'])
+    expect(page.layout.slots.find(slot => slot.id === 'quality')).toMatchObject({ parentId: 'workspace', label: '日线四层质量' })
+    expect(page.layout.slots.find(slot => slot.id === 'assetTable')?.config?.hiddenColumns)
+      .toEqual(expect.arrayContaining(['database', 'table', 'lifecycle']))
   })
 
   it('业务选项插槽不得登记空内容', () => {
