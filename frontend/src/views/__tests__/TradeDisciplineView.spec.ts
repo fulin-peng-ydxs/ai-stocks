@@ -79,7 +79,7 @@ const ledgerHarness = { load: vi.fn(async () => undefined), leave: vi.fn(async (
 const mountedWrappers: { unmount: () => void }[] = []
 const LedgerStub = defineComponent({
   name: 'TradeLedgerWorkspace', props: ['mode', 'tradeDate', 'canSubmit', 'pageSize', 'conditionPanelDefaults', 'preferredRuleId'],
-  emits: ['request-date-change', 'submitted'],
+  emits: ['request-date-change', 'submitted', 'records-uncertain'],
   setup(_, { expose }) {
     expose({ isDirty: () => ledgerHarness.dirty, requestLeave: ledgerHarness.leave, load: ledgerHarness.load,
       startAmend: vi.fn(async () => true), reload: vi.fn(async () => undefined) })
@@ -134,6 +134,16 @@ function ruleState(id = 'rule-1', index = 0) {
 }
 
 describe('交易纪律账户工作台', () => {
+  it('重置结果不确定时清空共享履约摘要，避免用户中心继续展示旧打卡结果', async () => {
+    const wrapper = await mountPage(['trade-discipline:view', 'trade-discipline:checkin-view', 'trade-discipline:checkin-submit'])
+    const shared = useTradeDisciplineSummary()
+    await shared.refreshSummary('2026-08-22')
+    expect(shared.summary.value).not.toBeNull()
+    wrapper.getComponent(TradeLedgerWorkspace).vm.$emit('records-uncertain')
+    await flushPromises()
+    expect(shared.summary.value).toBeNull()
+    expect(shared.status.value).toBe('idle')
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     resetTradeDisciplineSummaryForTests()

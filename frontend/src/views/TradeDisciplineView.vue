@@ -141,6 +141,7 @@ const {
   latestChange: latestTradeDisciplineChange,
   notifyTradeDisciplineChanged,
   refreshSummary,
+  resetSummary,
 } = useTradeDisciplineSummary()
 const rules = ref<TradeDisciplineRule[]>([])
 const rulesLoading = ref(false)
@@ -520,6 +521,7 @@ watch(tradeDisciplineChangeVersion, async () => {
             @page-size-change="changePageSize"
             @sort-change="onHistorySortChange"
             @submitted="handleCheckinSubmitted"
+            @records-uncertain="resetSummary"
           />
         </template>
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import DataMetricDetails from './DataMetricDetails.vue'
 import HelpHint from '@/components/HelpHint.vue'
-import { ArrowRight } from '@element-plus/icons-vue'
 
 export type DataMetricInfo =
   | { kind: 'help'; text: string }
@@ -13,49 +12,92 @@ defineProps<{
   unit?: string
   summary?: string
   tone?: 'success' | 'warning' | 'danger'
-  info: DataMetricInfo
+  inline?: boolean
+  attention?: boolean
+  progress?: number
+  info?: DataMetricInfo
   actionLabel?: string
 }>()
 defineEmits<{ action: [] }>()
 </script>
 
 <template>
-  <el-card shadow="never" class="data-metric-card">
+  <div :class="[inline ? 'data-metric-row' : 'data-metric-card app-surface', { 'has-action': actionLabel }]">
     <div class="data-metric-label">
       <span>{{ label }}</span>
-      <HelpHint v-if="info.kind === 'help' && info.text.trim()" :text="info.text" :label="`${label}口径说明`" />
-      <DataMetricDetails v-else-if="info.kind === 'details' && info.rows.length" :label="label" :rows="info.rows" :notes="info.notes" />
+      <HelpHint v-if="info?.kind === 'help' && info.text.trim()" :text="info.text" :label="`${label}口径说明`" />
+      <DataMetricDetails v-else-if="info?.kind === 'details' && info.rows.length" :label="label" :rows="info.rows" :notes="info.notes" />
     </div>
-    <div class="data-metric-value app-data-emphasis" :class="tone">
+    <slot name="header-action" />
+    <el-progress v-if="progress != null" :percentage="progress" :show-text="false" :status="attention ? 'warning' : undefined" />
+    <div class="data-metric-value" :class="[tone || (attention ? 'warning' : ''), { 'app-data-emphasis': !inline }]">
       {{ value }}<span v-if="unit" class="data-metric-unit">{{ unit }}</span>
     </div>
-    <div v-if="summary" class="data-metric-summary">{{ summary }}</div>
-    <el-button data-button-kind="navigation" v-if="actionLabel" link type="primary" class="data-metric-action" size="small" @click="$emit('action')">
-      {{ actionLabel }}<el-icon class="el-icon--right"><ArrowRight /></el-icon>
-    </el-button>
-  </el-card>
+    <div v-if="summary" class="data-metric-summary" :class="{ warning: attention }">{{ summary }}</div>
+    <slot name="action">
+      <el-button data-button-kind="navigation" v-if="actionLabel" link type="primary" class="data-metric-action" size="small" @click="$emit('action')">
+        {{ actionLabel }}
+      </el-button>
+    </slot>
+  </div>
 </template>
 
 <style scoped>
-.data-metric-card { min-width: 0; }
-.data-metric-card :deep(.el-card__body) {
-  height: 100%;
-  box-sizing: border-box;
+.data-metric-card, .data-metric-row {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--app-space-1);
-  padding: var(--app-space-3) var(--app-space-2);
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
+  align-items: center;
+  min-width: 0;
 }
-.data-metric-label { display: flex; align-items: center; gap: var(--app-space-1); color: var(--el-text-color-secondary); font-size: var(--app-font-size-table); line-height: var(--app-line-height-table); }
+.data-metric-card {
+  align-content: start;
+  padding: var(--app-space-3);
+}
+.data-metric-label {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  gap: var(--app-space-1);
+  color: var(--el-text-color-secondary);
+  font-size: var(--app-font-size-table);
+  line-height: var(--app-line-height-table);
+}
 .data-metric-value { color: var(--el-text-color-primary); white-space: nowrap; }
-.data-metric-unit { margin-left: var(--app-space-1); font-size: var(--app-font-size-caption); color: var(--el-text-color-secondary); font-weight: var(--app-font-weight-regular); }
+.data-metric-unit {
+  margin-left: var(--app-space-1);
+  font-size: var(--app-font-size-caption);
+  color: var(--el-text-color-secondary);
+  font-weight: var(--app-font-weight-regular);
+}
+.data-metric-summary {
+  min-width: 0;
+  font-size: var(--app-font-size-caption);
+  line-height: var(--app-line-height-caption);
+  color: var(--el-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+.data-metric-card .data-metric-label { min-height: var(--app-control-height-xs); }
+.data-metric-card .data-metric-value { width: 100%; }
+.data-metric-card .data-metric-summary { margin-right: auto; }
+.data-metric-action { margin: 0; }
+.data-metric-row {
+  font-size: var(--app-font-size-table);
+  line-height: var(--app-line-height-table);
+}
+.data-metric-row .data-metric-label { color: var(--el-text-color-regular); }
+.data-metric-row .el-progress { flex: 1 1 48px; }
+.data-metric-row .data-metric-value { font-weight: var(--app-font-weight-section); font-variant-numeric: tabular-nums; }
+.data-metric-row.has-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+.data-metric-row.has-action .data-metric-value, .data-metric-row .data-metric-action { justify-self: end; }
 .success { color: var(--el-color-success); }
 .warning { color: var(--app-warning-text); }
 .danger { color: var(--app-danger-text); }
-.data-metric-summary { width: 100%; min-width: 0; font-size: var(--app-font-size-caption); line-height: var(--app-line-height-caption); color: var(--el-text-color-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.data-metric-action { margin: auto 0 0; }
 @container app-viewport (max-height: 700px) {
-  .data-metric-card :deep(.el-card__body) { gap: var(--app-space-1); padding: var(--app-space-2) var(--app-space-3); }
+  .data-metric-card { padding: var(--app-space-2); }
 }
 </style>

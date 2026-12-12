@@ -364,7 +364,7 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 | `AppHoverInfo` | `frontend/src/components/AppHoverInfo.ts`、`frontend/src/composables/useHoverIntent.ts`、`frontend/src/composables/useTooltipInputModality.ts` | 显式说明的共享 tooltip / popover 与悬停意图判定 | 无直接系统组件种类 | HelpHint、HelpTip、命令及状态说明共用；锚点、触发时序、禁用和清理规则见[提示、截断与可访问名称](#提示截断与可访问名称)。 |
 | `AppActionHint` | `frontend/src/components/AppActionHint.vue` | 命令补充说明与禁用原因的可聚焦外壳 | 无直接系统组件种类；复用 AppHoverInfo | 行操作与独立业务命令共同消费；不持有业务执行逻辑，权限指令作用于其真实 span 根节点，使用边界见本节提示契约 |
 | `HelpTip` / `HelpTipItem` / `HelpHint` | `frontend/src/components/HelpTip.vue`、`frontend/src/components/HelpTipItem.vue`、`frontend/src/components/HelpHint.vue` | 全站帮助入口与结构化说明项 | 无直接系统组件种类 | 选型、内容结构与交互统一见[提示、截断与可访问名称](#提示截断与可访问名称)。 |
-| `DataMetricCard` / `DataMetricDetails` | `frontend/src/components/data/DataMetricCard.vue`、`frontend/src/components/data/DataMetricDetails.vue` | 数据管理域的统计卡及只读统计详情 | 业务域内复用，不新增系统组件种类或配置字段 | 卡片数值左对齐，复用 HelpHint 与明细入口；明细复用 AppHoverInfo、AppDetailFields 和 AppScrollArea，视口高度约束见[响应式组件登记](agent-works/configurable-layout-system/responsive-components.md)。遵循[统计摘要与下钻](#统计摘要与下钻)及全站提示契约。消费范围与业务映射见[数据概览说明](agent-works/architecture/data-management.md#统计内容与操作映射)。 |
+| `DataMetricCard` / `DataMetricDetails` | `frontend/src/components/data/DataMetricCard.vue`、`frontend/src/components/data/DataMetricDetails.vue` | 数据管理域的统计卡、分类指标行及只读统计详情 | 业务域内复用，不新增系统组件种类或配置字段 | 独立摘要用 `app-surface`，数值左对齐。分类内 `inline` 行由分区持有边界，数值靠右。有具名操作时，状态和操作放在数值下方，分别靠左和靠右。两者复用 HelpHint 与明细入口；明细复用 AppHoverInfo、AppDetailFields 和 AppScrollArea，视口高度约束见[响应式组件登记](agent-works/configurable-layout-system/responsive-components.md)。遵循[统计摘要与下钻](#统计摘要与下钻)及全站提示契约。消费范围与业务映射见[数据概览说明](agent-works/architecture/data-management.md#统计内容与操作映射)。 |
 | `RelatedBoardCell` / `RelatedBoardEmptyValue` / `RelatedBoardHistoryHint` | `frontend/src/components/RelatedBoardCell.vue`、`frontend/src/components/RelatedBoardEmptyValue.vue`、`frontend/src/components/RelatedBoardHistoryHint.vue` | 个股行业走势/概念走势冠军及可解释空值的业务域复用单元，通过 `MarketBoardTag` 统一名称标签与业务日行情方向配色，承接结构化相关性说明、低可信提示、首次计算、空结果原因、历史日期保护和权限感知导航 | 无直接系统组件种类；作为既有 `data-table` / `wide-table` 业务列内容及天梯卡片紧凑值 | 股票、榜单、筛选表格和天梯共用；调用方提供完整摘要与类型，显示、历史回退和权限见[关联板块架构](agent-works/architecture/stock-board-correlation.md#页面api-与权限)。 |
 | `BuiltinOptionRow` | `frontend/src/components/BuiltinOptionRow.vue` | 下拉项和选中值的统一主辅行结构，统一名称截断、来源提示与尾部标签/动作对齐 | 无直接系统组件种类 | 交易纪律的内置/自定义原因及打卡买卖规则选择统一复用；内置项只显示中性“内置”提示，自定义项的删除等动作或小号中性类型标签通过默认插槽注入；尾部标签最多占半行并省略，名称使用剩余空间，不在消费页复制选项行布局 |
 | `AppSummaryDisclosureCard` | `frontend/src/components/AppSummaryDisclosureCard.vue` | 编辑卡与只读检查清单的共享折叠摘要外壳，统一标题、元信息、工具区、展开边界与键盘可访问 disclosure | 无直接系统组件种类 | 可展开编辑与只读检查清单共用；变体、摘要和可访问性见[卡片、面板与分区](#卡片面板与分区)。 |
@@ -938,7 +938,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 | 双顶栏一级（`TopNavigation`） | 32px高的中性悬停/焦点面，使用`--chrome-bg-soft-hover`；宿主保持透明 | 保留原有主色图标框、加粗文字及顶栏底部下划线，不套二级选中框 | 点击区保持原位，紧凑面居中；下划线不随内容移动 |
 | 双顶栏二级、工作标签（`TopNavigation` / `WorkspaceTabs`） | 普通项使用`--chrome-bg-soft-hover`，当前项保持中性选中底色 | 复用`.app-nav-context-entry`的高度与圆角；二级导航保留轻主色边框和底线，工作页签由连续底托承接并使用强中性边框、主色上沿与图标定位 | 移动标记内容；标签关闭按钮固定，键盘事件独立 |
 | 顶栏下拉菜单（`TopNavigation`） | `--chrome-bg-soft-hover`，不得回落为组件库默认蓝色悬停/焦点底 | 当前叶子保留`--chrome-nav-leaf-active-bg`及主色文字 | 只移动内容；普通项悬停不改变真实路由 |
-| 可点击卡片：天梯、指标模板、外观预设/导航选项、交易纪律规则选择（`LimitLadderCard`、`ConfigView`、`App`、`RuleMasterList`） | 保留自身基础或告警语义底色，仅增强边界、投影与浮起，不统一刷成菜单灰底；数据概览统计与问题卡为只读外壳，使用具名链接 | 具备选择语义的卡片使用`.app-interaction-card.is-selected`：主色边框、3px内侧线及`--app-interaction-selected-background`的6%浅底；悬停不加深选中底色 | 表面与标记内容同步浮起；金融涨跌和告警文字颜色保持原职责 |
+| 可点击卡片：天梯、指标模板、外观预设/导航选项、交易纪律规则选择（`LimitLadderCard`、`ConfigView`、`App`、`RuleMasterList`） | 保留自身基础或告警语义底色，仅增强边界、投影与浮起，不统一刷成菜单灰底；数据概览统计卡为只读外壳，使用具名链接 | 具备选择语义的卡片使用`.app-interaction-card.is-selected`：主色边框、3px内侧线及`--app-interaction-selected-background`的6%浅底；悬停不加深选中底色 | 表面与标记内容同步浮起；金融涨跌和告警文字颜色保持原职责 |
 | 连续行情对比指标（`MarketCompareMetricStrip`，消费于`StockAnalysisPanel` / `SectorsView`） | 普通项使用`--chrome-bg-soft-hover`；选中项保持`--app-interaction-selected-background` | 6%浅底与铺满单元格宽度的底线，不使用独立卡片外框、外投影或左侧线 | 只移动内容，保持连续分段栏结构 |
 
 - **背景消费方式**：导航共用`--app-interaction-nav-hover-background` / `--app-interaction-nav-hover-color`，当前态只通过角色变量提供差异，统一规则覆盖组件库hover/focus默认色。卡片通过`--app-interaction-card-background` / `--app-interaction-card-border` / `--app-interaction-card-hover-border`保留各自语义；选中浅底与连续指标共用`--app-interaction-selected-background`，不复制局部透明度配方。
@@ -1120,7 +1120,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 全组件边界所有权与状态适配
 
-颜色事实源保持 `themeSurfaces.ts::themeBorderVariables()`；`styles/borders.css` 统一维护表面、形态例外、库控件变体和输入组合态。组件和页面仅选择角色，不在消费点增加同角色边框配方。普通表面统一接入 `.app-surface`；内嵌、浮层分组、分区底与透明面分别通过 `--inset`、`--floating`、`--section`、`--transparent` 具名修饰类组合；结构草图和只读引用的虚线通过 `--dashed/dotted`，选中及真实状态通过共享 `--selected`、`--warning`、`--{success,warning,danger}-border`、`--notice-{success,warning}` 等具名状态选择，调用方只保留布局及有真实语义的状态覆盖。交互卡片由共享伪元素绘制可见轻边框，常态不叠加投影；形态通过共享 `app-interaction-card--inset/floating` 声明，不在页面重复画外沿。普通矩形圆角随预设变化；`useLayoutPreset.ts` 同步库基础半径，textarea、radio-button、number 子部件不能回退库默认 4px。
+颜色事实源保持 `themeSurfaces.ts::themeBorderVariables()`；`styles/borders.css` 统一维护表面、形态例外、库控件变体和输入组合态。组件和页面仅选择角色，不在消费点增加同角色边框配方。普通表面统一接入 `.app-surface`；内嵌、浮层分组、分区底与透明面分别通过 `--inset`、`--floating`、`--section`、`--transparent` 具名修饰类组合；结构草图和只读引用的虚线通过 `--dashed/dotted`，选中及真实状态通过共享 `--selected`、`--{success,danger}-border`、`--notice-success` 等具名状态选择，调用方只保留布局及有真实语义的状态覆盖。交互卡片由共享伪元素绘制可见轻边框，常态不叠加投影；形态通过共享 `app-interaction-card--inset/floating` 声明，不在页面重复画外沿。普通矩形圆角随预设变化；`useLayoutPreset.ts` 同步库基础半径，textarea、radio-button、number 子部件不能回退库默认 4px。
 
 | 角色 | 实现入口与形态 | 边界所有者与适用范围 |
 |---|---|---|
@@ -1257,7 +1257,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 | `data-quality` | `QualityView`（数据质量） | `list` | `density` | action:`filter-bar` / main:`data-table` |
 | `data-schedule` | `ScheduleView`（任务调度） | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` / overlay:`detail` / overlay:`detail` |
 | `data-ingest` | `IngestView`（数据采集） | `workbench` | `density` | action:`toolbar` / main:`section` / main:`tabs(growMain)` / nested:`data-table` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`detail` |
-| `data-overview` | `OverviewView`（数据概览） | `workbench` | `density` | action:`toolbar` / main:`kpi-grid` / main:`stat-strip` / main:`tabs` / nested:`wide-table` / nested:`data-table`  / nested:`filter-bar` |
+| `data-overview` | `OverviewView`（数据概览） | `workbench` | `density` | action:`toolbar` / main:`kpi-grid` / main:`kpi-grid` / main:`tabs(growMain)` / nested:`wide-table` / nested:`data-table` / nested:`stat-strip` / nested:`filter-bar` |
 | `backtest` | `BacktestView`（策略回测） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
 | `training` | `TrainingView`（盘感训练） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
 | `trade-discipline` | `TradeDisciplineView`（交易纪律） | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` / nested:`section` / nested:`section` / nested:`section` / nested:`config-panel` / nested:`data-table` / overlay:`detail`  / nested:`filter-bar` |

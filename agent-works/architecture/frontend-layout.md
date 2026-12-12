@@ -19,6 +19,8 @@
 
 页面布局与普通组件字段使用 `default < page < user`。视觉预设只处理外观 token，不作为页面布局的第四层；`LayoutConfigRepo.get_page_config()` 返回的 `presetKey` 为兼容字段，值为 `None`，写接口拒绝绑定页面预设。组件中声明 `userPersistence='global-preference'` 的字段走专用全局偏好，不进入页面用户层。
 
+布局字段改名或拆分时，可向 `useRemoteLayoutConfig` 传入页面专属的 `migrateValues`。远端页面层、用户层和本地回退值分别在校验前转换，沿用原有覆盖顺序。数据概览的两组指标迁移见[数据管理](data-management.md#统计内容与操作映射)。
+
 核心源码分别位于 [布局接线](../../frontend/src/composables/useRemoteLayoutConfig.ts)、[布局核心](../../frontend/src/layout/useLayoutConfig.ts)、[组件字段解析](../../frontend/src/layout/componentConfig.ts)、[页面偏好](../../frontend/src/composables/usePageSettings.ts) 和 [视觉预设](../../frontend/src/layout/useLayoutPreset.ts)。表与归属键以环境配置正文为准。
 
 ## 页面加载、过滤与合并

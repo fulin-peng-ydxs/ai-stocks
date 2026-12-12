@@ -46,21 +46,11 @@
   border-color: var(--app-border-selected);
   box-shadow: var(--app-interaction-selected-marker);
 }
-.app-surface--warning-border { border-color: var(--app-border-warning); }
 .app-surface--success-border { border-color: var(--app-border-success); }
 .app-surface--danger-border { border-color: var(--app-border-danger); }
-.app-surface--notice-success-border { border-color: var(--app-border-notice-success); }
-.app-surface--notice-warning {
-  border-color: var(--app-border-notice-warning);
-  background: var(--el-color-warning-light-9);
-}
 .app-surface--notice-success {
   border-color: var(--app-border-notice-success);
   background: var(--el-color-success-light-9);
-}
-.app-surface--warning {
-  border-color: var(--app-border-warning);
-  background: var(--el-color-warning-light-9);
 }
 .app-surface--inset { border-radius: var(--layout-control-radius); }
 .app-surface--floating { border-radius: var(--app-radius-floating-section); }

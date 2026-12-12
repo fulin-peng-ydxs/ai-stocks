@@ -140,6 +140,7 @@ vi.mock('@/api/data', () => ({
     history_data_gap: '历史日线缺口',
     data_gap: '缺口', null_close: '行情·收盘价为空(丢弃)',
     price_volume_mismatch: '行情·价量口径错配',
+    board_index_gap: '板块指数·未更新到最新',
   },
   SEVERITY_LABEL: { high: '高' },
   ISSUE_STATUS_LABEL: { open: '未处理', fixing: '修复中' },
@@ -248,6 +249,8 @@ const stubs = {
       <div>
         <slot name="action"/>
         <slot name="summary"/>
+        <slot name="core"/>
+        <slot name="panorama"/>
         <slot name="quality"/>
         <slot name="filters"/>
         <slot name="workspace"/>
@@ -939,6 +942,177 @@ describe('代表性页面四态回归', () => {
     wrapper.unmount()
   })
 
+  it('数据全景按业务拆分行情参考，异常表、明细筛选与逐股体检各自保留上下文', async () => {
+    const base = { database: 'duckdb', category: '行情参考', lifecycle: 'active', fresh: true, open_issues: 0 }
+    ;(dataApi.getCatalog as ReturnType<typeof vi.fn>).mockResolvedValue({
+      summary: { duckdb: { active_tables: 3 }, postgres: { active_tables: 1 } },
+      tables: [
+        { ...base, key: 'a', table: 'stock_basic' },
+        { ...base, key: 'b', table: 'index_bar', fresh: false, open_issues: 7 },
+        { ...base, key: 'c', table: 'stock_intraday_bar' },
+        { ...base, key: 'd', table: 'task_log', category: '任务与调度', database: 'postgres' },
+        { ...base, key: 'e', table: 'legacy', lifecycle: 'legacy_readonly', fresh: false },
+      ],
+    })
+    ;(dataApi.getOverview as ReturnType<typeof vi.fn>).mockResolvedValue({
+      latest_trade_date: null, codes: { active: 0, delisted: 0 }, bar_rows: 0,
+      st_status: { ready: false, expected: 1, accurate: 1, refresh_state: { status: 'failed' } },
+      quality: { score: 100, open: 7, by_severity: { mid: 7 }, by_layer: [
+        { layer: 'L1', name_cn: '入库闸门', total: 1, pass_stocks: 1, pass_rate: 1, issues: 0 },
+      ] },
+      gaps: { stocks_with_gap: 0, gap_days_total: 0 }, last_scan_at: null,
+    })
+    const wrapper = await mountView(OverviewView, {}, { PageSegmented: false })
+    const vm = wrapper.vm as any
+    const pane = wrapper.get('[data-testid="overview-panorama"]')
+    expect(pane.findAll('article')).toHaveLength(6)
+    expect(pane.get('[data-testid="overview-domain-market"]').text()).toContain('2 张表')
+    expect(pane.get('[data-testid="overview-domain-system"]').text()).toContain('任务与调度1张表')
+    await pane.get('[data-testid="overview-attention-true"]').trigger('click')
+    expect(pane.findAll('article')).toHaveLength(2)
+    expect(pane.text()).toContain('刷新失败，尚未发布')
+    const market = pane.get('[data-testid="overview-domain-market"]')
+    expect(market.text()).toContain('1 张异常表')
+    await market.get('.domain-alert').trigger('click')
+    expect(vm.displayedAssets.map((row: any) => row.key)).toEqual(['b'])
+    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+    const qualityCard = wrapper.get('[data-testid="overview-quality-card"]')
+    expect(qualityCard.text()).toContain('未解决质检')
+    expect(pane.text()).not.toContain('查看质量台账')
+    await qualityCard.findAll('button').find(button => button.text().includes('查看质量台账'))!.trigger('click')
+    expect(push).toHaveBeenCalledWith('/data/quality')
+    vm.severityActions.find((action: { key: string }) => action.key === 'mid').onClick()
+    expect(push).toHaveBeenLastCalledWith({ path: '/data/quality', query: { severity: 'mid' } })
+    expect(wrapper.find('#pane-quality').exists()).toBe(false)
+    vm.locateWorkspace('stocks')
+    await flushPromises()
+    expect(wrapper.get('#pane-stocks').text()).toContain('日线四层质量')
+    await wrapper.get('[aria-label="收起日线四层质量"]').trigger('click')
+    expect(wrapper.find('.quality-layer-grid').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="overview-stock-table"]').exists()).toBe(true)
+    await market.findAll('button').find(button => button.text().includes('查看资产'))!.trigger('click')
+    expect(vm.activeWorkspaceTab).toBe('assets')
+    expect(vm.displayedAssets.map((row: any) => row.key)).toEqual(['b', 'c'])
+    await wrapper.get('[data-testid="overview-clear-domain"]').trigger('click')
+    expect(vm.displayedAssets).toHaveLength(4)
+    expect(vm.attentionOnly).toBe(true)
+    await pane.get('[data-testid="overview-attention-false"]').trigger('click')
+    expect(pane.findAll('article')).toHaveLength(6)
+    vm.settings.visibleDomains = ['user']
+    vm.settings.defaultAttentionOnly = true
+    await wrapper.vm.$nextTick()
+    expect(pane.findAll('article')).toHaveLength(1)
+    expect(pane.text()).toContain('用户业务数据')
+    expect(vm.attentionOnly).toBe(false)
+    vm.settings.visibleDomains = []
+    await wrapper.vm.$nextTick()
+    expect(pane.text()).toContain('页面设置')
+    wrapper.unmount()
+  })
+
+  it('仅看异常时取整满分仍提示未达标，零样本不计为满分', async () => {
+    const layer = { layer: 'L1', name_cn: '入库', total: 5224, pass_stocks: 5223, pass_rate: 5223 / 5224, issues: 1 }
+    ;(dataApi.getOverview as ReturnType<typeof vi.fn>).mockResolvedValue({
+      latest_trade_date: null, codes: { active: 5224, delisted: 0 }, bar_rows: 0,
+      quality: { score: 100, open: 0, by_severity: {}, by_layer: [layer] },
+      gaps: { stocks_with_gap: 0, gap_days_total: 0 }, last_scan_at: null,
+    })
+    const wrapper = await mountView(OverviewView)
+    const vm = wrapper.vm as any
+    vm.attentionOnly = true
+    await wrapper.vm.$nextTick()
+    const market = wrapper.get('[data-testid="overview-domain-market"]')
+    expect(market.text()).toContain('有未达标股票')
+    expect(market.get('.data-metric-value').classes()).toContain('warning')
+    await market.get('button.data-metric-action').trigger('click')
+    expect(vm.activeWorkspaceTab).toBe('stocks')
+    vm.ov.quality.by_layer = [{ ...layer, total: 0, pass_stocks: 0, issues: 0 }]
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="overview-panorama"]').text()).toContain('未检出异常')
+    vm.attentionOnly = false
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="overview-domain-market"]').text()).toContain('尚无可检查股票')
+    wrapper.unmount()
+  })
+
+  it('目录刷新失败撤下旧计数，单一重试恢复，无权时没有重试或空态', async () => {
+    const catalog = vi.mocked(dataApi.getCatalog) as ReturnType<typeof vi.fn>
+    catalog.mockResolvedValue({
+      tables: [{ key: 'a', category: '行情参考', table: 'index_bar', lifecycle: 'active' }],
+      summary: { duckdb: { active_tables: 31 }, postgres: { active_tables: 6 } },
+    })
+    ;(dataApi.getOverview as ReturnType<typeof vi.fn>).mockResolvedValue({
+      latest_trade_date: null, codes: { active: 3, delisted: 0 }, bar_rows: 41,
+      quality: { score: 100, open: 0, by_severity: {}, by_layer: [] },
+      gaps: { stocks_with_gap: 0, gap_days_total: 0 }, last_scan_at: null,
+    })
+    const wrapper = await mountView(OverviewView, {}, { PageSegmented: false })
+    const vm = wrapper.vm as any
+    const toolbar = wrapper.get('[data-testid="overview-assets-toolbar"]')
+    const retries = () => wrapper.findAll('button').filter(b => b.text() === '重试')
+    expect(toolbar.text()).toContain('全部 37')
+    catalog.mockRejectedValueOnce({ response: { status: 503 } })
+    await vm.loadCatalog()
+    await flushPromises()
+    expect(toolbar.text()).not.toContain('全部 37')
+    expect(toolbar.text()).not.toContain('当前显示')
+    expect(wrapper.text()).toContain('数据资产目录刷新失败')
+    expect(retries()).toHaveLength(1)
+    await retries()[0].trigger('click')
+    await flushPromises()
+    expect(toolbar.text()).toContain('全部 37')
+    vm.attentionOnly = true
+    catalog.mockRejectedValueOnce({ response: { status: 403 } })
+    await vm.loadCatalog()
+    await flushPromises()
+    expect(wrapper.text()).toContain('无权限查看数据资产目录')
+    expect(wrapper.text()).toContain('请联系系统管理员调整权限')
+    expect(retries()).toHaveLength(0)
+    expect(wrapper.get('[data-testid="overview-panorama"]').find('.app-state-block--empty').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="overview-summary"]').text()).toContain('日线总行数')
+    wrapper.unmount()
+  })
+
+  it('概览的共享请求失败只提供一次恢复入口，质量与板块不重复报错', async () => {
+    vi.mocked(dataApi.getOverview).mockRejectedValueOnce(new Error('failed'))
+    const wrapper = await mountView(OverviewView)
+    const vm = wrapper.vm as any
+    for (const tab of ['board', 'stocks']) {
+      vm.locateWorkspace(tab)
+      await flushPromises()
+      expect(wrapper.findAll('button').filter(b => b.text() === '重试')).toHaveLength(1)
+      expect(wrapper.get('#pane-' + tab).text()).toContain('不可用')
+    }
+    vi.mocked(dataApi.getOverview).mockRejectedValueOnce({ response: { status: 403 } })
+    await vm.loadOverview()
+    await flushPromises()
+    expect(wrapper.text()).toContain('无权限查看数据概览')
+    expect(wrapper.text()).not.toContain('重试')
+    wrapper.unmount()
+  })
+
+  it('旧表重置响应不能覆盖后续全景下钻或检索', async () => {
+    const wrapper = await mountView(OverviewView)
+    const vm = wrapper.vm as any
+    for (const action of ['domain', 'search']) {
+      await vm.toggleLegacyAssets(true)
+      let resolve!: (value: unknown) => void
+      ;(dataApi.getCatalog as ReturnType<typeof vi.fn>).mockReturnValueOnce(new Promise(r => { resolve = r }))
+      const pending = vm.resetAssetFilters()
+      if (action === 'domain') vm.showAssets('user')
+      else vm.assetKeyword = '任务'
+      resolve({ summary: {}, tables: [] })
+      await pending
+      expect(vm.assetDomain).toBe('user')
+      expect(vm.showLegacyAssets).toBe(action === 'search')
+      expect(vm.assetKeyword).toBe(action === 'search' ? '任务' : '')
+      expect(vm.catalogLoading).toBe(false)
+    }
+    await vm.resetAssetFilters()
+    expect(vm.hasAssetFilters).toBe(false)
+    wrapper.unmount()
+  })
+
   it('数据概览加载失败显示错误态', async () => {
     ;(dataApi.getOverview as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('overview failed'))
     const wrapper = await mountView(OverviewView)
@@ -991,7 +1165,7 @@ describe('代表性页面四态回归', () => {
     const overviewCalls = vi.mocked(dataApi.getOverview).mock.calls.length
     await (wrapper.vm as any).loadCatalog()
     await flushPromises()
-    expect((wrapper.vm as any).catalogError).toBe('')
+    expect((wrapper.vm as any).catalogError).toBeUndefined()
     expect(dataApi.getOverview).toHaveBeenCalledTimes(overviewCalls)
     wrapper.unmount()
   })
@@ -1022,7 +1196,7 @@ describe('代表性页面四态回归', () => {
     const overviewCalls = vi.mocked(dataApi.getOverview).mock.calls.length
     await vm.loadDimensions()
     await flushPromises()
-    expect(vm.dimensionsError).toBe('')
+    expect(vm.dimensionsError).toBeUndefined()
     expect(dataApi.getOverview).toHaveBeenCalledTimes(overviewCalls)
     wrapper.unmount()
   })
@@ -1240,6 +1414,7 @@ describe('代表性页面四态回归', () => {
     const labels = () => wrapper.findAllComponents({ name: 'AppTableColumn' })
       .map((column) => column.props('label')).filter(Boolean)
     expect(labels()).toContain('数据库')
+    expect(labels()).toEqual(expect.arrayContaining(['最新业务日', '质量问题', '鲜活度']))
     expect(labels()).not.toContain('归属范围')
 
     ;(wrapper.vm as any).assetMode = 'duckdb'
@@ -1379,14 +1554,11 @@ describe('代表性页面四态回归', () => {
     await boardTab!.trigger('click')
     await wrapper.vm.$nextTick()
 
-    const freshness = wrapper.findAll('.fresh-cell')
-    const bar = freshness.find((cell) => cell.text().includes('板块指数'))
-    const fund = freshness.find((cell) => cell.text().includes('资金流快照'))
-    expect(bar?.text()).toContain('2026-08-26')
-    expect(bar?.text()).toContain('未齐')
-    expect(bar?.classes()).toContain('stale')
-    expect(fund?.text()).toContain('同步')
-    expect(fund?.classes()).not.toContain('stale')
+    const rows = (wrapper.vm as any).boardCoverageRows
+    expect(rows[1]).toMatchObject({ key: 'bar', latest: '2026-08-26', state: '未齐', stale: true })
+    expect(rows[2]).toMatchObject({ key: 'fund', state: '同步', stale: false })
+    expect(wrapper.find('[data-testid="overview-board-coverage"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   // 多次真实页面装配在 V8 采集下实测约 6.5 秒，使用 15 秒有界集成预算。
@@ -1425,16 +1597,17 @@ describe('代表性页面四态回归', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('.board-coverage-tag').text()).toBe(label)
-    const fundCard = wrapper.findAll('.cov-card').find((card) => card.text().includes('资金流覆盖'))!
-    expect(fundCard.find('.cov-pct').text()).toBe('0.00%')
-    expect(fundCard.text()).toContain('0/481 个板块')
-    if (ignored) expect(fundCard.text()).toContain(`缺失已人工确认 ${ignored} 个`)
-    if (ignored && !confirmed) expect(fundCard.text()).toContain('待补采 1 个')
-    const fundDate = wrapper.findAll('.fresh-cell').find((cell) => cell.text().includes('资金流快照'))!
-    expect(fundDate.text()).toContain('2026-10-16')
-    expect(fundDate.text()).toContain(confirmed ? '缺失已人工确认' : '滞后')
-    expect(fundDate.classes().includes('stale')).toBe(!confirmed)
-    expect(fundDate.text()).not.toContain('同步')
+    const fund = (wrapper.vm as any).boardCoverageRows.find((row: any) => row.key === 'fund')
+    expect(fund).toMatchObject({
+      ready: 0, target: 481, pct: 0, ignored, pending: 481 - ignored,
+      latest: '2026-10-16', stale: !confirmed, state: confirmed ? '缺失已人工确认' : '滞后',
+    })
+    expect(wrapper.get('#pane-board').text()).toContain('暂无待处理的板块问题')
+    const summary = wrapper.get('[data-testid="overview-domain-board"]')
+    expect(summary.text()).toContain('0.00%')
+    if (confirmed) expect(summary.text()).toContain('缺失已确认 481')
+    else expect(summary.text()).toContain(`待补采 ${481 - ignored}`)
+    expect(fund.state).not.toBe('同步')
 
     // 恢复监控或忽略失效后，刷新必须立即恢复补采提示。
     ;(dataApi.getOverview as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -1446,11 +1619,39 @@ describe('代表性页面四态回归', () => {
     await (wrapper.vm as any).load()
     await flushPromises()
     expect(wrapper.find('.board-coverage-tag').text()).toBe('待补采')
-    const refreshed = wrapper.findAll('.fresh-cell').find((cell) => cell.text().includes('资金流快照'))!
-    expect(refreshed.text()).toContain('滞后')
-    expect(refreshed.text()).not.toContain('缺失已人工确认')
+    const refreshed = (wrapper.vm as any).boardCoverageRows.find((row: any) => row.key === 'fund')
+    expect(refreshed).toMatchObject({ state: '滞后', ignored: 0, pending: 481 })
     wrapper.unmount()
   }, 15_000)
+
+  it('缓存的质量台账每次下钻按新条件回到第一页，清除旧股票、等级和问题类型', async () => {
+    const request = dataApi.getDataQuality as ReturnType<typeof vi.fn>
+    request.mockResolvedValue({ list: [], total: 0, summary: [] })
+    const wrapper = await mountView(QualityView)
+    const vm = wrapper.vm as any
+    await router.push('/data/quality?severity=mid')
+    await flushPromises()
+    expect(vm.filters.severity).toEqual(['mid'])
+    vm.hydrated = false
+    await wrapper.vm.$nextTick()
+    vm.settings.defaultSeverity = 'high'
+    vm.hydrated = true
+    await flushPromises()
+    expect(vm.filters.severity).toEqual(['mid'])
+    await router.push('/')
+    vm.page = 3
+    vm.filters.code = '600000.SH'
+    await router.push('/data/quality?severity=high')
+    await flushPromises()
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+      severity: 'high', status: 'open', code: undefined, issue_type: undefined, page: 1,
+    }))
+    await router.push('/data/quality?issue_type=board_index_gap')
+    await flushPromises()
+    expect(vm.filters.issue_type).toEqual(['board_index_gap'])
+    expect(vm.filters.severity).toEqual([])
+    wrapper.unmount()
+  })
 
   it('未知质量诊断保留原始详情入口，查看不触发修复或改写原始记录', async () => {
     const row = { id: 88, code: '000004.SZ', name: '测试', issue_type: 'new_internal_type',

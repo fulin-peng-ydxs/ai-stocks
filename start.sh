@@ -19,7 +19,7 @@
 #   ./start.sh e2e-trade-discipline seed|cleanup [参数]  交易纪律 PG + DuckDB 夹具
 #
 # 设计要点：
-#   - 独立 session 脱离会话：AI 跑别的命令 / 终端关闭 / 对话结束都不会误杀（解决"老挂"）。
+#   - macOS 使用临时 launchd 作业脱离桌面应用归属；其他平台使用独立 session。
 #   - dev 模式 --reload：源码改动自动热更，无需手动重启。
 #   - 防重复启动：已在跑则直接退出，避免端口抢占。
 #
@@ -147,13 +147,13 @@ start() {
   "$PY" - "$PY" "${args[@]}" "$LOG_FILE" <<'PY'
 import sys
 
-from scripts.service_logs import launch_logged_process
+from scripts.service_runtime import launch_service
 
 py = sys.argv[1]
 log_file = sys.argv[-1]
 cli_args = sys.argv[2:-1]
 
-launch_logged_process(
+launch_service(
     [py, "-m", "backend.cli", *cli_args],
     path=log_file,
     service="backend",

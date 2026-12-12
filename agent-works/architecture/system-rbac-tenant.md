@@ -249,6 +249,11 @@ flowchart LR
 
 ### 新增受控功能
 
+交易纪律账户初始化、日结提交、撤回及当前用户全部记录重置共用已登记的
+`trade-discipline:checkin-submit` 功能码；重置仅操作请求上下文的私人归属，
+沿用既有角色授权，不补授管理员已撤销的权限。重置接口为
+`POST /api/trade-discipline/ledger/reset`，按钮和后端守卫使用同一功能码。
+
 1. 后端新增 API 时明确它是可授权功能点还是 system-only 功能。
 2. 可授权端点挂 `require_perm("module:action")`；system-only 端点挂 `require_system_perm("module:action")` 或 `require_system()`。
 3. 在 `sys_menu` / `sys_resource` seed 中登记菜单和功能码。

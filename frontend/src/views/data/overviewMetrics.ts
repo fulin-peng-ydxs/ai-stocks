@@ -5,7 +5,7 @@ import { formatDateTimeSeconds, formatDateOnly } from '@/utils/dateTime'
 import { businessMessage } from '@/utils/displayText'
 import type { DataMetricInfo } from '@/components/data/DataMetricCard.vue'
 
-export type OverviewAction = 'stocks' | 'intraday-ingest' | 'intraday-quality' | 'st-refresh' | 'board' | 'quality' | 'gaps'
+export type OverviewAction = 'stocks' | 'intraday-ingest' | 'intraday-quality' | 'st-refresh' | 'board' | 'gaps'
 export interface OverviewMetric {
   key: string
   label: string
@@ -39,6 +39,8 @@ export function overviewMetrics(overview: Overview | null): OverviewMetric[] {
         : st.ready ? '权威覆盖就绪' : '权威覆盖待补齐'
   const board = overview?.board
   const quality = overview?.quality
+  const hasSample = quality?.by_layer?.some(layer => layer.total > 0)
+  const score = hasSample ? quality?.score : undefined
   const gaps = overview?.gaps
   const monitored = !!(intraday?.stocks || intraday?.indices)
   const severity = (['high', 'mid', 'low'] as const).find((key) => quality?.by_severity?.[key])
@@ -117,12 +119,13 @@ export function overviewMetrics(overview: Overview | null): OverviewMetric[] {
       actionLabel: '查看板块', action: 'board', testId: 'overview-board-card',
     },
     {
-      key: 'score', label: '日线四层评分', value: formatNumber(quality?.score, 'score'),
-      tone: quality ? quality.score >= 90 ? 'success' : quality.score >= 70 ? 'warning' : 'danger' : undefined,
-      info: { kind: 'help', text: '当前在市股票日线四层全部达标的占比，范围为 0～100；分时质量独立统计，不计入此评分。' },
+      key: 'score', label: '日线四层评分', value: score == null ? '—' : formatNumber(score, 'score'),
+      summary: quality && !hasSample ? '尚无可检查股票' : undefined,
+      tone: score == null ? undefined : score >= 90 ? 'success' : score >= 70 ? 'warning' : 'danger',
+      info: { kind: 'help', text: '在市股票日线四层全部达标的占比按百分制取整，少量未达标时仍可能为 100 分。分时质量独立统计。' },
     },
     {
-      key: 'quality', label: '未解决质检', value: count(quality?.open), unit: '项',
+      key: 'quality', label: '未解决质检', value: count(quality?.open), unit: '项', testId: 'overview-quality-card',
       summary: quality ? quality.open ? severity
         ? `${{ high: '高危', mid: '中危', low: '低危' }[severity]} ${count(quality.by_severity[severity])} 项`
         : '有待处理问题' : '暂无待处理问题' : '尚无统计',
@@ -130,11 +133,10 @@ export function overviewMetrics(overview: Overview | null): OverviewMetric[] {
       info: { kind: 'details',
         rows: [
           ...['high', 'mid', 'low'].map((key, index) => ({ label: ['高危', '中危', '低危'][index], value: quality ? `${count(quality.by_severity?.[key] ?? 0)} 项` : '—' })),
-          { label: '最近质检', value: formatDateTimeSeconds(overview?.last_scan_at, '尚未质检') },
+          { label: '最近问题检出时间', value: formatDateTimeSeconds(overview?.last_scan_at, '暂无检出记录') },
         ],
         notes: ['未解决质量台账项数，包含独立分时质量；与日线评分、逐股覆盖的统计单位不同。'],
       },
-      actionLabel: '处理问题', action: 'quality',
     },
     {
       key: 'gaps', label: '缺口 / 滞后', value: count(gaps?.stocks_with_gap), unit: '只',

@@ -92,6 +92,40 @@ class TradeLedgerRepository(TradeDisciplineRepository):
             [trade_date, Jsonb(positions), cash, *self.scope],
         )
 
+    def has_resettable_records(self, conn, account: dict) -> bool:
+        """按重置范围判断是否有事实，独立于查看日期；空账户修订号和规则不算记录。"""
+        if (account["initialized_on"] is not None or account.get("opening_positions")
+                or account.get("opening_cash") is not None):
+            return True
+        # 修订与明细受外键保护，只需检查两类主体；撤回日结仍有可删除的历史。
+        row = conn.execute(
+            "SELECT EXISTS(SELECT 1 FROM trade_discipline_ledger_day "
+            "WHERE tenant_id=%s AND owner_user_id=%s AND account_id=%s) "
+            "OR EXISTS(SELECT 1 FROM trade_discipline_checkin "
+            "WHERE tenant_id=%s AND owner_user_id=%s)", [*self.scope, *self.owner],
+        ).fetchone()
+        return bool(row[0])
+
+    def reset_records(self, conn) -> None:
+        """清空本人的新旧账本事实；调用方持有账户锁，保留规则及常用原因字典。"""
+        for table in ("trade_discipline_ledger_revision", "trade_discipline_ledger_day"):
+            conn.execute(
+                f"DELETE FROM {table} WHERE tenant_id=%s AND owner_user_id=%s AND account_id=%s",
+                self.scope,
+            )
+        # 旧版打卡当前指针为延迟外键；按子表顺序删除，在同一事务提交时闭合引用。
+        for table in ("trade_discipline_operation", "trade_discipline_violation",
+                      "trade_discipline_checkin_revision", "trade_discipline_checkin"):
+            conn.execute(
+                f"DELETE FROM {table} WHERE tenant_id=%s AND owner_user_id=%s", self.owner,
+            )
+        # 保留账户行和单调递增的修订号，避免重建后旧页面的版本号再次匹配。
+        conn.execute(
+            "UPDATE trade_discipline_account SET initialized_on=NULL,opening_positions='[]'::jsonb,"
+            "opening_cash=NULL,revision=revision+1,updated_at=clock_timestamp() "
+            "WHERE tenant_id=%s AND owner_user_id=%s AND id=%s", self.scope,
+        )
+
     def request(self, request_id: str, conn) -> dict | None:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(

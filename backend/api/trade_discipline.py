@@ -265,6 +265,12 @@ class LedgerWithdrawBody(StrictBody):
     expected_account_revision: int = Field(strict=True, ge=0)
 
 
+class LedgerResetBody(StrictBody):
+    """重置只能携带账户版本与明确确认，归属始终从登录上下文取得。"""
+    expected_account_revision: int = Field(strict=True, ge=0)
+    confirmation: Literal["重置全部交易记录"]
+
+
 @router.get("/ledger", response_model=ApiResponse,
             dependencies=[Depends(require_perm(CHECKIN_VIEW))])
 def ledger_context(trade_date: date) -> ApiResponse:
@@ -286,6 +292,15 @@ def ledger_submit(body: LedgerSubmitBody) -> ApiResponse:
     result = _call(TradeLedgerService().submit, body.trade_date, body.model_dump(exclude={"trade_date"}))
     _audit("ledger_submit", "trade_discipline_ledger_day", str(body.trade_date), CHECKIN_SUBMIT)
     return ok(result, msg="当日记录已保存")
+
+
+@router.post("/ledger/reset", response_model=ApiResponse,
+             dependencies=[Depends(require_perm(CHECKIN_SUBMIT))])
+def ledger_reset(body: LedgerResetBody) -> ApiResponse:
+    """沿用账户初始化/撤回的记账权限，只重置本人的记录并留下审计。"""
+    result = _call(TradeLedgerService().reset, body.expected_account_revision)
+    _audit("ledger_reset", "trade_discipline_account", "default", CHECKIN_SUBMIT)
+    return ok(result, msg="全部交易记录已重置，请重新录入期初持仓和资金")
 
 
 @router.post("/ledger/preview", response_model=ApiResponse,

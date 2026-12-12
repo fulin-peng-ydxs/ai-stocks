@@ -1804,6 +1804,7 @@ _SEED_RESOURCES: tuple[tuple[str, str, str, str, str, str], ...] = (
      "/api/trade-discipline/rules"),
     ("/trade-discipline", "trade-discipline:checkin-view", "查看履约记录", "api", "GET",
      "/api/trade-discipline/checkins"),
+    # 账户初始化、日结、撤回及本人全部记录重置共用此记账权限，不新增默认授权。
     ("/trade-discipline", "trade-discipline:checkin-submit", "提交履约记录", "api", "POST",
      "/api/trade-discipline/checkins"),
     # C) 配置管理拆页：评分/买卖为业务可授权，技术指标/系统设置仍 system-only

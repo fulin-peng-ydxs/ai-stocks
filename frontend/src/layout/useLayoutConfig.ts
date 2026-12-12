@@ -35,6 +35,8 @@ import {
 } from './componentConfig'
 
 export interface UseLayoutConfigOptions {
+  /** 旧字段拆分在现有字段校验和水合前编辑保护之前执行，页面层与用户层独立转换。 */
+  migrateValues?: (values: Record<string, unknown>) => Record<string, unknown>
   /** 页面级覆盖；初始可为空，运行期由 applyPageConfig 注入后端 layout_page_config。 */
   pageOverride?: LayoutOverride
   /** 页面级覆盖可写路径。缺省沿用 editable 白名单，后续管理员页面可扩展。 */
@@ -102,14 +104,17 @@ export function isNonLayoutUserPersistencePath(path: string, slotKindById: Map<s
 }
 
 /** 读 localStorage 中的用户层组件配置覆盖，逐项按字段定义守门，非法项丢弃。 */
-export function readStoredComponentOverlay(storageKey: string, slotKindById: Map<string, string>): ComponentOverlay {
+export function readStoredComponentOverlay(
+  storageKey: string, slotKindById: Map<string, string>, migrateValues?: UseLayoutConfigOptions['migrateValues'],
+): ComponentOverlay {
   const overlay: ComponentOverlay = {}
   try {
     const raw = localStorage.getItem(storageKey)
     if (!raw) return overlay
     const parsed = JSON.parse(raw) as { schemaVersion?: number; values?: Record<string, unknown> }
     if (parsed.schemaVersion && parsed.schemaVersion !== LAYOUT_CONFIG_SCHEMA_VERSION) return overlay
-    for (const [path, value] of Object.entries(parsed.values ?? {})) {
+    const values = parsed.values ?? {}
+    for (const [path, value] of Object.entries(migrateValues ? migrateValues(values) : values)) {
       // 有专用持久化目标的 user 值不从页面级 localStorage 恢复。
       if (isNonLayoutUserPersistencePath(path, slotKindById)) continue
       const parsedPath = parseComponentConfigPath(path)
@@ -144,7 +149,7 @@ export function useLayoutConfig(base: PageLayout, options: UseLayoutConfigOption
 
   // 组件配置覆盖层（与 L2 布局参数并行的独立通道，路径 slots.<id>.config.<field>）。
   const pageComponentOverlay = reactive<ComponentOverlay>({})
-  const userComponentOverlay = reactive<ComponentOverlay>(readStoredComponentOverlay(componentStorageKey, slotKindById))
+  const userComponentOverlay = reactive<ComponentOverlay>(readStoredComponentOverlay(componentStorageKey, slotKindById, options.migrateValues))
   const componentFieldPolicies = reactive<Record<string, ComponentConfigLayerInput['layer'][]>>({})
 
   function componentAllowedLayers(kind: string, field: string): ComponentConfigLayerInput['layer'][] | undefined {
@@ -307,11 +312,16 @@ export function useLayoutConfig(base: PageLayout, options: UseLayoutConfigOption
    * 注入后端页面配置（layout_page_config）：替换页面层覆盖。
    * 非法/越权项由 mergeLayoutConfig 在合并时按 allowedPaths + validateLayout 守门丢弃，页面不崩。
    */
+  function incomingValues(input: PageConfigInput) {
+    const values = input.values ?? {}
+    return options.migrateValues ? options.migrateValues(values) : values
+  }
+
   function applyPageConfig(input: PageConfigInput = {}): void {
     for (const key of Object.keys(pageOverlay)) delete pageOverlay[key]
     for (const key of Object.keys(pageComponentOverlay)) delete pageComponentOverlay[key]
     // 后端页面配置的 values 同时含 L2 布局参数与组件配置，按路径分流到对应通道。
-    for (const [path, value] of Object.entries(input.values ?? {})) {
+    for (const [path, value] of Object.entries(incomingValues(input))) {
       if (isComponentConfigPath(path)) pageComponentOverlay[path] = value as ComponentFieldValue
       else pageOverlay[path] = value as LayoutOverlayValue
     }
@@ -327,7 +337,7 @@ export function useLayoutConfig(base: PageLayout, options: UseLayoutConfigOption
 
   function applyUserConfig(input: UserConfigInput = {}, opts: { preserveDirty?: boolean } = {}): { preservedDirty: boolean } {
     const preserveDirty = opts.preserveDirty !== false
-    const values = input.values ?? {}
+    const values = incomingValues(input)
     let preservedDirty = false
 
     for (const key of Object.keys(userOverlay)) {

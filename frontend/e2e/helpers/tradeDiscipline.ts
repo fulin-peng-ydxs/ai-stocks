@@ -30,6 +30,7 @@ export function makeLedgerContext(snapshot: LedgerSnapshot | null,
     latest_trade_date: snapshot?.trade_date ?? null, current_revision_no: snapshot?.revision_no ?? 0,
     snapshot, rules: snapshot?.rules ?? [], opening_positions: [], opening_cash: '100000.00',
     positions: snapshot?.positions ?? [], cash: snapshot?.cash ?? '100000.00', ...overrides,
+    has_resettable_records: overrides.has_resettable_records ?? overrides.initialized_on !== null,
   }
 }
 

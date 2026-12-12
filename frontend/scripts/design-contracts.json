@@ -1855,17 +1855,6 @@
           "reason": "表格结果卡片的无内距表体及分页布局"
         },
         {
-          "file": "components/data/DataMetricCard.vue",
-          "selectors": [
-            ".data-metric-card :deep(.el-card__body)"
-          ],
-          "properties": [
-            "height",
-            "padding"
-          ],
-          "reason": "数据指标卡片统一维护摘要几何和紧凑展示"
-        },
-        {
           "file": "layout/components/VAdaptiveGrow.vue",
           "selectors": [
             ".v-adaptive-grow__main > :deep(.el-card > .el-card__body)"
@@ -2115,27 +2104,6 @@
           "reason": "共享选中表面与定位标记"
         },
         {
-          "file": "styles/borders.css",
-          "selectors": [
-            ".app-surface--warning-border"
-          ],
-          "properties": [
-            "border-color"
-          ],
-          "reason": "共享风险边界，不改变内容面"
-        },
-        {
-          "file": "styles/borders.css",
-          "selectors": [
-            ".app-surface--warning"
-          ],
-          "properties": [
-            "border-color",
-            "background"
-          ],
-          "reason": "共享风险表面"
-        },
-        {
           "file": "components/AppSummaryDisclosureCard.vue",
           "selectors": [
             ".app-summary-disclosure-card.is-compact"
@@ -2174,8 +2142,7 @@
           "file": "styles/borders.css",
           "selectors": [
             ".app-surface--success-border",
-            ".app-surface--danger-border",
-            ".app-surface--notice-success-border"
+            ".app-surface--danger-border"
           ],
           "properties": [
             "border-color"
@@ -2185,7 +2152,6 @@
         {
           "file": "styles/borders.css",
           "selectors": [
-            ".app-surface--notice-warning",
             ".app-surface--notice-success"
           ],
           "properties": [
@@ -3033,13 +2999,6 @@
         "CurrentDayFallbackField"
       ],
       "owner": "components/data/CurrentDayFallbackField.vue",
-      "reason": "具名共享组合或领域适配入口；内部基础控件仍消费 styleRoles，专项登记不豁免字号、边框、尺寸与运行时写入检查"
-    },
-    {
-      "tags": [
-        "DataMetricCard"
-      ],
-      "owner": "components/data/DataMetricCard.vue",
       "reason": "具名共享组合或领域适配入口；内部基础控件仍消费 styleRoles，专项登记不豁免字号、边框、尺寸与运行时写入检查"
     },
     {

@@ -112,7 +112,18 @@ describe('概览信息层级', () => {
   it('按最高现存严重程度摘要，不在高危为零时掩盖中危问题', () => {
     const metrics = overviewMetrics(fixture({ quality: { score: 100, open: 7, by_severity: { high: 0, mid: 6, low: 1 }, by_layer: [] } }))
     expect(metrics.find((item) => item.key === 'quality')).toMatchObject({ summary: '中危 6 项', tone: 'warning' })
-    expect(metrics.find((item) => item.key === 'score')).toMatchObject({ value: '100.0', tone: 'success' })
+    expect(metrics.find((item) => item.key === 'quality')?.info).toMatchObject({
+      rows: expect.arrayContaining([{ label: '最近问题检出时间', value: '暂无检出记录' }]),
+    })
+  })
+
+  it.each([0, 10])('评分只在存在可检查股票时展示，样本量 %i', (total) => {
+    const quality = { ...fixture().quality, by_layer: [
+      { layer: 'L1' as const, name_cn: '入库', desc: '', pass_stocks: total, total, pass_rate: 1, issues: 0 },
+    ] }
+    const score = overviewMetrics(fixture({ quality })).find(item => item.key === 'score')
+    expect(score).toMatchObject(total ? { value: '100.0', tone: 'success' }
+      : { value: '—', tone: undefined, summary: '尚无可检查股票' })
   })
   it('只有指数时完整率与处理入口仍有效，不跳转空的逐股表', () => {
     const intraday = { stocks: 0, indices: 6, monitoring_start: '2026-10-08', target_end: '2026-10-22',

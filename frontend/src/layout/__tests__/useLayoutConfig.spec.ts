@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createLayout, useLayoutConfig, type PageLayout } from '../index'
+import { overviewPreferences } from '@/views/data/overviewPreferences'
+import { getPageLayout, createLayout, useLayoutConfig, type PageLayout } from '../index'
 
 function testLayout(pageKey = 'remote-demo'): PageLayout {
   const layout = createLayout('list', pageKey)
@@ -11,6 +12,31 @@ function testLayout(pageKey = 'remote-demo'): PageLayout {
 describe('useLayoutConfig 远端用户层', () => {
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  it('概览旧配置从本地、页面、个人独立拆分，保留显式空集和水合前的修改', () => {
+    const overviewLayout = getPageLayout('data-overview')
+    const { migrateOverviewValues } = overviewPreferences(overviewLayout)
+    const legacy = 'slots.summary.config.visibleItems'
+    const core = 'slots.core.config.visibleItems'
+    const panorama = 'slots.panorama.config.visibleItems'
+    const tab = 'slots.workspace.config.defaultActive'
+    localStorage.setItem('ai-stocks:layout-cc:data-overview', JSON.stringify({
+      values: { [legacy]: ['assets', 'score', 'unknown'], [tab]: 'quality' },
+    }))
+    const config = useLayoutConfig(overviewLayout, { migrateValues: migrateOverviewValues })
+    expect(config.componentValueOf('workspace', 'defaultActive')).toBe('stocks')
+    expect(config.componentValueOf('core', 'visibleItems')).toEqual(['assets'])
+    expect(config.componentValueOf('panorama', 'visibleItems')).toEqual(['score'])
+    config.applyPageConfig({ values: { [legacy]: ['barRows', 'gaps'], [tab]: 'quality' } })
+    config.setComponentKnob('core', 'visibleItems', ['quality'])
+    config.applyUserConfig({ values: { [legacy]: ['codes', 'intraday'], [panorama]: [] } })
+    expect(config.exportUserConfig().values).toEqual({ [core]: ['quality'], [panorama]: [] })
+    config.resetAll()
+    expect(config.componentValueOf('core', 'visibleItems')).toEqual(['barRows'])
+    expect(config.componentValueOf('panorama', 'visibleItems')).toEqual(['gaps'])
+    expect(config.componentValueOf('workspace', 'defaultActive')).toBe('stocks')
+    expect(migrateOverviewValues({ [legacy]: [] })).toEqual({ [core]: [], [panorama]: [] })
   })
 
   it('远端用户层覆盖 localStorage fallback', () => {

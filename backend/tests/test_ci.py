@@ -300,6 +300,29 @@ def test_frontend_and_database_wrappers_do_not_duplicate_push_triggers():
         assert next(iter(workflow["jobs"].values()))["uses"] == "./.github/workflows/ci-suite.yml"
 
 
+def test_scale_reports_abnormal_exit_without_junit(tmp_path, monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.devtools import database_gate
+
+    monkeypatch.setattr(ci, "check_installed", lambda: None)
+    monkeypatch.setattr(ci, "create_ci_artifact_dir", lambda: tmp_path)
+    monkeypatch.setattr(database_gate, "gate_server", lambda *_: nullcontext(None))
+    monkeypatch.setattr(ci, "isolated_storage_environment", lambda *_: nullcontext({}))
+    monkeypatch.setattr(ci.subprocess, "run", lambda *args, **kwargs: None)
+
+    def interrupted(command, env):
+        assert "faulthandler_timeout=300" in command
+        assert env["INTRADAY_SCALE_STOCKS"] == "1000"
+        return -9
+
+    monkeypatch.setattr(ci, "run_test_process", interrupted)
+    assert ci.run_backend("backend-scale", 1000) == -9
+    report = json.loads((tmp_path / "scale-execution.json").read_text())
+    assert report["status"] == "failed" and report["returncode"] == -9
+    assert "returncode=-9" in capsys.readouterr().err
+
+
 def test_scale_requires_explicit_bounded_input():
     with pytest.raises(ValueError, match="scale-stocks"):
         ci.run_backend("backend-scale")

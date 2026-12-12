@@ -87,6 +87,8 @@ export interface LedgerContext {
   trade_date: string
   account_revision: number
   initialized_on: string | null
+  /** 当前用户是否有期初数据、新旧打卡或日结历史，包含已撤回记录；不受查看日期影响。 */
+  has_resettable_records: boolean
   can_edit: boolean
   latest_trade_date: string | null
   current_revision_no: number
@@ -142,6 +144,12 @@ export function initializeLedger(payload: {
 }
 export function submitLedger(payload: LedgerPayload): Promise<LedgerSnapshot> {
   return http.post('/trade-discipline/ledger/days', payload)
+}
+/** 二次确认后清空当前登录用户的全部交易记录，保留交易规则。 */
+export function resetLedger(accountRevision: number): Promise<{ account_revision: number }> {
+  return http.post('/trade-discipline/ledger/reset', {
+    expected_account_revision: accountRevision, confirmation: '重置全部交易记录',
+  })
 }
 export function previewLedger(payload: LedgerPayload): Promise<LedgerSnapshot> {
   return http.post('/trade-discipline/ledger/preview', payload)

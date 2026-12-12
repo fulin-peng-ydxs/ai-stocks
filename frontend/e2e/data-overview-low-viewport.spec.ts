@@ -36,7 +36,7 @@ async function expectAdaptiveTableFillsContainer(
   expect(Math.abs(sizing.headerWidth - sizing.bodyWidth)).toBeLessThanOrEqual(1)
 }
 
-test('数据概览在 1100×620 保持固定摘要和可用主工作区', async ({ page, request }, testInfo) => {
+test('数据概览在 1100×620 从数据全景定位明细和逐股质量', async ({ page, request }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-compact', '低视口专项只在 1100×620 档位执行')
   const consoleIssues = collectConsoleIssues(page)
   const auth = await loginAsDebugUser(page, request, 'debug_system')
@@ -55,18 +55,25 @@ test('数据概览在 1100×620 保持固定摘要和可用主工作区', async 
   const summary = page.getByTestId('overview-summary')
   const quality = page.getByTestId('overview-quality-summary')
   const workspace = page.getByTestId('overview-workspace')
-  const mixed = page.getByTestId('layout-mixed-region')
-  const grow = page.getByTestId('layout-grow-region')
-  // 摘要/质量条依赖上述 DuckDB 重查询，并发下读锁排队可能慢于默认 8s——放宽可见性等待（已知架构边界，非渲染缺陷）。
+  const mixed = page.getByTestId('layout-mixed-region').locator(':scope > .el-scrollbar > .el-scrollbar__wrap')
+  const panorama = page.getByTestId('overview-panorama')
+  // 摘要/分类依赖上述 DuckDB 重查询，并发下读锁排队可能慢于默认 8s——放宽可见性等待（已知架构边界，非渲染缺陷）。
   await expect(summary).toBeVisible({ timeout: 30_000 })
-  await expect(quality).toBeVisible({ timeout: 30_000 })
+  const coreCards = summary.locator('.data-metric-card')
+  await expect(coreCards).toHaveCount(5)
+  await expect.poll(() => coreCards.evaluateAll(cards =>
+    new Set(cards.map(card => Math.round(card.getBoundingClientRect().top))).size,
+  )).toBe(1)
+  await expect(panorama.getByRole('article')).toHaveCount(6)
+  await expect(page.getByTestId('overview-intraday-card')).toBeVisible({ timeout: 30_000 })
   await expect(workspace).toBeVisible()
-  await page.getByRole('tab', { name: '数据资产' }).click()
+  await page.getByTestId('overview-domain-market').getByRole('button', { name: '查看资产' }).click()
+  await expect(page.getByTestId('overview-clear-domain')).toContainText('行情数据')
   await expect(page.getByTestId('overview-asset-table')).toBeVisible()
-  await expect(page.getByTestId('overview-assets-toolbar')).toContainText('展开行查看字段字典与表间关联')
+  await expect(page.getByTestId('overview-assets-toolbar')).toContainText('展开可查看真实字段并按需精确统计')
   await expect(page.getByTestId('overview-assets-toolbar').getByText('数据资产表', { exact: true })).toHaveCount(0)
 
-  const geometry = await page.evaluate(() => {
+  const geometry = await mixed.evaluate(mixedRegion => {
     const rect = (testId: string) => {
       const node = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
       if (!node) throw new Error(`缺少 ${testId}`)
@@ -74,11 +81,10 @@ test('数据概览在 1100×620 保持固定摘要和可用主工作区', async 
       return { top: box.top, bottom: box.bottom, height: box.height }
     }
     const main = document.querySelector<HTMLElement>('[data-testid="app-main-surface"]')
-    const mixedRegion = document.querySelector<HTMLElement>('[data-testid="layout-mixed-region"]')
     if (!main || !mixedRegion) throw new Error('缺少布局根节点')
     return {
       summary: rect('overview-summary'),
-      quality: rect('overview-quality-summary'),
+      panorama: rect('overview-panorama'),
       workspace: rect('overview-workspace'),
       grow: rect('layout-grow-region'),
       main: { scrollTop: main.scrollTop, bottom: main.getBoundingClientRect().bottom },
@@ -87,12 +93,12 @@ test('数据概览在 1100×620 保持固定摘要和可用主工作区', async 
   })
 
   expect(geometry.summary.height).toBeGreaterThan(40)
-  expect(geometry.quality.top).toBeGreaterThanOrEqual(geometry.summary.bottom)
-  expect(geometry.workspace.top).toBeGreaterThanOrEqual(geometry.quality.bottom)
-  expect(geometry.grow.height).toBeGreaterThanOrEqual(200)
+  expect(geometry.panorama.top).toBeGreaterThanOrEqual(geometry.summary.bottom)
+  expect(geometry.workspace.top).toBeGreaterThanOrEqual(geometry.panorama.bottom)
+  expect(geometry.grow.height).toBeGreaterThanOrEqual(520)
   expect(geometry.workspace.top).toBeLessThanOrEqual(geometry.main.bottom)
   expect(geometry.main.scrollTop).toBe(0)
-  // 固定摘要 + 质量条 + tabs 最低高在 620 高视口下已超过余量：
+  // 全局摘要 + 数据全景 + tabs 最低高在 620 高视口下已超过余量：
   // 应由 mixed 主内容区滚动兜底，而不是压缩 tabs 或让应用外壳滚动。
   expect(geometry.mixed.scrollHeight).toBeGreaterThan(geometry.mixed.clientHeight + 1)
   await mixed.evaluate((node) => { node.scrollTop = node.scrollHeight })
@@ -108,7 +114,24 @@ test('数据概览在 1100×620 保持固定摘要和可用主工作区', async 
   await expect(stockToolbar.getByText('L1 入库 / L2 契约 / L3 正确性 / L4 覆盖鲜活', { exact: true })).toHaveCount(0)
   await expectAdaptiveTableFillsContainer(page, 'overview-stock-table')
   await expect(summary).toBeVisible()
+  await expect(workspace.getByRole('tab')).toHaveCount(3)
   await expect(quality).toBeVisible()
+  await quality.getByRole('button', { name: '收起日线四层质量' }).click()
+  await expect(quality.getByRole('button', { name: '展开日线四层质量' })).toBeVisible()
+
+  // 实测容器查询两侧及恢复路径。重排不能重建页签或丢失先前的资产分类。
+  const panels = panorama.getByRole('article')
+  for (const [width, columns] of [[1181, 3], [1180, 2], [801, 2], [800, 1], [1181, 3], [1100, 2]]) {
+    await page.setViewportSize({ width, height: 620 })
+    await expect.poll(() => panels.evaluateAll(nodes =>
+      new Set(nodes.map(node => Math.round(node.getBoundingClientRect().left))).size,
+    ), { message: `${width}px 全景列数` }).toBe(columns)
+    await expect(quality.getByRole('button', { name: '展开日线四层质量' })).toBeVisible()
+  }
+  await quality.getByRole('button', { name: '展开日线四层质量' }).click()
+  await expect(quality.getByRole('button', { name: '收起日线四层质量' })).toBeVisible()
+  await page.getByRole('tab', { name: '数据资产' }).click()
+  await expect(page.getByTestId('overview-clear-domain')).toContainText('行情数据')
   expect(consoleIssues).toEqual([])
 })
 

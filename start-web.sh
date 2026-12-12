@@ -10,11 +10,11 @@
 #   ./start-web.sh logs       跟踪日志（Ctrl-C 退出跟踪，不影响服务）
 #
 # 设计要点（对齐 start.sh）：
-#   - 独立 session 脱离会话：AI 跑别的命令 / 终端关闭 / 对话结束都不会误杀。
+#   - macOS 使用临时 launchd 作业脱离桌面应用归属；其他平台使用独立 session。
 #   - --strictPort：端口被占直接报错，不静默漂移到别的端口。
 #   - 进程识别用"端口监听者"而非进程名：vite 进程名不稳定，按端口最可靠。
 #   - 防重复启动：已在跑则直接退出，避免端口抢占。
-#   - 自动化验证请用专用端口 5181（见 README §5.1 / platform 文档），勿占用此 5173。
+#   - 内置浏览器可复用已运行的 5173，独立预览和自动化测试使用 5181（见 agent-works/testing/guide.md「前端验收端口」）。
 # ───────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -47,13 +47,13 @@ start() {
   fi
 
   echo "🚀 启动前端（dev / HMR，端口 ${PORT}）…"
-  # 与后端启动方式一致：nohup 不能隔离命令工具退出时的进程组清理。
+  # 与后端共用运行入口；macOS 的独立 session 还不能解除桌面应用生命周期归属。
   "$PY" - "$PORT" "$LOG_FILE" <<'PY'
 import sys
 
-from scripts.service_logs import launch_logged_process
+from scripts.service_runtime import launch_service
 
-launch_logged_process(
+launch_service(
     ["npm", "--prefix", "frontend", "run", "dev", "--", "--port", sys.argv[1], "--strictPort"],
     path=sys.argv[2],
     service="frontend",

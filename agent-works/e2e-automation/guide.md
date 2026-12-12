@@ -4,7 +4,7 @@ Playwright 用于少量、稳定、浏览器独有的关键用户路径回归。
 
 参考：[通用验证与总维护清单](../testing/guide.md) · [项目与服务命令](../../AGENTS.md) · [UI 测试锚点](../../DESIGN.md#75-自动化测试锚点) · [环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](../multi-tenant-rbac/test-users.md)。
 
-`frontend/playwright.config.ts` 固定测试目录 `frontend/e2e/`、端口 `5181` 和 trace/screenshot/video 策略。登录、数据预置、偏好读写和控制台收集复用 `frontend/e2e/helpers/`；修改流程时核对配置、helper 与相关入口的一致性。
+`frontend/playwright.config.ts` 指定测试目录 `frontend/e2e/`、默认端口 `5181` 和 trace/screenshot/video 策略。登录、数据预置、偏好读写和控制台收集复用 `frontend/e2e/helpers/`；修改流程时核对配置、helper 与相关入口的一致性。
 
 精确 CSS 几何断言统一使用 `helpers/auth.ts::installDisplayScaleBaseline()` 固定 100% 显示比例；登录后的认证快照已调用它，登录前测试须显式调用。自动比例策略仍由对应单测和显示比例专项验证，不能靠放宽像素断言掩盖测试基线差异。
 
@@ -76,7 +76,7 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 
 上述三组固定行情明确声明为非 ST，统一复用 `backend/devtools/e2e_market_data.py` 写入准确逐日事实；清理同时限定夹具来源、专属代码和固定日期。新增夹具按真实消费日期准备所需事实，不能只填 `daily_bar.is_st`，也不能在业务守卫中为 E2E 放行。
 
-- Playwright 固定前端 `5181`，后端由 `./start.sh` 管理。板块、关联板块和交易纪律 runner，以及完整设计总入口，在后端原本运行时先校验空闲并保存可信运行档案；档案缺失或 PID 不匹配时须在停服前拒绝执行。
+- Playwright 使用专用前端 `5181`，不复用日常 `5173`。隔离 CI 的端口分配和内置浏览器临时复核见[前端验收端口](../testing/guide.md#前端验收端口)。后端由 `./start.sh` 管理。板块、关联板块和交易纪律 runner，以及完整设计总入口，在后端原本运行时先校验空闲并保存可信运行档案；档案缺失或 PID 不匹配时须在停服前拒绝执行。
 - 成功、失败或中断后精确清理本组夹具；原本运行则通过 `restore-runtime` 恢复原模式、变量文件、安全开关及 PG 目标，原本停止则保持停止。清理或恢复失败必须返回失败，不得固定重启为普通 dev；板块 runner 停服或恢复失败时保留原运行档案并报告路径，供后续恢复。
 - 多视口密集登录使用 `AI_STOCKS_E2E_LOGIN_BYPASS=1`，仅在本地环境及物理写开关同时成立时放开 login 的 IP 限流；专用 runner 自动管理。回归后恢复原安全开关，禁止遗留豁免。共享固定账号、板块自选和偏好时使用 `--workers=1`。
 - `frontend/playwright-report/` 为 Git 忽略的本地产物，截图经 `testInfo.attach()` 进入报告；对外归档由 CI 或发布流程保存整个目录，不提交哈希附件。
