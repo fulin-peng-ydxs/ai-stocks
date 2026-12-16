@@ -454,6 +454,7 @@ describe('源码与文档消费同一状态契约', () => {
   })
   it('改写文档、重复定义、状态冲突和额外局部配方均失败', () => {
     expect(auditDesignStateContract(globalCss, design.replace('描边列表选中', '新状态'))).not.toEqual([])
+    expect(auditDesignStateContract(globalCss, `${design}\n<!-- design-contracts:end -->`)).not.toEqual([])
     expect(auditDesignStateContract(globalCss, `${design}\n${design}`)).not.toEqual([])
     expect(auditDesignStateContract(globalCss, `${design}\n.app-interaction-list-item 禁止左线`)).not.toEqual([])
     expect(auditDesignStateContract(globalCss.replace('(hover: hover) and (pointer: fine)', '(hover: none)'), design)).not.toEqual([])

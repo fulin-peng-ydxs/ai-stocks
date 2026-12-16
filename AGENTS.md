@@ -12,14 +12,14 @@
 
 ## 前端开发与维护导航
 
-页面开发先查 [DESIGN](DESIGN.md) 和[页面模板](agent-works/configurable-layout-system/page-template.md)，再按任务选读下表。改动跨多类时合并适用项，收尾按[总维护清单](agent-works/testing/guide.md#总维护清单)核对消费者、验证和测试接入。规则只在所属正文维护。
+按任务定位 [DESIGN](DESIGN.md) 对应章节及下表入口。跨类变更合并适用项，收尾按[总维护清单](agent-works/testing/guide.md#总维护清单)核对消费者、验证和测试接入。规则只在所属正文维护。
 
 | 任务 | 开发与维护入口 |
 |---|---|
-| 局部样式、交互或共享组件 | 查 [DESIGN](DESIGN.md) 对应规则与共享入口，按[组件登记决策](agent-works/configurable-layout-system/page-template.md#11-页面使用或新增组件的登记决策)和 [§7.4](DESIGN.md#74-页面--组件--布局变更维护闭环)核对消费者 |
+| 局部样式、交互或共享组件 | 查[复用组件目录](agent-works/configurable-layout-system/component-catalog.md)的源码与边界，按[登记决策](agent-works/configurable-layout-system/page-template.md#11-页面使用或新增组件的登记决策)和 [§7.4](DESIGN.md#74-页面--组件--布局变更维护闭环)核对消费者 |
 | 新增或改造页面 | 从[页面实施流程](agent-works/configurable-layout-system/page-template.md#1-实施流程)选型、接入、同步索引。新增页面、系统页或可导航业务功能按[菜单与权限](agent-works/architecture/system-rbac-tenant.md#新页面接入菜单和权限)核对授权和租户归属 |
 | 配置能力或布局运行机制 | 查[字段治理](DESIGN.md#73-组件特性配置治理)和[前端布局实现](agent-works/architecture/frontend-layout.md)，核对前后端校验、保存和实际消费 |
-| 响应式或界面比例 | 按 [DESIGN §8](DESIGN.md#8-响应式行为)和[比例策略](agent-works/configurable-layout-system/display-scale-policy.md)判断影响，按[实测方法](agent-works/testing/guide.md#页面与响应式实测)更新[组件清单](agent-works/configurable-layout-system/responsive-components.md)和页面验收矩阵 |
+| 响应式或界面比例 | 按 [DESIGN §8](DESIGN.md#8-响应式行为)和[比例策略](agent-works/configurable-layout-system/display-scale-policy.md)判断影响，按[实测方法](agent-works/testing/guide.md#页面与响应式实测)更新[组件触发清单](agent-works/configurable-layout-system/responsive-components.md)和[页面验收矩阵](agent-works/configurable-layout-system/responsive-pages.md) |
 | 全局规则或检查器 | 同步 DESIGN、共享实现和[门禁覆盖](agent-works/testing/guide.md#设计规范变更与门禁覆盖)，新增测试遵循上方 CI 与浏览器准入要求 |
 
 ## 项目概览

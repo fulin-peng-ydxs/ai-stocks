@@ -1,3 +1,4 @@
+import { markdownSection } from '../../../scripts/markdown-section.mjs'
 import { FULL_SOURCE_AUDIT_TIMEOUT_MS } from './helpers/fullSourceAudit'
 /**
  * 页面注册表完整性——保证 pageRegistry 作为单一事实源始终自洽：
@@ -27,9 +28,7 @@ import { PAGE_BUSINESS_PREFERENCE_CONTRACTS } from '../pageBusinessPreferenceCon
 
 const RESPONSIVE_PROFILES = new Set(['single-column', 'safe-reflow', 'mixed-panel'])
 const DESIGN_MD = readFileSync(new URL('../../../../DESIGN.md', import.meta.url), 'utf-8')
-const DESIGN_PAGE_SECTION = DESIGN_MD.match(
-  /<!-- page-registry:start -->([\s\S]*?)<!-- page-registry:end -->/,
-)?.[1] ?? ''
+const DESIGN_PAGE_SECTION = markdownSection(DESIGN_MD, 'page-registry').body
 const VIEWS_DIR = fileURLToPath(new URL('../../views/', import.meta.url))
 const COMPONENTS_DIR = fileURLToPath(new URL('../../components/', import.meta.url))
 const ROUTER_TS = readFileSync(new URL('../../router/index.ts', import.meta.url), 'utf-8')
@@ -364,31 +363,30 @@ function vueFiles(dir: string): string[] {
   })
 }
 
-interface CoreComponentRow {
-  names: string[]
-  paths: string[]
-}
-
-function coreComponentRows(markdown: string): CoreComponentRow[] {
-  const heading = /^核心真实复用组件清单：\s*$/m.exec(markdown)
-  if (heading?.index == null) return []
-  const afterHeading = markdown.slice(heading.index + heading[0].length)
-  const lines = afterHeading.split('\n')
-  const tableStart = lines.findIndex((line) => line.trimStart().startsWith('|'))
-  if (tableStart < 0) return []
-  const rows: CoreComponentRow[] = []
-  for (const line of lines.slice(tableStart)) {
-    if (!line.trimStart().startsWith('|')) break
-    const columns = line.split('|')
-    const names = [...(columns[1] ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1]!)
-    const paths = [...(columns[2] ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1]!)
-    if (names.length) rows.push({ names, paths })
+function catalogEntries(markdown: string) {
+  const { body } = markdownSection(markdown, 'component-catalog')
+  const entries = new Map<string, string>()
+  // 跳过标题和表头，仅解析每个分组的表体。
+  let inTable = false
+  for (const line of body.split('\n')) {
+    if (!line.startsWith('|')) inTable = false
+    if (!inTable) {
+      inTable = /^\|(?:\s*:?-+:?\s*\|){3}$/.test(line)
+      continue
+    }
+    const cells = line.split('|').map((cell) => cell.trim())
+    const [, source, kind, rule, end] = cells
+    if (cells.length !== 5 || !source || !kind || !rule || end !== '') throw new Error(line)
+    for (const link of source.split('、')) {
+      const match = /^\[`([^`]+)`\]\(\.\.\/\.\.\/(frontend\/src\/[^)]+)\)$/.exec(link)
+      if (!match) throw new Error(link)
+      const [, name, path] = match
+      if (!path || !name || entries.has(name)) throw new Error(link)
+      entries.set(name, path)
+    }
   }
-  return rows
-}
-
-function coreComponentNames(markdown: string): Set<string> {
-  return new Set(coreComponentRows(markdown).flatMap((row) => row.names))
+  if (!entries.size) throw new Error('复用组件目录为空')
+  return entries
 }
 
 function runtimeComponentImports(source: string, fileName = 'component.vue'): Set<string> {
@@ -417,7 +415,9 @@ function runtimeComponentImports(source: string, fileName = 'component.vue'): Se
   return components
 }
 
-const DESIGN_CORE_COMPONENTS = coreComponentNames(DESIGN_MD)
+const CORE_COMPONENTS = catalogEntries(readFileSync(
+  new URL('../../../../agent-works/configurable-layout-system/component-catalog.md', import.meta.url), 'utf8',
+))
 const DESIGN_PAGE_KEY_ROWS = DESIGN_PAGE_SECTION
   .split('\n')
   .map((line) => line.match(/^\|\s*`([^`]+)`\s*\|/)?.[1])
@@ -671,7 +671,7 @@ describe('页面注册表完整性', () => {
     expect([...DESIGN_PAGE_KEYS].sort()).toEqual(PAGE_REGISTRY.map((entry) => entry.pageKey).sort())
   })
 
-  it('被两个以上页面消费的真实组件均登记到 DESIGN 核心清单', () => {
+  it('被两个以上页面消费的真实组件均登记到复用组件目录', () => {
     const consumers = new Map<string, Set<string>>()
     for (const file of vueFiles(VIEWS_DIR)) {
       const source = readFileSync(file, 'utf8')
@@ -685,8 +685,8 @@ describe('页面注册表完整性', () => {
     for (const [component, pages] of consumers) {
       if (pages.size < 2) continue
       expect(
-        DESIGN_CORE_COMPONENTS.has(component),
-        `${component} 已被 ${pages.size} 个页面消费但未登记到 DESIGN 核心组件清单`,
+        CORE_COMPONENTS.has(component),
+        `${component} 已被 ${pages.size} 个页面消费但未登记到复用组件目录`,
       ).toBe(true)
     }
   }, FULL_SOURCE_AUDIT_TIMEOUT_MS)
@@ -705,49 +705,32 @@ describe('页面注册表完整性', () => {
     expect([...components].sort()).toEqual(['LayoutHost', 'PageDrawer', 'StockChartWorkspace'])
   })
 
-  it('DESIGN 组件登记只读取核心真实复用组件表格第一列', () => {
-    const components = coreComponentNames(`
-核心真实复用组件清单：
-
-| 真实组件 | 路径 |
-|---|---|
-| \`InsideTable\` / \`InsidePair\` | \`frontend/src/components/InsideTable.vue\`、\`frontend/src/components/InsidePair.vue\` |
-
-### 后续章节
-
-| Composable | 路径 |
-|---|---|
-| \`OutsideSection\` | x |
-    `)
-    expect([...components].sort()).toEqual(['InsidePair', 'InsideTable'])
+  it('目录支持分组和同行多组件，拒绝空表、重复、坏链接及错误标记', () => {
+    const row = '| [`One`](../../frontend/src/components/One.vue)、[`Two`](../../frontend/src/components/Two.vue) | — | 示例 |'
+    const catalogStart = '<!-- component-catalog:start -->'
+    const catalogEnd = '<!-- component-catalog:end -->'
+    const table = '| 名称 | 种类 | 用法 |\n|---|---|---|'
+    const wrap = (body: string) => [catalogStart, table, body, catalogEnd].join('\n')
+    const more = row.replaceAll('One', 'Three').replaceAll('Two', 'Four')
+    expect([...catalogEntries([row, wrap([row, '## 其他', table, more].join('\n')), more].join('\n')).keys()])
+      .toEqual(['One', 'Two', 'Three', 'Four'])
+    for (const invalid of [
+      row, wrap(''), wrap(row) + catalogEnd, [catalogEnd, row, catalogStart].join('\n'),
+      wrap([row, row].join('\n')), wrap([row, '| 错 | — | 漏链接 |'].join('\n')), wrap(row.replace('](..', '](.')), wrap(row.replace('示例', '')),
+    ]) expect(() => catalogEntries(invalid)).toThrow()
   })
 
-  it('DESIGN 核心真实组件登记必须指向同名运行时组件文件', () => {
-    const errors: string[] = []
-    for (const row of coreComponentRows(DESIGN_MD)) {
-      const runtimePaths = row.names.map((name) => row.paths.find((path) => {
-        const extension = extname(path)
-        return ['.vue', '.ts'].includes(extension) && basename(path, extension) === name
-      }))
-      row.names.forEach((name, index) => {
-        const path = runtimePaths[index]
-        if (!path) {
-          errors.push(`${name} 缺少同名运行时组件文件`)
-          return
-        }
-        if (!/^frontend\/src\/(components|layout\/components)\/.+\.(vue|ts)$/.test(path)) {
-          errors.push(`${name} 路径不属于真实复用组件目录: ${path}`)
-          return
-        }
-        if (!existsSync(new URL(`../../../../${path}`, import.meta.url))) errors.push(`${name} 文件不存在: ${path}`)
-      })
-      for (const path of row.paths.filter((candidate) => !runtimePaths.includes(candidate))) {
-        if (!path.startsWith('frontend/src/') || !existsSync(new URL(`../../../../${path}`, import.meta.url))) {
-          errors.push(`${row.names.join('/')} 的辅助路径不存在: ${path}`)
-        }
+  it('复用组件链接指向同名运行文件，辅助源码以完整文件名标注', () => {
+    for (const [name, path] of CORE_COMPONENTS) {
+      expect(path, name).not.toContain('..')
+      if (name.endsWith('.ts')) {
+        expect(basename(path)).toBe(name)
+      } else {
+        expect(path).toMatch(/^frontend\/src\/(components|layout\/components)\/.+\.(vue|ts)$/)
+        expect(basename(path, extname(path))).toBe(name)
       }
+      expect(existsSync(new URL(`../../../../${path}`, import.meta.url)), path).toBe(true)
     }
-    expect(errors, errors.join('\n')).toEqual([])
   })
 
   it('只有真实消费个人设置的页面登记 settings-drawer，布局管理页显式排除', () => {

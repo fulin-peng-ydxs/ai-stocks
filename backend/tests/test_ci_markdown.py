@@ -44,6 +44,7 @@ def test_explanation_only_keeps_real_light_checks_and_explicit_common_stays_full
 @pytest.mark.parametrize("path", [
     "AGENTS.md", "CLAUDE.md", "README.md", "DESIGN.md",
     "agent-works/testing/guide.md", "agent-works/e2e-automation/guide.md",
+    "agent-works/configurable-layout-system/component-catalog.md",
     "agent-works/configurable-layout-system/page-template.md",
     "agent-works/configurable-layout-system/responsive-components.md",
     "agent-works/configurable-layout-system/responsive-pages.md",

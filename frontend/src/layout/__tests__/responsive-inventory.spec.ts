@@ -21,7 +21,12 @@ describe('响应式组件清单覆盖契约', () => {
     const report = readFileSync(resolve(root,
       'agent-works/configurable-layout-system/responsive-pages.md'), 'utf8')
     const recorded = report.split('\n').filter((line) => line.startsWith('| `/'))
-      .map((line) => line.match(/^\| `([^`]+)`/)![1])
+      .map((line) => {
+        const cells = line.split('|').slice(1, -1).map((cell) => cell.trim())
+        expect(cells, line).toHaveLength(5)
+        expect(cells.every(Boolean), line).toBe(true)
+        return cells[0]!.replaceAll('`', '')
+      })
     expect(recorded.length).toBe(new Set(recorded).size)
     expect([...recorded].sort()).toEqual([...PAGE_REGISTRY.map((page) => page.path), '/login'].sort())
   })

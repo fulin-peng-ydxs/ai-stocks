@@ -1,3 +1,4 @@
+import { markdownSection } from './markdown-section.mjs'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -742,9 +743,14 @@ export function auditDesignStateContract(css, design) {
     }
     for (const property of state.forbidden ?? []) if (property in declarations) violations.push(`global.css: ${state.name} 不得覆盖 ${property}`)
   }
-  const block = design.match(/<!-- design-contracts:start -->[\s\S]*?<!-- design-contracts:end -->/g) ?? []
-  if (block.length !== 1 || block[0] !== renderDesignContract()) violations.push('DESIGN.md: 列表状态声明与机器契约不一致')
-  const rest = design.replace(/<!-- design-contracts:start -->[\s\S]*?<!-- design-contracts:end -->/g, '')
+  let section
+  try {
+    section = markdownSection(design, 'design-contracts')
+  } catch (error) {
+    return [...violations, `DESIGN.md: ${error.message}`]
+  }
+  if (section.block !== renderDesignContract()) violations.push('DESIGN.md: 列表状态声明与机器契约不一致')
+  const rest = section.replaceBody('')
   if (rest.includes('.app-interaction-list-item')) violations.push('DESIGN.md: 列表状态只能在唯一契约区定义，段外请引用锚点')
   return violations
 }

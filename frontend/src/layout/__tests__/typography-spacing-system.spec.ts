@@ -777,22 +777,4 @@ describe('字体与间距设计契约', () => {
     const menuManagement = read(join(SRC_DIR, 'views/system/MenuResourceView.vue'))
     expect(menuManagement).toMatch(/await updateMenu\([\s\S]*await auth\.fetchMe\((?:\{\s*background:\s*true\s*\})?\)/)
   }, FULL_SOURCE_AUDIT_TIMEOUT_MS)
-
-  it('新页面脚手架直接消费排版/间距事实源，并显式标记未完成占位', () => {
-    const scaffold = read(join(FRONTEND_DIR, 'scripts/scaffold-page.mjs'))
-
-    expect(scaffold).toContain('class="app-page-title"')
-    expect(scaffold).toContain("import { useMenuPageTitle } from '@/composables/useMenuPageTitle'")
-    expect(scaffold).toContain("const menuPageTitle = useMenuPageTitle({ fallback: '${label}' })")
-    expect(scaffold).toContain('{{ menuPageTitle }}')
-    expect(scaffold).toContain('gap: var(--app-space-3)')
-    expect(scaffold).toContain('AppStateBlock')
-    expect(scaffold).toContain('data-scaffold-placeholder')
-    expect(scaffold).toContain('responsive-review-pending')
-    expect(scaffold).toContain('flex-wrap: wrap')
-    expect(scaffold).toContain('componentAllowedLayers,')
-    expect(scaffold).toContain('componentLayerValuesOf, componentAllowedLayers }')
-    expect(scaffold).not.toMatch(/\.page-toolbar h1\s*\{[\s\S]*?font-size\s*:/)
-    expect(scaffold).not.toMatch(/\bgap\s*:\s*\d+px/)
-  })
 })

@@ -143,7 +143,7 @@
   | `e2e-display-scale` | `frontend/e2e/fixtures/display-scale-*`、`frontend/src/components/TopNavigation.vue`、`frontend/src/composables/useDisplayScale.ts`、`frontend/src/utils/displayScaleGeometry.ts`、`frontend/src/utils/elementPlusPopperContainer.ts`、`frontend/src/views/limit-ladder/LimitLadderCard.vue`、`frontend/src/stores/auth.ts`、`frontend/e2e/display-scale-navigation.spec.ts`、`frontend/e2e/display-scale-popper.spec.ts` | `run change` 按命中调用；`run e2e-display-scale` 显式执行 |
 
   纯 Markdown 的轻量集合：`secrets`、`quality`；仍执行登记、文档生成块和依赖锁校验。
-  必须保留完整检查的 Markdown 输入：`AGENTS.md`、`CLAUDE.md`、`README.md`、`DESIGN.md`、`agent-works/configurable-layout-system/page-template.md`、`agent-works/configurable-layout-system/responsive-components.md`、`agent-works/configurable-layout-system/responsive-pages.md`、`agent-works/testing/guide.md`、`agent-works/e2e-automation/guide.md`。
+  必须保留完整检查的 Markdown 输入：`AGENTS.md`、`CLAUDE.md`、`README.md`、`DESIGN.md`、`agent-works/configurable-layout-system/component-catalog.md`、`agent-works/configurable-layout-system/page-template.md`、`agent-works/configurable-layout-system/responsive-components.md`、`agent-works/configurable-layout-system/responsive-pages.md`、`agent-works/testing/guide.md`、`agent-works/e2e-automation/guide.md`。
   <!-- ci-inventory:end -->
 
 ## 核心机制

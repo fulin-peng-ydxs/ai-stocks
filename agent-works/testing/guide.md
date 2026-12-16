@@ -36,6 +36,7 @@
 | 设计规则与共享入口 | 自动检查与正反例 | 持续执行及页面边界 |
 | --- | --- | --- |
 | [页面索引](../../DESIGN.md#9-页面登记索引) | `check-page-index.mjs` 比对完整生成块，`scaffoldPage.spec.ts` 验证新增、漂移、修复及异常标记 | `check:design` 与前端 CI，`pageRegistry.spec.ts` 独立核对路由、页面键、原型和组件。同步见[页面模板](../configurable-layout-system/page-template.md#5-页面索引同步) |
+| [复用组件目录](../configurable-layout-system/component-catalog.md) | `pageRegistry.spec.ts` 从多页消费者反查登记，验证分组表内名称唯一、同名源码与辅助文件存在 | 前端 Vitest。新增复用入口按[登记决策](../configurable-layout-system/page-template.md#11-页面使用或新增组件的登记决策)核对业务边界 |
 | 同行布局、间距与对齐 | `check-control-rows.mjs` 调用 `check-inline-alignment.mjs`，正反例见 `control-row-consumers.spec.ts` | `check:design` 和常用前端 CI。扫描 Vue 模板、静态样式表和可解析的行内声明，结合 [同行布局基础规范](../../DESIGN.md#同行布局基础规范) 实测换行、动态内容与可见性变化 |
 | 导航方向与命令 | `check-design-contracts.mjs::auditButtonKinds`、`design-contract-gates.spec.ts`、`DataMetricCard.spec.ts` | `check:design` 与前端测试；按 DESIGN 核实点击后的实际页面、页内定位、动态去向和表格例外 |
 | 标题名称/说明分离 | `check-design-consistency.mjs::auditHeadings`、`design-consistency.spec.ts` / `design-consistency-regressions.spec.ts`、`StockChartPanelHeader.spec.ts` | `check:design` / 常用 CI；运行时菜单或接口标题仍需实际页面核对 |
@@ -81,10 +82,10 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 | 变更类型 | 必须同步维护 | 必须验证 |
 |---|---|---|
-| 纯文档 / 规范重构 | 有效规则、条件与例外、引用、示例和机器读取契约（frontmatter、字体 token、`page-registry` / `design-contracts` 区块）；独有要求迁入对应正文，重复要求保留一处 | 差异与语义对照、路径/锚点、[归档引用检查](../architecture/continuous-integration.md#归档引用检查)、代表性任务走读；影响解析时执行对应契约测试，不启动无关后端或页面验收 |
+| 纯文档 / 规范重构 | 有效规则、条件与例外、引用、示例和机器读取契约（frontmatter、字体 token、[标记区](../../frontend/scripts/markdown-section.mjs)与响应式页面行）；独有要求迁入对应正文，重复要求保留一处 | 差异与语义对照、路径/锚点、[归档引用检查](../architecture/continuous-integration.md#归档引用检查)、代表性任务走读；影响解析时执行对应契约测试，不启动无关后端或页面验收 |
 | CI 编排 / 测试归属 | 按 [CI 专题](../architecture/continuous-integration.md#接入扩展与变更影响) 维护登记、执行机制和生成表；本指南保留本地验证选择 | 按该专题验证受影响执行器、分流和结果判据 |
 | 后端领域 / 业务规则 | 领域实现、共享入口、上下游消费者、相应架构事实与测试 | 定向服务/领域测试；数据口径、防未来函数、回测撮合等覆盖正常、边界和失败；必要时代表性真实入口及回读 |
-| API / 权限 / 租户资产 | 路由守卫、资源 seed/SQL、默认角色决策、前端权限消费、归属条件与 RBAC 文档 | 路由扫描；请求真实受控入口验证最小权限/无权/fail-closed、跨用户/租户隔离、输入及异常映射、写后回读和下游消费；不能只检查按钮隐藏 |
+| API / 权限 / 租户资产 | 路由守卫、资源 seed、默认角色决策、前端权限消费、归属条件与 RBAC 文档 | 路由扫描；请求真实受控入口验证最小权限/无权/fail-closed、跨用户/租户隔离、输入及异常映射、写后回读和下游消费；不能只检查按钮隐藏 |
 | 表结构 / 数据契约 | 按数据库接入流程同步 DDL、旧库升级、机器契约、表/字段元数据、归属/来源/关系和质量策略 | 合并前 `./start.sh database gate`；实际实例另按数据库专题验收，数据值或质量规则变化时补质检 |
 | 采集 / 长任务 / 批处理 | 共享任务与采集入口、任务/采集事实文档 | 状态、幂等、取消、重试、互斥、补偿与真实终态；代表性规模按下方「批处理与真实数据链路」验证 |
 | 前后端新增 / 改动业务链路 | 实际入口、输入契约、处理、结果、上下游、页面状态及对应事实文档 | 跨层业务变更合并受影响项，沿真实入口→处理→结果/终态→回读及页面反馈验证；写功能覆盖保存及失败恢复，只读功能核对查询与消费结果；局部纯逻辑/呈现变更由下方基础行选择验证，不强行执行无关写任务 |
@@ -96,7 +97,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 | 系统组件种类新增 / 修改 | `COMPONENT_CATALOG`、`componentSchemas.ts`、`componentPreview.ts`、系统组件页展示 | `componentPreview.spec.ts`、`pageRegistry.spec.ts`；信息改动运行相关布局测试，预览四态改动验证非 ready 态真实复用 `AppStateBlock` |
 | 组件配置字段新增 / 修改 | `COMPONENT_FIELD_DEFS`、`componentSchemas.ts`、后端 `layout_config.py` 字段/值域/实例归属规则、脚手架和 `ComponentAutoSettings` 通用或专用安全渲染器、系统组件覆盖页、页面真实消费、DESIGN 字段治理入口 | `component-config-contract.spec.ts`、`componentConfig.spec.ts`、后端 layout 测试；自动继承、实例适用性、default/page/user 合并、保存/回显、策略收紧、越权、类型与值域验证 |
 | 页面消费已有字段 | slot、`componentMeta`、字段消费、策略接线与会话状态；字段定义遵循 DESIGN §7.3 | `pageRegistry.spec.ts`：自动继承、适用性、策略接线、正向消费及禁止页面直写；页面交互验证 |
-| 真实复用组件（全局 / 业务域） | 组件文件、DESIGN 真实复用组件清单、至少一个实际消费页面；业务域组件明确业务边界；需要配置化时再同步系统组件种类/字段事实源 | 组件/消费页测试、对应页面交互验收；涉及页面布局时做关键视口 |
+| 真实复用组件（全局 / 业务域） | 组件文件、[复用组件目录](../configurable-layout-system/component-catalog.md)、至少一个实际消费页面；业务域组件明确业务边界；需要配置化时再同步系统组件种类/字段事实源 | 组件/消费页测试、对应页面交互验收；涉及页面布局时做关键视口 |
 | 按钮 / 图标操作体系 | `buttonStates.css`、`global.css`、`AppIconButton` / `AppCloseButton`、消费者及 DESIGN 按钮角色/状态矩阵 | `check:close-controls`、`button-system.spec.ts`、`interaction-color-consumers.spec.ts`、消费者测试；关闭入口见下方“共享控件的专项验证”，状态组合见“共享交互与边框状态” |
 | 资产方案会话候选 | `AssetProfileSelect`、消费页详情/运行快照及 DESIGN 资产浏览契约 | `AssetProfileSelect.spec.ts`、消费页测试；浏览器复核列表/下拉、多个加载项、切回我的方案及再选、移除当前/未选中候选 |
 | 操作行共同尺寸 | `controlRowSizing.ts`、`AppControlRow` / `AppTabToolbar` / `AppAdvancedSearch`、公共适配及 DESIGN 操作行规则 | `check:control-rows`、`AppControlRow.spec.ts`、`control-row-consumers.spec.ts`、`control-presentation.spec.ts`；混合控件、三档密度、动态尺寸、输入保留及浮层外框实测；详细覆盖见下方“共享控件的专项验证” |
@@ -113,7 +114,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 | 规范规则 / 检查器变更或漏检修复 | 设计规则按[设计规范变更与门禁覆盖](#设计规范变更与门禁覆盖)维护实际映射；其他规则接入所属领域门禁 | 既有漏检先用最小夹具复现，再确认修复后被拒绝；真实消费者与统一入口按影响复核 |
 | 共享边框与中性选择 | `themeSurfaces.ts` 的边框/选择变量、`useLayoutPreset.ts`、`borders.css`、`design-contracts.json::segmentedRoles`、消费者与 DESIGN §4/§6 | 按下方「共享交互与边框状态」覆盖配方、层叠、宿主及组合状态 |
 | 品牌字标 / 主题强调色 | `BrandMark.vue`、`useLayoutPreset.ts`、登录页/应用外壳及 DESIGN 品牌规则 | `BrandMark.spec.ts`、`useLayoutPreset.spec.ts`；登录页与工作台同模式同预设实测 |
-| 页面浮层 | `#overlays`、`AppDialog` / `AppDetailDrawer` / 专用 `PageDrawer` / `PageSettingsDrawer`、唯一浮层类；新增公共能力时同步 DESIGN 组件清单 | 统一组件测试、`layout-contract.spec.ts`、页面与顶部栏边界、正文内滚、关闭行为 |
+| 页面浮层 | `#overlays`、`AppDialog` / `AppDetailDrawer` / 专用 `PageDrawer` / `PageSettingsDrawer`、唯一浮层类；新增公共能力时同步复用组件目录 | 统一组件测试、`layout-contract.spec.ts`、页面与顶部栏边界、正文内滚、关闭行为 |
 | 纯业务偏好 | `usePageSettings`、页面业务态及设置抽屉业务选项 | 业务行为验证 |
 | 基础控件与容器属性归属 | `design-contracts.json::styleRoles`、共享适配、布局所有者、DESIGN 属性职责；维护新增控件、专项登记和根包装继承 | `check:contracts` 的覆盖/失效登记/精确绑定检查、各家族合法与违规样例、all 重置及运行时精确授权；真实样板与代表性页面的字阶、尺寸、浮层、明暗主题和缩放 |
 | 列表高级搜索 | `searchGroups.ts`、filter-bar slot / `commonFields`、`AppAdvancedSearch` 和 `ComponentAutoSettings`；接线见布局实现文档的“高级搜索字段与设置接线” | 阈值、动态权限回退、控件保留、摘要状态/明暗呈现、定位/清除、错误聚焦、保存失败重试；收展/常显替换不额外查询 |
@@ -138,7 +139,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 新页面和布局改造默认临时复核 `1100×620`、`1366×768`、`1440×900`，涉及宽屏分栏再覆盖 `1920×1080`；局部改动只复核受影响状态和断点。新增断点检查临界两侧，采用不同界面比例时确认仍按布局尺寸触发。覆盖代表性长名称、多条件、大总数以及加载、空、错误态，观察核心操作可达、无整页溢出、展开/恢复不丢筛选与草稿，记录实际视口、界面比例、结果及缺口。CSS 几何由浏览器验证，jsdom 和响应式画像登记不能代替实测。
 
-新增/删除 Vue 文件或改变 CSS 查询时，在 `frontend/` 执行 `npm run docs:responsive` 同步 `responsive-components.md` 自动列，并人工核对降级、恢复及消费者；更新[页面验收记录](../configurable-layout-system/responsive-pages.md)中受影响页面的摘要行与对应详情，保留日期、视口、实际输入与结果及覆盖缺口。实施和实测完成后，才将源码中的 `responsive-review-pending` 整段替换为具体响应式说明与验证结论；手写页面同样适用。
+新增/删除 Vue 文件或改变 CSS 查询时，在 `frontend/` 执行 `npm run docs:responsive` 同步 `responsive-components.md` 自动列，并人工核对降级、恢复及消费者；更新[页面验收记录](../configurable-layout-system/responsive-pages.md)中受影响页面的唯一一行，按状态保留仍有效的日期、视口、实际输入、结果与缺口。共享组件证据集中记录，不用局部测试刷新整页日期。实施和实测完成后，才将源码中的 `responsive-review-pending` 整段替换为具体响应式说明与验证结论；手写页面同样适用。
 
 在 `frontend/` 执行 `npm run check:responsive` 检查源码一致性及待补项，`npm test -- src/layout/__tests__/responsive-inventory.spec.ts` 检查登记与同步器边界；`typography-spacing-system.spec.ts` 扫描全部 Vue/CSS 尺寸媒体查询（含范围语法），`layout-contract.spec.ts` 覆盖主体高度、入口和分页。新增降级行为补触发、恢复及状态保留的最低层边界测试，JS 阈值和业务优先级由定向测试与人工实测确认。复用已有响应式布局与组件，不新增平行配置。
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import ts from 'typescript'
+import { runnerImport } from 'vite'
 import { readPages, syncPageIndex } from './check-page-index.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -8,29 +9,10 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(root, '..')
 
-const ARCHETYPES = new Set(['list', 'master-detail', 'dashboard', 'form', 'detail', 'workbench', 'wizard'])
-const DEFAULT_SLOTS = {
-  list: [
-    ['filter', 'filter-bar', 'action'],
-    ['table', 'data-table', 'main', 'grow'],
-  ],
-  'master-detail': [
-    ['toolbar', 'filter-bar', 'action'],
-    ['list', 'data-table', 'main'],
-    ['detail', 'detail', 'main'],
-  ],
-  dashboard: [
-    ['kpi', 'kpi-grid', 'main'],
-    ['chart', 'chart', 'main'],
-  ],
-  form: [['form', 'form', 'main']],
-  detail: [['detail', 'detail', 'main']],
-  workbench: [
-    ['toolbar', 'toolbar', 'action'],
-    ['body', 'section', 'main'],
-  ],
-  wizard: [['steps', 'steps', 'main']],
-}
+const { module: { ARCHETYPE_PRESETS, createLayout } } = await runnerImport(
+  join(root, 'src/layout/archetypes.ts'), { root, configFile: false },
+)
+const ARCHETYPES = new Set(Object.keys(ARCHETYPE_PRESETS))
 
 function parseArgs(argv) {
   const out = {}
@@ -63,19 +45,26 @@ function pascalCase(value) {
   return value.split(/[-_:]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join('')
 }
 
-function parseSlots(archetype, raw) {
-  const rows = raw
-    ? raw.split(',').map((item) => item.split(':').map((part) => part.trim()))
-    : DEFAULT_SLOTS[archetype]
-  return rows.map(([id, component, region, flag], index) => {
-    if (!id || !component || !region) throw new Error(`Invalid slot spec: ${[id, component, region, flag].filter(Boolean).join(':')}`)
-    return { id, component, region, grow: flag === 'grow', order: index + 1 }
-  })
-}
-
-function slotLine(slot) {
-  const grow = slot.grow ? ', growMain: true' : ''
-  return `        { id: '${slot.id}', component: '${slot.component}', region: '${slot.region}'${grow}, order: ${slot.order} },`
+function initialLayout(archetype, pageKey, raw) {
+  const layout = createLayout(archetype, pageKey)
+  if (raw) {
+    layout.slots = raw.split(',').map((item, index) => {
+      const [id, component, region, flag] = item.split(':').map(part => part.trim())
+      if (!id || !component || !region) throw new Error(`Invalid slot spec: ${item}`)
+      return { id, component, region, ...(flag === 'grow' && { growMain: true }), order: index + 1 }
+    })
+    // 替换 slot 时不继承原实例的可编辑字段。
+    layout.editable = layout.editable.filter(knob => !knob.path.startsWith('slots.'))
+  }
+  if (!layout.slots.some(slot => slot.region === 'main')) throw new Error('页面至少需要一个主区组件')
+  // 页面标题与设置入口须有承载区，即使业务原型本身没有操作区。
+  if (!layout.slots.some(slot => slot.region === 'action')) {
+    let id = 'pageHeader'
+    while (layout.slots.some(slot => slot.id === id)) id += 'Bar'
+    layout.slots.unshift({ id, component: 'toolbar', region: 'action', order: 1 })
+  }
+  layout.hasActionRegion = true
+  return layout
 }
 
 function responsiveProfile(archetype) {
@@ -84,13 +73,10 @@ function responsiveProfile(archetype) {
   return 'single-column'
 }
 
-function hasAction(slots) {
-  return slots.some((slot) => slot.region === 'action')
-}
-
-function viewTemplate({ pageKey, label, slots }) {
-  const hasActionSlot = slots.some((slot) => slot.region === 'action')
-  const mainSlots = slots.filter((slot) => slot.region === 'main')
+function viewTemplate({ pageKey, label, layout }) {
+  const mainSlots = layout.slots.filter(slot => slot.region === 'main' && !slot.parentId)
+  // LayoutHost 的普通滚动区只渲染一个 #main，重排或混合主区按 id 分发。
+  const named = mainSlots.length > 1 && (layout.responsive.allowReflow || mainSlots.some(slot => slot.growMain))
   return `<script setup lang="ts">
 import { ref } from 'vue'
 import AppStateBlock from '@/components/AppStateBlock.vue'
@@ -103,7 +89,7 @@ import { useRemoteLayoutConfig } from '@/composables/useRemoteLayoutConfig'
 
 /**
  * responsive-review-pending
- * 完成 DESIGN.md §8 和 page-template.md「响应式设计」后替换本段：
+ * 完成 DESIGN.md §8 和 page-template.md §2 后替换本段：
  * - 核心内容 / 次要内容及其承载组件；不适用项写理由。
  * - 窄宽、低高度、宽屏的触发条件、降级方式与滚动归属。
  * - 复用组件及保留筛选、选择、草稿和恢复展开的行为。
@@ -127,26 +113,31 @@ const {
   componentSourceOf,
   componentLayerValuesOf,
   componentAllowedLayers,
+  saveRemoteUserConfig,
 } = useRemoteLayoutConfig(pageLayout)
 
-const drawerConfig = { knobs: layoutKnobs, valueOf, sourceOf, layerValuesOf, setKnob, componentValueOf, setComponentKnob, componentSourceOf, componentLayerValuesOf, componentAllowedLayers }
+const drawerConfig = {
+  knobs: layoutKnobs, valueOf, sourceOf, layerValuesOf, setKnob,
+  componentValueOf, setComponentKnob, componentSourceOf, componentLayerValuesOf,
+  componentAllowedLayers, save: saveRemoteUserConfig,
+}
 </script>
 
 <template>
-  <LayoutHost :layout="effective">
-${hasActionSlot ? `    <template #action>
+  <LayoutHost :layout="effective" :component-value-of="componentValueOf">
+    <template #action>
       <section class="page-toolbar">
         <h2 class="app-page-title">{{ menuPageTitle }}</h2>
         <PageSettingsTrigger @click="settingsOpen = true" />
       </section>
-    </template>` : ''}
-${mainSlots.map((slot) => `    <template #${mainSlots.length === 1 ? 'main' : slot.id}>
-      <AppStateBlock
+    </template>
+${(named ? mainSlots.map(slot => [slot]) : [mainSlots]).map(group => `    <template #${named ? group[0].id : 'main'}>
+${group.map(slot => `      <AppStateBlock
         data-scaffold-placeholder
         state="empty"
         title="待接入 ${slot.id} 业务内容"
         description="接入真实组件和 ready / loading / empty / error 四态后删除脚手架占位标记"
-      />
+      />`).join('\n')}
     </template>`).join('\n')}
     <template #overlays>
       <PageSettingsDrawer
@@ -174,7 +165,7 @@ ${mainSlots.map((slot) => `    <template #${mainSlots.length === 1 ? 'main' : sl
 `
 }
 
-function registryEntry({ pageKey, label, route, archetype, slots }) {
+function registryEntry({ pageKey, label, route, archetype, layout }) {
   return `  {
     pageKey: '${pageKey}',
     label: '${label}',
@@ -182,17 +173,7 @@ function registryEntry({ pageKey, label, route, archetype, slots }) {
     archetype: '${archetype}',
     responsiveProfile: '${responsiveProfile(archetype)}',
     supportsComponentConfig: false,
-    layout: {
-      pageKey: '${pageKey}',
-      archetype: '${archetype}',
-      hasActionRegion: ${hasAction(slots)},
-      density: 'standard',
-      responsive: singleColumn(),
-      slots: [
-${slots.map(slotLine).join('\n')}
-      ],
-      editable: [densityKnob()],
-    },
+    layout: ${JSON.stringify(layout, null, 2).replaceAll('\n', '\n    ')},
   },
 `
 }
@@ -240,7 +221,7 @@ async function main() {
   const route = args.route ?? `/${pageKey}`
   const viewName = args.view ?? `${pascalCase(pageKey)}View`
   const viewFile = `${viewName}.vue`
-  const slots = parseSlots(archetype, args.slots)
+  const layout = initialLayout(archetype, pageKey, args.slots)
 
   const files = {
     view: join(root, 'src/views', viewFile),
@@ -258,11 +239,11 @@ async function main() {
   }
   if (routerSource.includes(`name: '${pageKey}'`)) throw new Error(`pageKey already exists in router: ${pageKey}`)
   // 落盘前验证三个目标，避免定位失败时只写入部分文件。
-  const registry = insertEntry(registrySource, 'REGISTRY', registryEntry({ pageKey, label, route, archetype, slots }))
+  const registry = insertEntry(registrySource, 'REGISTRY', registryEntry({ pageKey, label, route, archetype, layout }))
   const router = insertEntry(routerSource, 'routes', routeEntry({ route, pageKey, label, viewFile }))
   const design = syncPageIndex(designSource, [...pages, {
     pageKey, label, path: route, archetype,
-    layout: { editable: [{ path: 'density' }], slots: slots.map(slot => ({ ...slot, growMain: slot.grow })) },
+    layout,
   }])
 
   const plan = [
@@ -277,7 +258,7 @@ async function main() {
     return
   }
 
-  writeFileSync(files.view, viewTemplate({ pageKey, label, slots }), 'utf-8')
+  writeFileSync(files.view, viewTemplate({ pageKey, label, layout }), 'utf-8')
   writeFileSync(files.registry, registry)
   writeFileSync(files.router, router)
   writeFileSync(files.design, design)

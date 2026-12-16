@@ -1,11 +1,10 @@
+import { markdownSection } from './markdown-section.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import postcss from 'postcss'
 import { designSources, frontendRoot, sourceParts } from './design-source.mjs'
 
-const START = '<!-- responsive-components:start -->'
-const END = '<!-- responsive-components:end -->'
 const TABLE = '| 文件 | 查询原文（去重） | 行为 / 恢复入口 | 直接消费方 |\n|---|---|---|---|'
 const PENDING = '待补充'
 const normalize = value => value.replace(/\s+/g, ' ').trim()
@@ -23,14 +22,9 @@ export function responsiveQueries(file, source) {
 
 /** 自动字段来自源码，人工语义原样保留；新增项保留待补充状态，不能伪造适配结论。 */
 export function syncResponsiveInventory(document, sources) {
-  if (document.split(START).length !== 2 || document.split(END).length !== 2
-      || document.indexOf(START) > document.indexOf(END)) {
-    throw new Error('响应式清单必须有唯一且有序的 start/end marker')
-  }
-  const begin = document.indexOf(START) + START.length
-  const end = document.indexOf(END)
+  const section = markdownSection(document, 'responsive-components')
   const entries = new Map()
-  const lines = document.slice(begin, end).trim().split('\n')
+  const lines = section.body.trim().split('\n')
   if (lines.slice(0, 2).join('\n') !== TABLE) throw new Error('响应式清单缺少四列表头')
   for (const line of lines.slice(2).filter(line => line.trim())) {
     const row = line.match(/^\| `([^`]+)` \| (.*?) \| (.*?) \| (.*?) \|$/)
@@ -56,7 +50,7 @@ export function syncResponsiveInventory(document, sources) {
     }
     return `| \`${path}\` | ${queries} | ${behavior} | ${consumers} |`
   })
-  const updated = document.slice(0, begin) + `\n\n${TABLE}\n` + rows.join('\n') + '\n\n' + document.slice(end)
+  const updated = section.replaceBody(`\n\n${TABLE}\n` + rows.join('\n') + '\n\n')
   if (updated !== document) violations.unshift('响应式自动字段与源码不一致：运行 npm run docs:responsive')
   return { document: updated, violations }
 }

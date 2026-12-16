@@ -15,15 +15,16 @@ describe('新页面脚手架响应式交付', () => {
     for (const dir of ['scripts', 'src/views', 'src/layout', 'src/router']) {
       mkdirSync(join(frontend, dir), { recursive: true })
     }
+    copyFileSync(join(dirname(SCRIPT), '../src/layout/archetypes.ts'), join(frontend, 'src/layout/archetypes.ts'))
     copyFileSync(SCRIPT, join(frontend, 'scripts/scaffold-page.mjs'))
-    copyFileSync(join(dirname(SCRIPT), 'check-page-index.mjs'), join(frontend, 'scripts/check-page-index.mjs'))
+    for (const dependency of ['check-page-index.mjs', 'markdown-section.mjs']) {
+      copyFileSync(join(dirname(SCRIPT), dependency), join(frontend, 'scripts', dependency))
+    }
     symlinkSync(join(dirname(SCRIPT), '../node_modules'), join(frontend, 'node_modules'), 'dir')
     writeFileSync(join(frontend, 'src/layout/pageRegistry.ts'), `const REGISTRY: unknown[] = [
   { pageKey: 'old', label: '原页面', path: '/old', archetype: 'detail', layout: { editable: [], slots: [] } }
 ]
 export const PAGE_REGISTRY = REGISTRY
-function densityKnob() { return { path: 'density' } }
-function singleColumn() { return {} }
 `)
     writeFileSync(join(frontend, 'src/router/index.ts'), "export const routes = [\n  { path: '/:pathMatch(.*)*', redirect: '/' },\n]\n")
     writeFileSync(join(repo, 'DESIGN.md'), '<!-- page-registry:start -->\n<!-- page-registry:end -->\n')
@@ -34,12 +35,25 @@ function singleColumn() { return {} }
       expect(source).toContain('responsive-review-pending')
       // 删除业务占位后响应式待验收标记仍存在，两个门禁互不替代。
       expect(source.replaceAll('data-scaffold-placeholder', '')).toContain('responsive-review-pending')
-      expect(source).toContain('<LayoutHost :layout="effective">')
+      expect(source).toContain('<LayoutHost :layout="effective" :component-value-of="componentValueOf">')
+      expect(source).toContain('save: saveRemoteUserConfig')
+      for (const prop of ['componentAllowedLayers', 'componentLayerValuesOf']) {
+        expect(source.match(/const drawerConfig = \{([^}]*)\}/)?.[1]).toContain(prop)
+      }
+      expect(source).toContain('class="app-page-title"')
+      expect(source).toContain("import { useMenuPageTitle } from '@/composables/useMenuPageTitle'")
+      expect(source).toContain("useMenuPageTitle({ fallback: '研究页' })")
+      expect(source).toContain('{{ menuPageTitle }}')
+      expect(source).toContain('gap: var(--app-space-3)')
+      expect(source).toContain('AppStateBlock')
+      expect(source).toContain('data-scaffold-placeholder')
+      expect(source).not.toMatch(/\.page-toolbar h1\s*\{[\s\S]*?font-size\s*:/)
+      expect(source).not.toMatch(/\bgap\s*:\s*\d+px/)
       expect(source).toContain('flex-wrap: wrap')
       expect(source).toContain('min-width: 0')
       const registry = readFileSync(join(frontend, 'src/layout/pageRegistry.ts'), 'utf8')
       expect(registry).toContain("responsiveProfile: 'single-column'")
-      expect(registry).toContain('responsive: singleColumn()')
+      expect(registry).toContain('slots.table.minH')
       const routes = readFileSync(join(frontend, 'src/router/index.ts'), 'utf8')
       expect(routes).toContain("name: 'research'")
       expect(routes.indexOf("name: 'research'")).toBeLessThan(routes.indexOf('/:pathMatch'))
@@ -54,9 +68,30 @@ function singleColumn() { return {} }
       expect(() => sync()).toThrow(/docs:pages/)
       sync('--write')
       expect(readFileSync(design, 'utf8')).toBe(generated)
+      const scaffold = (key: string, view: string, ...args: string[]) => {
+        execFileSync(process.execPath, [join(frontend, 'scripts/scaffold-page.mjs'),
+          '--pageKey', key, '--label', '示例', '--archetype', key, '--view', view, ...args], { cwd: frontend })
+        return readFileSync(join(frontend, 'src/views', `${view}.vue`), 'utf8')
+      }
+      const dashboard = scaffold('dashboard', 'DashboardView')
+      expect(dashboard).toContain('<PageSettingsTrigger')
+      expect(dashboard).toContain('<template #chartA>')
+      expect(dashboard).toContain('<template #chartB>')
+      const master = scaffold('master-detail', 'MasterDetailView')
+      expect(master.match(/<template #main>/g)).toHaveLength(1)
+      expect(master).toContain('待接入 list')
+      expect(master).toContain('待接入 detail')
+      const mixed = scaffold('workbench', 'WorkbenchView')
+      expect(mixed).toContain('<template #perf>')
+      expect(mixed).toContain('<template #table>')
+      const custom = scaffold('list', 'CustomListView', '--slots', 'results:data-table:main:grow')
+      expect(custom).toContain('待接入 results')
+      expect(readFileSync(design, 'utf8').split('\n').find(line => line.startsWith('| `list`')))
+        .not.toContain('slots.table.minH')
+      sync()
       for (const invalid of ['', generated + generated, '<!-- page-registry:end --><!-- page-registry:start -->']) {
         writeFileSync(design, invalid)
-        expect(() => sync('--write')).toThrow(/索引标记/)
+        expect(() => sync('--write')).toThrow(/page-registry/)
         expect(readFileSync(design, 'utf8')).toBe(invalid)
       }
     } finally {
