@@ -9,14 +9,14 @@ import AppDetailField from '@/components/AppDetailField.vue'
 import AppDetailFields from '@/components/AppDetailFields.vue'
 import AppDetailSection from '@/components/AppDetailSection.vue'
 /**
- * 系统组件工作区（P4 IA 重构起步，P6 补可视化预览）。
+ * 系统组件工作区。
  *
- * 职责（plan.md §13.2 / requirement §5.7、§5.2）：把代码里的组件能力目录（COMPONENT_CATALOG）
+ * 职责：把代码里的组件能力目录（COMPONENT_CATALOG）
  * 升级为可见的组件清单 + 可视化预览——按类别展示每个组件的尺寸下限、滚动归属、grow/reflow 能力、
  * 专属配置能力、可覆盖范围（来自 componentConfig 受控字段）、以及当前消费该组件的页面/slot；
  * 详情抽屉含 LayoutComponentPreview 的默认/loading/empty/error 四态预览。
  *
- * 边界（§6.3.1）：本页查看组件目录元信息并管理 page/user 字段可覆盖范围。
+ * 边界：本页查看组件目录元信息并管理 page/user 字段可覆盖范围。
  * 组件具体默认值分别在视觉预设、页面布局、页面抽屉对应层编辑。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -224,7 +224,7 @@ const PREVIEW_STATES: { value: ComponentState; label: string }[] = [
   { value: 'empty', label: '空态' },
   { value: 'error', label: '错误' },
 ]
-/** 组件共同特性（所有组件统一具备，requirement §5.2）；与专属特性分列，避免 AI 随意扩字段。 */
+/** 组件共同特性（所有组件统一具备）；与专属特性分列，避免 AI 随意扩字段。 */
 const COMMON_FEATURES = [
   'id / kind / label 标识与显示名',
   'region 区域归属（action / main / overlay）',

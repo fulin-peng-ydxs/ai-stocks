@@ -2,7 +2,7 @@
 
 本文说明环境变量、变量文件、YAML 基线和数据库配置覆盖层的加载顺序、生效边界、环境身份与运行档案，并说明布局和用户偏好的配置来源、存储与作用域。
 
-参考：[测试用户](../multi-tenant-rbac/test-users.md) · [E2E 指南](../e2e-automation/guide.md) · [前端布局实现](frontend-layout.md)。
+参考：[测试用户](../testing/test-users.md) · [E2E 指南](../e2e-automation/guide.md) · [前端布局实现](frontend-layout.md)。
 
 ## 核心技术
 
@@ -72,7 +72,7 @@ flowchart TD
 
 > 邮件 `mail.*` 采用「YAML 安全基线 + 环境变量覆盖」：`config/settings.yaml` 的 `mail` 段默认 `enabled=false`、账号留空（个人/部署账号不入仓库），真实开关与账号由上表 `AI_STOCKS_SMTP_*` 覆盖（`Settings.mail_config()` 叠加），密码只走 `AI_STOCKS_SMTP_PASSWORD`。
 
-[反向代理部署模板](../multi-tenant-rbac/stage1-foundation/deploy-reverse-proxy.md)列出网络隔离和验收条件。`server.trust_forwarded_for`（YAML，默认 `false`）控制是否信任 `X-Forwarded-For` 作为限流键 IP——直连公网时保持 false（用 socket 连接地址，防伪造头绕过 per-IP 限流），仅在可信反代覆盖 XFF 且后端禁止绕过代理直连时置 true。
+[反向代理部署模板](deploy-reverse-proxy.md)列出网络隔离和验收条件。`server.trust_forwarded_for`（YAML，默认 `false`）控制是否信任 `X-Forwarded-For` 作为限流键 IP——直连公网时保持 false（用 socket 连接地址，防伪造头绕过 per-IP 限流），仅在可信反代覆盖 XFF 且后端禁止绕过代理直连时置 true。
 
 > 同花顺 Cookie 的来源优先级保持“环境变量 > 受控文件 > 页面加密配置”。`ths_board.cookie_validity_days` 默认 30 天，仅对具有可靠保存时间的页面配置计算到期提醒；环境变量和文件不伪造到期日。数据源“测试连通”会访问匿名态受限的概念深页验证登录态，明确登录墙记录为失效，网络、限流或上游异常只记录校验失败。脱敏校验结果保存在 `app_config` 内部运行键，Cookie 替换或清除时同步失效旧结论。
 
@@ -123,7 +123,7 @@ flowchart TD
 1. 执行 `./start.sh status`，确认当前 PID 与服务就绪；脚本核对 `/api/health` 的 `status=up`、DuckDB/PG/Redis 状态及可信任务数，不能仅凭 HTTP 200 判断正常。DuckDB 健康探测实际读取 `stock_basic`，避免数据库失效时 `version()` 仍可执行造成误报。存储降级但 PG 任务数可信时，安全停服仍可执行。
 2. 读取 `logs/backend-runtime.json` 的 `pid`、`mode`、`safeEnv.AI_STOCKS_ENV`（兼容 `safeEnv.ENV`）与 `envFile`；PID 必须匹配。档案不存在或 PID 不匹配时标记为未知，不能将历史档案当作当前进程状态。
 3. `.env.local` 是后续命令与启动的配置，不会更新已运行进程；改动会让旧档案的变量文件摘要失配。需要生效时先通过脚本检查并停止空闲服务，再按原启动模式启动，禁止伪造或手工改写运行档案绕过校验；随后重新确认健康、PID 和环境标记。
-4. 需要固定调试账号时，按[测试用户指南](../multi-tenant-rbac/test-users.md#ai-使用指引)检查账号。遇到 `<unset>`，先核对变量文件加载情况。已确认本地用途且目标无冲突时按上文补齐标记、重试，不能直接跳过页面验收。
+4. 需要固定调试账号时，按[测试用户指南](../testing/test-users.md#ai-使用指引)检查账号。遇到 `<unset>`，先核对变量文件加载情况。已确认本地用途且目标无冲突时按上文补齐标记、重试，不能直接跳过页面验收。
 
 调试工具接受的环境别名见[环境变量总表](#2-环境变量总表)。管理员初始密码的例外只接受 `dev/test/local`。环境守卫只核对进程标记，不能识别所有共享或生产数据库。写入前必须另行确认实际连接目标及归属。
 

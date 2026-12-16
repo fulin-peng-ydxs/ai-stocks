@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import ts from 'typescript'
+import { readPages, syncPageIndex } from './check-page-index.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -205,22 +207,27 @@ function routeEntry({ route, pageKey, label, viewFile }) {
 `
 }
 
-function designRow({ pageKey, viewName, label, archetype, slots }) {
-  const components = slots
-    .map((slot) => `${slot.parentId ? 'nested' : slot.region}:\`${slot.component}${slot.grow ? '(growMain)' : ''}\``)
-    .join(' / ')
-  return `| \`${pageKey}\` | \`${viewName}\`（${label}） | \`${archetype}\` | \`density\` 信息密度 | 组件清单：${components}；由 scaffold-page 生成骨架，需补业务内容并完成视口验证 |`
+// 按声明结构定位，不把说明注释当作插入标记。
+function insertEntry(source, name, entry) {
+  const file = ts.createSourceFile('entries.ts', source, ts.ScriptTarget.Latest)
+  const array = file.statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(declaration => declaration.name.getText(file) === name)?.initializer
+  if (!array || !ts.isArrayLiteralExpression(array)) throw new Error(`找不到 ${name} 数组`)
+  if (name === 'routes') {
+    const fallback = array.elements.find(item => ts.isObjectLiteralExpression(item) &&
+      item.properties.some(prop => ts.isPropertyAssignment(prop) && prop.name.getText(file) === 'path'
+        && ts.isStringLiteral(prop.initializer) && prop.initializer.text === '/:pathMatch(.*)*'))
+    if (!fallback) throw new Error('找不到兜底路由')
+    return source.slice(0, fallback.pos) + '\n' + entry.trimEnd() + source.slice(fallback.pos)
+  }
+  const last = array.elements.at(-1)
+  const index = last && !array.elements.hasTrailingComma ? last.end : array.end - 1
+  const prefix = source.slice(0, index).trimEnd() + (index === last?.end ? ',' : '')
+  return prefix + '\n' + entry + source.slice(index)
 }
 
-const DESIGN_REGISTRY_END = '<!-- page-registry:end -->'
-
-function insertBefore(text, marker, insert) {
-  const index = text.indexOf(marker)
-  if (index < 0) throw new Error(`Marker not found: ${marker}`)
-  return `${text.slice(0, index)}${insert}${text.slice(index)}`
-}
-
-function main() {
+async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
     console.log(usage())
@@ -245,18 +252,18 @@ function main() {
   const registrySource = readFileSync(files.registry, 'utf-8')
   const routerSource = readFileSync(files.router, 'utf-8')
   const designSource = readFileSync(files.design, 'utf-8')
-  const designRegistry = designSource.match(
-    /<!-- page-registry:start -->([\s\S]*?)<!-- page-registry:end -->/,
-  )?.[1] ?? ''
-  if (registrySource.includes(`pageKey: '${pageKey}'`)) throw new Error(`pageKey already exists in pageRegistry: ${pageKey}`)
-  if (routerSource.includes(`name: '${pageKey}'`)) throw new Error(`pageKey already exists in router: ${pageKey}`)
-  const designPageKeys = designRegistry
-    .split('\n')
-    .map((line) => line.match(/^\|\s*`([^`]+)`\s*\|/)?.[1])
-    .filter(Boolean)
-  if (designPageKeys.includes(pageKey)) {
-    throw new Error(`pageKey already exists in DESIGN marker: ${pageKey}`)
+  const pages = await readPages(root)
+  if (pages.some(page => page.pageKey === pageKey || page.path === route)) {
+    throw new Error(`重复的 pageKey 或路由: ${pageKey} / ${route}`)
   }
+  if (routerSource.includes(`name: '${pageKey}'`)) throw new Error(`pageKey already exists in router: ${pageKey}`)
+  // 落盘前验证三个目标，避免定位失败时只写入部分文件。
+  const registry = insertEntry(registrySource, 'REGISTRY', registryEntry({ pageKey, label, route, archetype, slots }))
+  const router = insertEntry(routerSource, 'routes', routeEntry({ route, pageKey, label, viewFile }))
+  const design = syncPageIndex(designSource, [...pages, {
+    pageKey, label, path: route, archetype,
+    layout: { editable: [{ path: 'density' }], slots: slots.map(slot => ({ ...slot, growMain: slot.grow })) },
+  }])
 
   const plan = [
     `create ${files.view}`,
@@ -271,22 +278,10 @@ function main() {
   }
 
   writeFileSync(files.view, viewTemplate({ pageKey, label, slots }), 'utf-8')
-  writeFileSync(
-    files.registry,
-    insertBefore(registrySource, ']\n\n// P13 overlay', registryEntry({ pageKey, label, route, archetype, slots })),
-    'utf-8',
-  )
-  writeFileSync(
-    files.router,
-    insertBefore(routerSource, '  // 兜底：未匹配路径', routeEntry({ route, pageKey, label, viewFile })),
-    'utf-8',
-  )
-  writeFileSync(
-    files.design,
-    insertBefore(designSource, DESIGN_REGISTRY_END, `${designRow({ pageKey, viewName, label, archetype, slots })}\n`),
-    'utf-8',
-  )
+  writeFileSync(files.registry, registry)
+  writeFileSync(files.router, router)
+  writeFileSync(files.design, design)
   console.log(plan.join('\n'))
 }
 
-main()
+await main()

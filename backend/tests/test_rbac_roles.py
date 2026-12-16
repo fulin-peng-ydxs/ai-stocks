@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T6：角色管理 API（R11）。
 
-覆盖 §6.6：require_system 守卫(403) / assignable 分流(system 含全部、tenant_admin 读平台下放策略) /
+覆盖：require_system 守卫(403) / assignable 分流(system 含全部、tenant_admin 读平台下放策略) /
 自定义角色 CRUD / 唯一 / 内置保护(不可删) / 超管锁定(不可改/不可授) / 授权保存(全选/清空) /
 system-only 码不可授 / 授权后关联用户 perm_ver 自增(即时失效)。
 

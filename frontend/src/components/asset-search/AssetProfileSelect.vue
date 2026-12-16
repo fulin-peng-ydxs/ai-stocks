@@ -7,7 +7,7 @@ import { vKeyboardActivate } from '@/directives/keyboardActivate'
 // 内置「搜索」入口打开 AssetSearchDrawer；「加载查看」注入会话内临时只读选中项
 // （不进「我的」、切换保留、显式移除、不持久化）；「复制为我的」
 // 成功后刷新「我的」并选中新资产。五页选择器实例统一消费本组件，不允许页面私有同类逻辑。
-// 权限态（§307）：配置 viewPermission 后，无权限角色不渲染搜索入口与复制引导，
+// 权限态：配置 viewPermission 后，无权限角色不渲染搜索入口与复制引导，
 // 不调用 browse（避免 403），抽屉内显示「无权限查看」无权态——不把无权伪装成空态。
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
   browse: (params: AssetBrowseParams) => Promise<AssetBrowseResult>
   copyItem: (item: ProfileSummary) => Promise<AssetCopyResult>
   copyPermission?: string
-  /** 查看（browse）权限码；传入且无权限时不渲染搜索入口与复制引导，抽屉显示无权态（DESIGN 权限态，§307） */
+  /** 查看（browse）权限码；传入且无权限时不渲染搜索入口与复制引导，抽屉显示无权态 */
   viewPermission?: string
   placeholder?: string
   labelMine?: string

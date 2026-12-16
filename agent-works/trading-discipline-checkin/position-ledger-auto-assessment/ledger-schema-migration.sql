@@ -4,7 +4,7 @@
 -- 影响范围：新增三张 PG 私有表，全部主键、外键和幂等键包含租户与用户归属。
 -- 业务重置：单独使用 trade-discipline-reset CLI；须目标指纹、本地环境、停服和 pg_dump 备份。
 -- 回滚：未写新数据时可按修订、日结、账户逆序删表；写入后必须先备份及冻结写入，
--- 不得仅回退旧客户端继续写旧打卡表。历史数据恢复见同目录 plan.md 的实际执行记录。
+-- 不得仅回退旧客户端继续写旧打卡表。恢复条件见 agent-works/architecture/trade-discipline.md「历史重置与恢复」。
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS trade_discipline_account (

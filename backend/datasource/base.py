@@ -1,4 +1,4 @@
-"""数据源抽象接口（SDD §5：屏蔽供应商差异，可插拔 F-DAT-11）。
+"""数据源抽象接口（屏蔽供应商差异，可插拔 F-DAT-11）。
 
 所有适配器（AKShareSource/BaostockSource/…）实现 DataSource 抽象，
 统一返回 pandas DataFrame，列名遵循下方"统一 schema"约定，
@@ -85,7 +85,7 @@ def thread_cancel_scope(check):
             _CANCEL_LOCAL.check = previous
 
 
-# ── 限流 / 重试 装饰器（应对公开接口频率/稳定性限制，需求 §10.1）──
+# ── 限流 / 重试 装饰器（应对公开接口频率/稳定性限制）──
 
 
 def rate_limited(min_interval_sec: float, *, start_to_start: bool = False) -> Callable:

@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T7：菜单管理 API（R12）。
 
-覆盖 §6.7：require_system 守卫(403) / 树读取 / CRUD / code·route 唯一 / 内置保护(不可删) /
+覆盖：require_system 守卫(403) / 树读取 / CRUD / code·route 唯一 / 内置保护(不可删) /
 级联保护(有子节点不可删) / 移动防成环 / 排序 / **删除·可见性变更 → 引用用户 perm_ver 自增**。
 
 真实 PG + Redis + create_app()。菜单变更只失效受影响的非 system 角色用户；为不污染 admin

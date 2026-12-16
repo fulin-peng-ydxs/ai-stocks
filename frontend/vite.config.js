@@ -13,7 +13,7 @@ for (var _i = 0, dependencyPatchFiles_1 = dependencyPatchFiles; _i < dependencyP
     dependencyPatchFingerprint.update(file);
     dependencyPatchFingerprint.update(readFileSync(new URL("./patches/".concat(file), import.meta.url)));
 }
-// 开发期把 /api 转发到 FastAPI（SDD §13.2）
+// 开发期把 /api 转发到 FastAPI
 export default defineConfig({
     plugins: [vue()],
     resolve: {

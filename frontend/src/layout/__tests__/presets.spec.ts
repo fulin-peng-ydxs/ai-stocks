@@ -28,7 +28,7 @@ function luminance(hex: string): number {
   return 0.299 * r + 0.587 * g + 0.114 * b
 }
 
-describe('布局风格预设（M2 / M9 双模式）', () => {
+describe('布局风格预设', () => {
   it('颜色工具统一计算 WCAG 对比度并对非法颜色 fail-closed', () => {
     expect(contrastRatioFromHex('#000000', '#ffffff')).toBeCloseTo(21)
     expect(contrastRatioFromHex('#ffffff', '#ffffff')).toBe(1)
@@ -76,7 +76,7 @@ describe('布局风格预设（M2 / M9 双模式）', () => {
     }
   })
 
-  it('每套预设的白天底色明显亮于夜间底色（M9：两模式真实区分）', () => {
+  it('每套预设的白天底色明显亮于夜间底色', () => {
     for (const preset of Object.values(LAYOUT_PRESETS)) {
       const light = luminance(preset.tokens.light.pageBg)
       const dark = luminance(preset.tokens.dark.pageBg)

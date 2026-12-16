@@ -2,12 +2,12 @@
 
 独立普通类（不继承 `DataSource`、不进 `_source_for` 选源链）——同花顺板块取数是关系型数据
 （板块字典/成分股多对多/板块指数/资金流），与 `DataSource` 的「个股时间序列」抽象职责不同，
-此口径承接 research.md 附录《同花顺板块适配器封装决策》与 requirement-closure.md §189 已确认决策。
+采集边界见 agent-works/architecture/board-collection.md。
 
 直连同花顺 `q.10jqka.com.cn` / `data.10jqka.com.cn` / `d.10jqka.com.cn`，不调用 akshare 板块公开函数；
 仅复用 akshare 打包的 `ths.js`（反爬 v cookie 生成脚本，经 `py_mini_racer` 执行）与其 URL/参数形态。
 
-取数要点（research.md §2/§5.4 实测）：
+取数要点：
 - 请求必须带 v cookie（概念/行业详情页 AJAX），否则 401；`data.*` 资金流用 `hexin-v` 头。
 - 翻页是路径参数 `page/N/ajax/1/`，不是 URL query；每页行数不固定（概念 10/行业 20），
   用「该页无行」终止翻页，并做页码上限护栏。
@@ -314,7 +314,7 @@ class ThsBoardSource:
     def get_board_members(self, code: str, board_type: str = "concept") -> dict:
         """板块成分股：分页取详情页 AJAX 表格全部成分股。
 
-        排序参数敏感（research.md §2）：无排序参数与 `field/199112/order/desc` 两种请求都试，
+        排序参数敏感：无排序参数与 `field/199112/order/desc` 两种请求都试，
         取代码集合的并集（避免某一种被源端少返回）。
         **翻页限制（2026-08-09 实测，登录态可解除）**：无登录态时详情页翻页第 6 页起必返回登录墙
         （HTTP 200 但内容为 `upass...login` 跳转壳，单发第 6 页同样命中），单板块最多稳定取 5 页

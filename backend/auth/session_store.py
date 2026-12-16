@@ -3,7 +3,7 @@
 覆盖：token 黑名单 / perm_ver 缓存 / 登录失败计数+锁定 / 验证码（图形·邮箱）/ 接口限流。
 键前缀统一 `auth:*`、`rl:*`，**一律设 TTL** 防无限增长。
 
-降级语义（评审 P1，见 plan §10.2）：
+降级语义：
 - **鉴权关键**（黑名单、perm_ver 缓存读取）Redis 不可用 → 异常上抛（redis.RedisError/StorageError），
   由上层（中间件）**fail-closed 拒绝**（保 token 吊销 / 权限失效语义），绝不静默放行。
 - **限流** `rate_limit_ok` Redis 不可用 → **fail-open 放行 + 告警**（防滥用非安全闸，避免抖动锁死全站）。

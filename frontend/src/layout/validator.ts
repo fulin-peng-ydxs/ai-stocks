@@ -1,14 +1,14 @@
 /**
- * 布局约束校验器（M1 核心）——把规范的「可执行规则」从 prose 变成机制性强制。
+ * 布局声明校验器。
  *
- * 职责边界（见 plan.md 决策 c）：本校验器只覆盖 **schema 层可判定** 的规则：
- *   - 原型/组件合法性、组件最低尺寸与理想高度关系（规范 §3）
- *   - 主表唯一（growMain）、滚动轴唯一（规范 §6）
- *   - 操作区一致性（规范 §1）
- *   - 重排多列三条件 + 断点合法性（规范 §5）
+ * 职责边界：本校验器只覆盖 **schema 层可判定** 的规则：
+ *   - 原型/组件合法性、组件最低尺寸与理想高度关系
+ *   - 主表唯一（growMain）、滚动轴唯一
+ *   - 操作区一致性
+ *   - 重排多列三条件 + 断点合法性
  *   - 布局旋钮 path 真实性与取值域（L2「可改不能乱改」）
- * 而 **CSS/DOM 层** 的红线（100vh 硬编码、teleport+scoped 陷阱、真实渲染的单滚动轴，规范 §9）
- * 由 M2 渲染器「由构造即合规」保证，不在此处判定。
+ * 而 **CSS/DOM 层** 的红线（100vh 硬编码、teleport+scoped 陷阱、真实渲染的单滚动轴）
+ * 由布局宿主、契约测试和浏览器实测共同验证。
  *
  * 三处复用：开发期单测（本目录 __tests__）、运行期用户改配置、CI 构建。
  */
@@ -74,7 +74,7 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
       continue
     }
 
-    // 4. 显式最低尺寸不得低于组件目录下限（规范 §3：不能把组件压到不可用）
+    // 4. 显式最低尺寸不得低于组件目录下限（不能把组件压到不可用）
     if (slot.minW != null && slot.minW < meta.minW) {
       push('error', 'slot.minW.below', `${slot.id} 最低宽 ${slot.minW} 低于 ${meta.label} 下限 ${meta.minW}`, slot.id)
     }
@@ -142,7 +142,7 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
     }
   }
 
-  // 5b. 主内容区至多一个 growMain（规范 §1：富余空间交给一个主表/主图）
+  // 5b. 主内容区至多一个 growMain（富余空间交给一个主表/主图）
   const growCount = mainSlots.filter((s) => s.growMain).length
   if (growCount > 1) {
     push('error', 'growMain.multiple', `主内容区出现 ${growCount} 个 growMain，至多允许 1 个`)
@@ -153,7 +153,7 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
     push('error', 'list.growMain.required', `列表页必须且只能声明 1 个顶层 growMain，当前为 ${growCount} 个`)
   }
 
-  // 6. 滚动轴唯一（规范 §6）：同一 region 内至多一个「整区滚动」(scroll=region)。仅看顶层 slot，嵌套滚动由父组件自理。
+  // 6. 滚动轴唯一：同一 region 内至多一个「整区滚动」(scroll=region)。仅看顶层 slot，嵌套滚动由父组件自理。
   for (const region of ['action', 'main'] as const) {
     const regionScroll = layout.slots.filter(
       (s) => s.region === region && !s.parentId && (s.scroll ?? COMPONENT_CATALOG[s.component]?.defaultScroll) === 'region',
@@ -163,7 +163,7 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
     }
   }
 
-  // 7. 操作区一致性（规范 §1）
+  // 7. 操作区一致性
   if (!layout.hasActionRegion && actionSlots.length) {
     push('error', 'action.region.unexpected', `hasActionRegion=false 时不应有操作区组件（${actionSlots.map((s) => s.id).join(',')}）`)
   }
@@ -174,7 +174,7 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
     push('error', 'main.region.empty', '缺少主内容区组件')
   }
 
-  // 8 + 9 + 10. 响应式断点与重排三条件（规范 §5）
+  // 8 + 9 + 10. 响应式断点与重排三条件
   validateResponsive(layout, mainSlots, push)
 
   // 11. 可编辑白名单
@@ -224,7 +224,7 @@ function validateResponsive(
     push('error', 'reflow.nonReflowable', `${COMPONENT_CATALOG[s.component]?.label}(${s.id}) 有强阅读顺序/为大表，不可参与重排多列`, s.id)
   }
 
-  // 9b. 单组件重排无意义（规范 §5「单个大表不要重排」）
+  // 9b. 单组件重排无意义
   if (mainSlots.length < 2) {
     push('warn', 'reflow.singleSlot', '主内容区只有一个组件，重排多列无意义')
   }

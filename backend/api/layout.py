@@ -1,4 +1,4 @@
-"""可配置布局系统 API（agent-works/configurable-layout-system M4）。"""
+"""可配置布局系统 API（agent-works/architecture/frontend-layout.md）。"""
 
 from __future__ import annotations
 

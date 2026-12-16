@@ -1,4 +1,4 @@
-"""评分榜单 API（SDD §12，T-M3-8）：某日评分结果与分页查询。"""
+"""评分榜单 API：某日评分结果与分页查询。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _current_user_stock_groups(c, pg, codes: list[str]) -> dict[str, list[dict]]
 def _board_by_profile(c, run_date: date, top: int, profile_ref_or_id: str) -> ApiResponse:
     """用评分方案对某日全市场打分排序（与回测 _decision_data 同口径）。
 
-    走评分快照层（§10.1）：命中且未失效→用缓存；否则惰性重算落库。
+    走评分快照层：命中且未失效→用缓存；否则惰性重算落库。
     """
     from backend.scoring.score_profile import ScoreProfileRepo
     from backend.scoring.snapshot import ScoreSnapshotRepo

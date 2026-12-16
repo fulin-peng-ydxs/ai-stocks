@@ -114,7 +114,7 @@ const STOCK_STATUS_OPTIONS = [
 ]
 const STOCK_STATUS_VALUES = STOCK_STATUS_OPTIONS.map((item) => item.value)
 // 默认视图与默认筛选属业务态偏好，保留 usePageSettings；
-// 普通列表的默认排序、每页条数、列显隐迁入组件配置层 table slot（plan.md §13.3）。
+// 普通列表的默认排序、每页条数、列显隐迁入组件配置层 table slot。
 // 分组视图为另一套列集，P7 已建模为独立可寻址 groupTable slot 并迁入组件配置层（见下 groupColVisible）。
 const stocksDefaults = {
   defaultView: 'group' as 'list' | 'group',

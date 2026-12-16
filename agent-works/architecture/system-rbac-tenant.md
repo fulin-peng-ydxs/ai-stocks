@@ -2,7 +2,7 @@
 
 认证、菜单与功能点、角色授权、租户状态和用户资产归属统一由后端校验。本文说明登录会话、授权与隔离机制，以及新页面和功能的权限接入。
 
-参考：[环境配置](environment-configuration.md) · [测试用户](../multi-tenant-rbac/test-users.md) · [设计规范](../../DESIGN.md) · [项目命令与服务保护](../../AGENTS.md)。
+参考：[环境配置](environment-configuration.md) · [测试用户](../testing/test-users.md) · [设计规范](../../DESIGN.md) · [项目命令与服务保护](../../AGENTS.md)。
 
 ## 核心技术
 

@@ -139,7 +139,7 @@ const drawerConfig = { knobs: layoutKnobs, valueOf, sourceOf, setKnob, component
 
 // 三阶段共用同一布局：body 槽统一走默认成长区（grow 策略）。
 // grow 容器是视口高 + overflow:auto——余量足够时由收尾块（历史表/成交明细/复盘卡）吃满剩余高度，
-// 余量不足时整个主内容区滚动兜底，无需按阶段区分滚动归属（DESIGN §5.4）。
+// 余量不足时整个主内容区滚动兜底，无需按阶段区分滚动归属（DESIGN §5.3）。
 const mainLayout = computed<PageLayout>(() => trainingEffective.value)
 
 const {
@@ -1135,7 +1135,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 /* 成交明细：长列表走内部滚动（上限 240px，AppDataTable max-height prop），避免撑爆整页；低于上限时随内容自适应高度。 */
 .round-trades { margin-top: 10px; }
 /* 整局复盘：收尾块吃富余空间（视口剩余 > 内容自然高时填满复盘卡，不再固定矮）；
-   余量不足时靠 min-height 保住可用区，由 result-body 整区滚动兜底（DESIGN §5.4 阶梯）。 */
+   余量不足时靠 min-height 保住可用区，由 result-body 整区滚动兜底（DESIGN §5.3）。 */
 .review-card { flex: 1 1 auto; min-height: 200px; display: flex; flex-direction: column; }
 .review-card :deep(.el-textarea__inner) { resize: vertical; }
 .review-actions { margin-top: 10px; text-align: right; flex: 0 0 auto; }

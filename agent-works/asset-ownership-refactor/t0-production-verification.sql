@@ -2,7 +2,7 @@
 -- 用途：在生产 PG 上以只读方式核实三类预设的 owner/is_preset/visibility 分布，
 --       确认 R14 严格条件（is_preset AND visibility='public' AND 平台槽）命中数量，
 --       并探针「is_preset 但非平台槽 / 非 public」是否存在泄露风险。
--- 口径：与 plan §6.0 本地/dev 核验一致（GROUP BY is_preset,visibility + 平台槽严格命中/泄露探针）。
+-- 口径：与本地开发环境核验一致（GROUP BY is_preset,visibility + 平台槽严格命中/泄露探针）。
 -- 平台槽：PUBLIC_BOARD_OWNER = ('default','admin')（backend/storage/pg_ddl.py）。
 -- 执行：psql "<生产连接串>" -f t0-production-verification.sql   （纯 SELECT，只读，不写库）
 

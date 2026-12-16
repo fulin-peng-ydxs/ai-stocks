@@ -1,4 +1,4 @@
-"""盘感训练 API（agent-works/market-sense-training/）。
+"""盘感训练 API（agent-works/architecture/market-sense-training.md）。
 
 盲测 + 逐日揭示 + T+1 真实撮合的手动交易训练。端点见各路由。
 防作弊：running 态返回的视图均经服务层脱敏（无未来 K 线、无真实 code/name/日期）。

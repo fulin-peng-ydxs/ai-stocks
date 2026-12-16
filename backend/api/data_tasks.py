@@ -1,4 +1,4 @@
-"""数据管理异步任务 API（SDD §10，M2.6 + M2.8-B）。
+"""数据管理异步任务 API。
 
 - POST /api/data/tasks            创建异步任务，立即返回 task_id（同类写任务并发 → 409）。
 - GET  /api/data/tasks            近期任务列表（可按 status 过滤）。

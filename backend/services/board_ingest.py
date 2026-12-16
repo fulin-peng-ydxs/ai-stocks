@@ -1,6 +1,6 @@
-"""板块概念数据采集服务（板块概念需求 R1-R4，agent-works/concept-industry-board/）。
+"""板块概念数据采集服务（agent-works/architecture/board-collection.md）。
 
-编排逻辑（承接 plan §6.4 T4）：
+编排逻辑：
 1. 字典：概念/行业字典 upsert，补齐路径 code 与 App clid 双代码映射，能力字段收口。
 2. 成分快照（只进不出）：逐板块 `ThsBoardSource.get_board_members` → 完整性判定（完整才落库）
    → 完整快照 INSERT ON CONFLICT DO NOTHING（(board_code, code) 单行累积，不删除不 diff）

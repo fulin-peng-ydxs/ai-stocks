@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import AppScrollArea from '@/components/AppScrollArea.vue'
 /**
- * 布局宿主（M2 核心）：消费一份已校验的 PageLayout，产出 .v-page 外壳 + 操作区（固定）+ 主内容区，
+ * 布局宿主：消费一份已校验的 PageLayout，产出 .v-page 外壳 + 操作区（固定）+ 主内容区，
  * 并按规范自动选择主内容区策略（grow / 整区滚动 / 混合成长区 / 重排多列）。
  *
  * 「由构造即合规」：页面只用具名插槽（slot.id）填内容、声明 schema，
- * 不再手写页面外壳、成长区或视口高度——CSS/DOM 层红线（规范 §9）由本宿主统一兜住。
+ * 不再手写页面外壳、成长区或视口高度——CSS/DOM 层红线由本宿主统一兜住。
  * 开发期对传入布局做 assertLayout，不合规立即抛错（生产构建自动剔除该断言）。
  */
 import { computed, provide, reactive, ref } from 'vue'
@@ -34,7 +34,7 @@ const mainSlots = computed(() => props.layout.slots.filter((s) => s.region === '
 
 const effScroll = (s: SlotSpec): ScrollOwnership => s.scroll ?? COMPONENT_CATALOG[s.component]?.defaultScroll ?? 'none'
 
-/** 主内容区策略（对齐规范 §8 三选一 + §5 重排）。 */
+/** 主内容区策略（见 DESIGN.md §5.3）。 */
 type MainStrategy = 'grow' | 'scroll' | 'mixed' | 'columns'
 const mainStrategy = computed<MainStrategy>(() => {
   const slots = mainSlots.value

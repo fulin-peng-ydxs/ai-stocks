@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T1：权限数据模型 + seed 验证。
 
-覆盖 §6.1 完成标准：6 表就绪、内置角色/菜单树/功能点 seed、FK 删除策略、默认授权、
+覆盖：6 表就绪、内置角色/菜单树/功能点 seed、FK 删除策略、默认授权、
 存量用户按 role_code 补 sys_user_role、幂等复跑不增行。
 
 统一用真实 PG（pg fixture 已 init_pg_db + seed）；断言针对 seeded 内置数据（按 code/is_builtin

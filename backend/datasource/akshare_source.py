@@ -1,4 +1,4 @@
-"""AKShare 数据源适配器（SDD §5）。
+"""AKShare 数据源适配器。
 
 ⚠️ 实测发现（2026-05-31 探针）：
 东财系接口（stock_zh_a_hist / index_zh_a_hist / stock_individual_info_em，

@@ -1,4 +1,4 @@
-"""买卖指标方案 API（v2.0 §6，M2.3）——CRUD + 版本 + 条件试算预览。"""
+"""买卖指标方案 API——CRUD + 版本 + 条件试算预览。"""
 
 from __future__ import annotations
 

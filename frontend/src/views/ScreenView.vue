@@ -93,7 +93,7 @@ const pageErrorRequest: AppRequestConfig = { skipGlobalError: true }
 
 const route = useRoute()
 const settingsOpen = ref(false)
-// 排除 ST、AST 预览属业务态偏好，保留 usePageSettings；结果排序与列显隐迁入组件配置层（plan.md §13.3）。
+// 排除 ST、AST 预览属业务态偏好，保留 usePageSettings；结果排序与列显隐迁入组件配置层。
 const screenDefaults = {
   excludeSt: true,
   astExpanded: false,
@@ -406,7 +406,7 @@ function onScreenReady(list: ProfileSummary[]) {
   if (list.length && !curRef.value) onScreenSelect(list[0].profile_ref || list[0].id)
   else if (!list.length && !curRef.value) enterNewSession()
 }
-// 「加载查看」（R5/§7.0）：注入临时只读项 → 页面级载入编辑器只读展示（seq 守卫 + 失败回滚）
+// 「加载查看」：注入临时只读项 → 页面级载入编辑器只读展示（seq 守卫 + 失败回滚）
 function onScreenLoaded(item: ProfileSummary) {
   onScreenSelect(item.profile_ref || item.id)
 }

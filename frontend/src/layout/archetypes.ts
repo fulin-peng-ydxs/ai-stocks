@@ -1,5 +1,5 @@
 /**
- * 布局原型预设注册表（规范 §4 A~G）。
+ * 布局原型预设注册表（见 DESIGN.md §5.2）。
  *
  * 开发期按业务从这里选一个原型作为页面布局的起点（用户确认后落为该页默认 PageLayout）。
  * 每个预设都是「开箱即合规」的：直接交给 validator.validateLayout 不应产生 error。
@@ -7,7 +7,7 @@
  */
 import type { Archetype, PageLayout } from './schema'
 
-/** 标准重排断点：窄屏单列 → 1024 两列 → 1440 三列（规范 §5 推荐）。 */
+/** 标准重排断点：窄屏单列 → 1024 两列 → 1440 三列。 */
 const REFLOW_BREAKPOINTS = [
   { minWidth: 0, columns: 1 },
   { minWidth: 1024, columns: 2 },

@@ -11,9 +11,9 @@ import AppTableColumn from '@/components/AppTableColumn.vue'
 import AppDataTable from '@/components/AppDataTable.vue'
 import AppDetailDrawer from '@/components/AppDetailDrawer.vue'
 /**
- * 视觉预设工作区（P4 布局平台 IA 重构）。
+ * 视觉预设工作区。
  *
- * 职责（plan.md §13.2）：管理全局视觉预设、token 与启停状态，
+ * 职责：管理全局视觉预设、token 与启停状态，
  * 以及预设维度的导入导出。页面/用户配置与校验报告归「页面布局」工作区，组件目录归「系统组件」。
  * 由原单页 LayoutConfigView 的「视觉预设 + 导入导出(预设部分)」迁移而来，能力不丢失。
  */
@@ -158,7 +158,7 @@ async function reloadPresets() {
     if (!presets.value.some((p) => p.key === selectedPresetKey.value)) {
       selectedPresetKey.value = presets.value[0]?.key ?? 'balanced'
     }
-    // 同步运行时：让预设编辑/启停/导入即时驱动外观（P11 运行时打通）。
+    // 同步运行时：让预设编辑/启停/导入即时驱动外观。
     setRuntimePresetSources(presets.value)
   } catch (error) {
     loadError.value = getErrorMessage(error, '视觉预设加载失败')

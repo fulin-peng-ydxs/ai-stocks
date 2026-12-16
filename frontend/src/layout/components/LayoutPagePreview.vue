@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { formatNumber } from '@/utils/numberFormat'
 /**
- * 页面布局工作台 · 结构示意预览（P5 / M8-C）。
+ * 页面布局工作台 · 结构示意预览。
  *
  * 不挂载真实业务组件，而是按 PageLayout schema 渲染**结构示意图**：操作区 + 主内容区（按设备档位
  * 计算列数与退化路径）+ overlay/嵌套对象清单。每个 slot 盒子展示组件种类、滚动归属、grow/重排能力、
- * 最低尺寸；点击 slot 查看其能力详情（聚焦）。契合需求 §5.7「优先占位、不依赖真实接口」。
+ * 最低尺寸；点击 slot 查看其能力详情（聚焦）。
  *
- * 设备档位与响应式策略命名见 plan.md §17.3。当前列数由 layout.responsive.breakpoints 推导
+ * 设备档位与响应式策略命名见 responsive.ts。当前列数由 layout.responsive.breakpoints 推导
  * （多数页面 single-column，故各档恒为 1 列；dashboard 类重排页会在大档位显示多列）。
  */
 import { computed, ref } from 'vue'
@@ -18,13 +18,13 @@ import type { ResponsiveProfile } from '../pageRegistry'
 import type { PageLayout, ScrollOwnership, SlotSpec } from '../schema'
 
 const props = defineProps<{ layout: PageLayout; profile: ResponsiveProfile }>()
-// 点击 slot 时通知父级（页面布局工作台据此把右侧配置面板聚焦到该组件，实现"点击预览即配置"，Q5）。
+// 点击 slot 时通知父级（页面布局工作台据此把右侧配置面板聚焦到该组件，实现"点击预览即配置"）。
 const emit = defineEmits<{ 'focus-slot': [slotId: string] }>()
 
 const tier = ref<DeviceTier['key']>('laptop')
 const currentTier = computed(() => DEVICE_TIERS.find((t) => t.key === tier.value)!)
 
-/** 响应式摘要（P8）：策略命名/说明 + 三档列数 + 可重排/不可重排大表大图 slot 分类。 */
+/** 响应式摘要：策略命名/说明 + 三档列数 + 可重排/不可重排大表大图 slot 分类。 */
 const summary = computed(() => describeResponsive(props.layout, props.profile))
 
 const SCROLL_LABELS: Record<ScrollOwnership, string> = {

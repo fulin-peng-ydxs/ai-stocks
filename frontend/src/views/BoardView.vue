@@ -288,7 +288,7 @@ function onProfilesLoadFailed(message: string) {
   error.value = message
   loading.value = false
 }
-// 复制成功（P2-2）：组件回写完整 summary，并入 profiles 使 curProfile（标题/导出/榜单参数）可解析
+// 复制成功：组件回写完整 summary，并入 profiles 使 curProfile（标题/导出/榜单参数）可解析
 function onProfileCopied(item: ProfileSummary) {
   const summary = item as ScoreProfileSummary
   if (!profiles.value.some((p) => profileKey(p) === profileKey(summary))) {

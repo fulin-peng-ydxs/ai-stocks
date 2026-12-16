@@ -1330,7 +1330,7 @@ button.topbar-status:focus-visible {
   font-size: var(--app-font-size-caption);
   color: var(--page-settings-text-muted);
 }
-/* 明暗模式分段控件的内联状态图形：日=冷白亮蓝、夜=深蓝、系统=半明半暗（DESIGN.md §39）。 */
+/* 明暗模式分段控件的内联状态图形：日=冷白亮蓝、夜=深蓝、系统=半明半暗。 */
 .mode-orb {
   width: 16px;
   height: 16px;

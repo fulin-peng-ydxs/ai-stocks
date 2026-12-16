@@ -1,6 +1,6 @@
 import { FULL_SOURCE_AUDIT_TIMEOUT_MS } from './helpers/fullSourceAudit'
 /**
- * 页面注册表完整性（P0/P1）——保证 pageRegistry 作为单一事实源始终自洽：
+ * 页面注册表完整性——保证 pageRegistry 作为单一事实源始终自洽：
  * 每个登记布局都过校验器、pageKey 自洽、无重复、editable 路径合法、getPageLayout 返回深拷贝。
  */
 import { describe, expect, it } from 'vitest'
@@ -653,7 +653,7 @@ describe('页面注册表完整性', () => {
     ]))
   })
 
-  it('阶段五平台能力页已登记到布局系统', () => {
+  it('平台能力页已登记到布局系统', () => {
     expect(getPageEntry('audit-log')?.path).toBe('/system/audit')
     expect(getPageEntry('audit-log')?.archetype).toBe('list')
     expect(getPageLayout('audit-log').slots.map((slot) => slot.id)).toEqual(
@@ -807,8 +807,8 @@ describe('页面注册表完整性', () => {
   }, FULL_SOURCE_AUDIT_TIMEOUT_MS)
 })
 
-// P4「系统组件」工作区依赖：组件消费关系查询 + 组件配置登记一致性。
-describe('组件消费关系与配置一致性（P4）', () => {
+// 「系统组件」工作区依赖：组件消费关系查询 + 组件配置登记一致性。
+describe('组件消费关系与配置一致性', () => {
   it('listComponentUsage 命中真实消费页面，未消费组件返回空', () => {
     const tableUsers = listComponentUsage('data-table').map((u) => u.pageKey)
     expect(tableUsers).toEqual(expect.arrayContaining(['data-quality']))

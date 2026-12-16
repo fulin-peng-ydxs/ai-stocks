@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T4：require_perm / require_system 守卫。
 
-覆盖 §6.4：system 恒过 / 授权码过 / 无授权 403 / 无上下文 401 / system-only 非 system 403。
+覆盖：system 恒过 / 授权码过 / 无授权 403 / 无上下文 401 / system-only 非 system 403。
 纯上下文单测（不依赖 PG/Redis）：直接 set_context 后调用依赖可调用体。
 """
 

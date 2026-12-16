@@ -243,7 +243,7 @@ def summarize_backtest_row(
 ) -> dict[str, Any]:
     """回测浏览专用 summary：回测无 name/version/is_preset/updated_at，字段独立于方案类。
 
-    字段清单对齐计划 §4.2：id/kind/date_start/date_end/status/created_at/finished_at
+    字段清单：id/kind/date_start/date_end/status/created_at/finished_at
     /visibility/source/readonly/owner_label + run_ref；并透传三类引用方案名供关键字/展示，
     owner 全程脱敏（decorate_asset_row 不回显 tenant_id/owner_user_id）。
     """
@@ -294,7 +294,7 @@ def visible_params(*, tenant_id: str, owner_user_id: str) -> list[str]:
     return [tenant_id, owner_user_id, tenant_id]
 
 
-# ── 四来源互斥取数口径（R3/R5/R14，计划 §4.1）──────────────────────
+# ── 四来源互斥取数口径──────────────────────
 # 搜索弹窗把可见资产切成互斥的四段来源，供下拉（mine）与浏览（preset/tenant/public）复用同一口径：
 #   mine   ：纯 owner，下拉只加载自己的非平台预设资产。
 #   preset ：系统内置段，严格 is_preset AND public AND 平台槽（PUBLIC_BOARD_OWNER），永不泄露 private。

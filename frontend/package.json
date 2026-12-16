@@ -30,6 +30,7 @@
     "check:contracts": "node scripts/check-design-contracts.mjs",
     "check:consistency": "node scripts/check-design-consistency.mjs",
     "audit:style-reuse": "node scripts/check-design-consistency.mjs --reuse-candidates",
+    "docs:pages": "node scripts/check-page-index.mjs --write",
     "docs:responsive": "node scripts/check-responsive-inventory.mjs --write",
     "check:responsive": "node scripts/check-responsive-inventory.mjs",
     "check:contracts:docs": "node scripts/check-design-contracts.mjs --docs",

@@ -1,4 +1,4 @@
-"""筛选方案 CRUD + 运行筛选 API（SDD §12，T-M3-8）。"""
+"""筛选方案 CRUD + 运行筛选 API。"""
 
 from __future__ import annotations
 

@@ -4,7 +4,7 @@
 
 参考：
 
-- [项目命令与环境识别](../../AGENTS.md) · [环境配置](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](../multi-tenant-rbac/test-users.md)
+- [项目命令与环境识别](../../AGENTS.md) · [环境配置](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](test-users.md)
 - [设计规则](../../DESIGN.md) · [页面实施模板](../configurable-layout-system/page-template.md) · [布局运行机制](../architecture/frontend-layout.md) · [显示比例策略](../configurable-layout-system/display-scale-policy.md)
 - [E2E 准入与生命周期](../e2e-automation/guide.md)
 - [菜单与权限接入](../architecture/system-rbac-tenant.md#新页面接入菜单和权限) · [数据目录](../architecture/data-management.md) · [任务运行态](../architecture/task-runtime.md) · [个股采集](../architecture/stock-collection.md) · [板块采集](../architecture/board-collection.md)
@@ -35,6 +35,7 @@
 
 | 设计规则与共享入口 | 自动检查与正反例 | 持续执行及页面边界 |
 | --- | --- | --- |
+| [页面索引](../../DESIGN.md#9-页面登记索引) | `check-page-index.mjs` 比对完整生成块，`scaffoldPage.spec.ts` 验证新增、漂移、修复及异常标记 | `check:design` 与前端 CI，`pageRegistry.spec.ts` 独立核对路由、页面键、原型和组件。同步见[页面模板](../configurable-layout-system/page-template.md#5-页面索引同步) |
 | 同行布局、间距与对齐 | `check-control-rows.mjs` 调用 `check-inline-alignment.mjs`，正反例见 `control-row-consumers.spec.ts` | `check:design` 和常用前端 CI。扫描 Vue 模板、静态样式表和可解析的行内声明，结合 [同行布局基础规范](../../DESIGN.md#同行布局基础规范) 实测换行、动态内容与可见性变化 |
 | 导航方向与命令 | `check-design-contracts.mjs::auditButtonKinds`、`design-contract-gates.spec.ts`、`DataMetricCard.spec.ts` | `check:design` 与前端测试；按 DESIGN 核实点击后的实际页面、页内定位、动态去向和表格例外 |
 | 标题名称/说明分离 | `check-design-consistency.mjs::auditHeadings`、`design-consistency.spec.ts` / `design-consistency-regressions.spec.ts`、`StockChartPanelHeader.spec.ts` | `check:design` / 常用 CI；运行时菜单或接口标题仍需实际页面核对 |
@@ -57,7 +58,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 | 机制 / 入口 | 实际覆盖 | 不能替代的证据 |
 |---|---|---|
-| `npm run check:design` | 本地源码的字体、CSS 变量、表头、设置结构、关闭控件、提示、滚动条、边框、操作行、数值、设计契约、标题/间距/动效/主按钮/日期消费及响应式登记扫描 | 未编码的语义规则、运行时行为与真实呈现 |
+| `npm run check:design` | 页面索引、字体、CSS 变量、表头、设置结构、关闭控件、提示、滚动条、边框、操作行、数值、设计契约、标题/间距/动效/主按钮/日期消费及响应式登记扫描 | 未编码的语义规则、运行时行为与真实呈现 |
 | `npm test -- <测试文件>` | `pretest` 自动执行静态门禁，再运行指定 Vitest；纯逻辑用 node，真实组件装配可用 jsdom | 类型检查、真实浏览器几何及后端闭环；`npm test` 无过滤时才运行全量 Vitest |
 | `python -m pytest backend/tests/test_xxx.py::test_name -q` | 指定领域、服务、API 或存储测试；依据用例判断真实存储、内存库及 Mock 边界 | 未覆盖的真实入口、外部来源及代表性规模；全量入口为 `python -m pytest backend/tests/ -q`，不默认执行 |
 | `python -m backend.cli verify-catalog` | 双库物理发现、表/字段业务元数据、归属/来源/关系及质量/鲜活度策略契约；表新增或修改时合并前必跑 | 数据值正确性和业务结果 |
@@ -80,7 +81,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 | 变更类型 | 必须同步维护 | 必须验证 |
 |---|---|---|
-| 纯文档 / 规范重构 | 有效规则、条件与例外、引用、示例和机器读取契约（frontmatter、字体 token、`page-registry` / `design-contracts` 区块）；独有要求迁入对应正文，重复要求保留一处 | 差异与语义对照、路径/锚点、代表性任务走读；影响解析时执行对应契约测试，不启动无关后端或页面验收 |
+| 纯文档 / 规范重构 | 有效规则、条件与例外、引用、示例和机器读取契约（frontmatter、字体 token、`page-registry` / `design-contracts` 区块）；独有要求迁入对应正文，重复要求保留一处 | 差异与语义对照、路径/锚点、[归档引用检查](../architecture/continuous-integration.md#归档引用检查)、代表性任务走读；影响解析时执行对应契约测试，不启动无关后端或页面验收 |
 | CI 编排 / 测试归属 | 按 [CI 专题](../architecture/continuous-integration.md#接入扩展与变更影响) 维护登记、执行机制和生成表；本指南保留本地验证选择 | 按该专题验证受影响执行器、分流和结果判据 |
 | 后端领域 / 业务规则 | 领域实现、共享入口、上下游消费者、相应架构事实与测试 | 定向服务/领域测试；数据口径、防未来函数、回测撮合等覆盖正常、边界和失败；必要时代表性真实入口及回读 |
 | API / 权限 / 租户资产 | 路由守卫、资源 seed/SQL、默认角色决策、前端权限消费、归属条件与 RBAC 文档 | 路由扫描；请求真实受控入口验证最小权限/无权/fail-closed、跨用户/租户隔离、输入及异常映射、写后回读和下游消费；不能只检查按钮隐藏 |
@@ -89,7 +90,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 | 前后端新增 / 改动业务链路 | 实际入口、输入契约、处理、结果、上下游、页面状态及对应事实文档 | 跨层业务变更合并受影响项，沿真实入口→处理→结果/终态→回读及页面反馈验证；写功能覆盖保存及失败恢复，只读功能核对查询与消费结果；局部纯逻辑/呈现变更由下方基础行选择验证，不强行执行无关写任务 |
 | 前端逻辑 / 组件行为 | 纯函数、composable、组件状态、请求消费、字段守门与共享消费者；已有用例同步行为契约 | 定向 Vitest 覆盖正常、边界及失败；布局、配置、权限接线或类型/模板接口变化运行 `npm run check`，其它纯计算逻辑以定向 Vitest 验证；只有真实浏览器装配才能暴露的交互风险再按专项准入补最小 E2E |
 | 页面局部呈现 / 文案 | 受影响区域、DESIGN 对应契约、复用组件、必要的响应式说明；只记录局部设计决策 | 样式/布局/可达性变化执行受影响静态门禁和内置浏览器实测，行为变化叠加定向 Vitest；局部改动只复核受影响状态/断点，不默认三视口；不影响布局与行为的文案、注释或展示属性做差异与格式检查 |
-| 新页面 / 页面布局改造 | 页面设计、脚手架、`pageRegistry.ts`、`router/index.ts`、DESIGN 登记；受影响组件/页面响应式记录，导航或受控动作叠加 RBAC | `npm run check`、页面/组件行为测试；权限变化叠加权限测试，关键视口按下方实测方法；路由/懒加载变化触发构建 |
+| 新页面 / 页面布局改造 | 页面设计、脚手架、`pageRegistry.ts`、`router/index.ts`、[生成页面索引](../configurable-layout-system/page-template.md#5-页面索引同步)；受影响组件/页面响应式记录，导航或受控动作叠加 RBAC | `npm run check`、页面/组件行为测试；权限变化叠加权限测试，关键视口按下方实测方法；路由/懒加载变化触发构建 |
 | 响应式降级变化 | DESIGN §8、`responsive-components.md`、`responsive-pages.md`、真实组件与页面降级设计 | 按下方「页面与响应式实测」同步清单、验证触发/恢复/状态保留及关键视口 |
 | 布局原型新增 / 修改 | `archetypes.ts`、`schema.ts`、`validator.ts`、`LayoutHost.vue`、DESIGN 原型说明 | `validator.spec.ts`、布局契约测试 |
 | 系统组件种类新增 / 修改 | `COMPONENT_CATALOG`、`componentSchemas.ts`、`componentPreview.ts`、系统组件页展示 | `componentPreview.spec.ts`、`pageRegistry.spec.ts`；信息改动运行相关布局测试，预览四态改动验证非 ready 态真实复用 `AppStateBlock` |
@@ -139,7 +140,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 新增/删除 Vue 文件或改变 CSS 查询时，在 `frontend/` 执行 `npm run docs:responsive` 同步 `responsive-components.md` 自动列，并人工核对降级、恢复及消费者；更新[页面验收记录](../configurable-layout-system/responsive-pages.md)中受影响页面的摘要行与对应详情，保留日期、视口、实际输入与结果及覆盖缺口。实施和实测完成后，才将源码中的 `responsive-review-pending` 整段替换为具体响应式说明与验证结论；手写页面同样适用。
 
-`check:responsive` 检查源码一致性及待补项，`responsive-inventory.spec.ts` 检查记录与同步器边界；`typography-spacing-system.spec.ts` 扫描全部 Vue/CSS 尺寸媒体查询（含范围语法），`layout-contract.spec.ts` 覆盖主体高度、入口和分页。新增降级行为补触发、恢复及状态保留的最低层边界测试，JS 阈值和业务优先级由定向测试与人工实测确认。复用已有响应式布局与组件，不新增平行配置。
+在 `frontend/` 执行 `npm run check:responsive` 检查源码一致性及待补项，`npm test -- src/layout/__tests__/responsive-inventory.spec.ts` 检查登记与同步器边界；`typography-spacing-system.spec.ts` 扫描全部 Vue/CSS 尺寸媒体查询（含范围语法），`layout-contract.spec.ts` 覆盖主体高度、入口和分页。新增降级行为补触发、恢复及状态保留的最低层边界测试，JS 阈值和业务优先级由定向测试与人工实测确认。复用已有响应式布局与组件，不新增平行配置。
 
 ### 共享控件的专项验证
 

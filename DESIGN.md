@@ -1015,10 +1015,10 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - 完整对象详情、分段较多的编辑、历史版本和审计上下文统一使用 `AppDetailDrawer`；它负责标题、副标题、头部动作、四态、正文和 footer 的一致结构。业务详情按 `AppDetailSection` 分区，规则型键值展示使用 `AppDetailFields + AppDetailField`，键值网格支持 1–3 列并在窄容器自动单列，空值统一为 `—`，长值可跨列、代码值可等宽；不得复制私有详情网格或 `el-descriptions`。
 - 数据结构体检及同类只读检查报告的展开布局统一为“检查摘要 → 数量/基准日 → 明细表 → 处理说明”。摘要复用 `AppSummaryDisclosureCard variant="compact"`，通过项静态行与可展开项保持同一对齐；明细复用 `AppDataTable embedded + AppTableColumn` 的语义列与 `small` 密度，每个对象占一行、字段名仅在表头出现，板块处置明细与 SQL 样例不得混用逐条字段卡、编号清单或私有表格。共同基准日只在表格上方展示一次，不同日期保留日期列；显示全量计数及实际样例数量，不能将样例数量当作异常总数。表格由 `embedded` 默认复用 `LONG_DOCUMENT_TABLE_MAX_HEIGHT` 限高，宽列在表内横向滚动，报告正文由共享抽屉滚动；处理说明位于明细之后。列出版本等长值时保留完整值的共享溢出查看能力，不靠缩小字号压缩。只有能精确对应台账的对象才提供定位链接。
 - `AppDetailDrawer` 基于 `PageDrawer`。页面直接使用 `PageDrawer` 只限实时日志、资产搜索、页面设置以及主从工作区窄屏回退等具有专用交互模型的底层场景；普通详情不得绕过 `AppDetailDrawer`。
-- 页面触发的抽屉遮罩和高度限制在当前 `LayoutHost` 内容区；只有应用顶栏触发的用户中心、外观等全局抽屉可以使用视口级浮层。
+- 页面触发的抽屉遮罩和高度限制在当前 `LayoutHost` 内容区；只有应用顶栏触发的用户中心、外观等全局抽屉可以通过 `PageDrawer boundary="app"` 使用视口级浮层。
 - Element Plus teleport 生成的浮层 DOM 必须使用唯一全局类或 `:global` 定位内部样式，不要依赖 scoped 深层样式碰运气。
 - 复杂图表联动、宽表分析或跨模块工作流优先现有工作区、全屏抽屉或独立页面，不把完整工作台塞进普通弹窗。
-- 编辑表单（新建/编辑、任务参数、方案参数、主配置面板）统一使用 `AppForm`，默认 `default` 与所在页面共用密度，高度引用 §5.1 的共享档位。方案名称、条件字段与相邻工具栏的常规控件保持同档，不因属于表单而整体放大。嵌套业务字段继承尺寸；确需强调的独立表单或紧凑的表格行内编辑可显式声明 `large / small` 并就近说明原因，不能逐个控件拼凑尺寸。表单作用域只覆盖编辑内容，执行工具栏与结果区独立承载；登录页沿用其专章的大尺寸输入形态。
+- 编辑表单（新建/编辑、任务参数、方案参数、主配置面板）统一使用 `AppForm`，默认 `default` 与所在页面共用密度，高度采用[按钮与输入](#按钮与输入)的共享档位。方案名称、条件字段与相邻工具栏的常规控件保持同档，不因属于表单而整体放大。嵌套业务字段继承尺寸；确需强调的独立表单或紧凑的表格行内编辑可显式声明 `large / small` 并就近说明原因，不能逐个控件拼凑尺寸。表单作用域只覆盖编辑内容，执行工具栏与结果区独立承载；登录页沿用其专章的大尺寸输入形态。
 - 可编辑字段只要提交、发布或后端校验不允许为空，对应 `el-form-item` 就必须显示必填标记，并与提交校验保持一致；条件必填项只在条件分支生效时标记，已有默认值不能作为省略标记的理由。只读展示、没有“空值”状态的开关和允许留空的字段不标记，禁止用红色星号表达推荐填写。
 - 同一操作组内的同类任务必须采用一致的弹窗触发模型、对齐方式、footer 顺序和提交文案；只要同组任务需要在执行前展示参数，就统一使用参数弹窗，不得混用直接提交、`ElMessageBox` 和表单弹窗。
 - 异步任务参数弹窗提交期间，主按钮必须有 loading 并阻止重复提交；提交失败时保留弹窗与已填内容，只有成功后才关闭。
@@ -1293,38 +1293,38 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ## 9. 页面登记索引
 
-该区块只作为机器读取和轻量人工索引，不承载组件字段、slot 配置、列、排序或业务状态事实源。新增 registry 页面必须写入 `pageRegistry.ts` 并以相同 `pageKey` 出现在下方 marker 内；`pageRegistry.spec.ts` 会校验受控路由、registry 与 marker 的 `pageKey` 双向一致，`scaffold-page` 负责同步生成三处登记。
+本表由 [页面注册表](frontend/src/layout/pageRegistry.ts) 生成，按注册顺序展示名称、路由、原型、可编辑项及组件摘要，省略通用设置抽屉。变更后按[页面索引同步](agent-works/configurable-layout-system/page-template.md#5-页面索引同步)刷新。保留生成标记，勿手改表格。字段、列、排序及业务状态仍由代码定义。
 
 <!-- page-registry:start -->
-| pageKey | 页面 | 原型 | 可编辑旋钮 | 组件清单 |
+| pageKey | 页面与路由 | 原型 | 可编辑项 | 组件清单 |
 |---|---|---|---|---|
-| `board` | `BoardView`（每日榜单） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
-| `limit-ladder` | `LimitLadderView`（连板天梯） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`section` / nested:`chart` |
-| `screen` | `ScreenView`（策略筛选） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / main:`wide-table` / main:`chart` |
-| `stocks` | `StocksView`（个股查询） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`wide-table` / nested:`chart` / footer |
-| `data-quality` | `QualityView`（数据质量） | `list` | `density` | action:`filter-bar` / main:`data-table` |
-| `data-schedule` | `ScheduleView`（任务调度） | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` / overlay:`detail` / overlay:`detail` |
-| `data-ingest` | `IngestView`（数据采集） | `workbench` | `density` | action:`toolbar` / main:`section` / main:`tabs(growMain)` / nested:`data-table` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`detail` |
-| `data-overview` | `OverviewView`（数据概览） | `workbench` | `density` | action:`toolbar` / main:`kpi-grid` / main:`kpi-grid` / main:`tabs(growMain)` / nested:`wide-table` / nested:`data-table` / nested:`stat-strip` / nested:`filter-bar` |
-| `backtest` | `BacktestView`（策略回测） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
-| `training` | `TrainingView`（盘感训练） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
-| `trade-discipline` | `TradeDisciplineView`（交易纪律） | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` / nested:`section` / nested:`section` / nested:`section` / nested:`config-panel` / nested:`data-table` / overlay:`detail`  / nested:`filter-bar` |
-| `stock-detail` | `StockDetailView`（个股详情） | `master-detail` | `density`、模块显隐 | action:`toolbar` / main:`master-detail` / nested:`chart` / nested:`section` / nested:`section` / nested:`section` / nested:`section` / nested:`section` |
-| `config-score` | `ConfigView`（评分规则） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
-| `config-trade` | `ConfigView`（买卖指标） | `workbench` | `density` | action:`toolbar` / main:`section` |
-| `config-tech` | `ConfigView`（技术指标） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`filter-bar` / nested:`data-table` / overlay:`form` |
-| `config-system` | `ConfigView`（系统设置） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`tabs` / nested:`config-panel` / nested:`data-table` |
-| `user-manage` | `UserManageView`（用户管理） | `list` | `density` | action:`filter-bar` / main:`data-table` |
-| `role-manage` | `RoleManageView`（角色管理） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` |
-| `menu-manage` | `MenuResourceView`（菜单与功能） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`wide-table` |
-| `tenant-manage` | `TenantManageView`（租户管理） | `list` | `density` | action:`filter-bar` / main:`data-table` |
-| `layout-presets` | `LayoutPresetsView`（视觉预设） | `list` | `density`（统一应用） | action:`toolbar` / main:`data-table(growMain)` |
-| `layout-pages` | `LayoutPagesView`（页面布局） | `workbench` | `density`（统一应用） | action:`toolbar` / main:`tabs(growMain)` |
-| `layout-components` | `LayoutComponentsView`（系统组件） | `detail` | `density`（统一应用） | action:`toolbar` / main:`section` |
-| `audit-log` | `AuditLogView`（审计日志） | `list` | `density` | action:`toolbar` / main:`kpi-grid` / main:`filter-bar` / main:`wide-table` / overlay:`detail` |
-| `data-dictionary` | `DataDictionaryView`（数据字典） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`simple-list` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`dialog` |
-| `sectors` | `SectorsView`（板块行情） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
-| `sectors-detail` | `SectorDetailView`（板块详情） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`section` / nested:`chart` / nested:`data-table` |
+| `limit-ladder` | 连板天梯 `/limit-ladder` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`section` / nested:`chart` |
+| `board` | 每日榜单 `/board` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `screen` | 策略筛选 `/screen` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `stocks` | 个股查询 `/stocks` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`wide-table` / nested:`chart` |
+| `data-quality` | 数据质量 `/data/quality` | `list` | `density` | action:`filter-bar` / main:`data-table(growMain)` |
+| `backtest` | 回测 `/backtest` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
+| `training` | 盘感训练 `/training` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
+| `trade-discipline` | 交易纪律 `/trade-discipline` | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` / nested:`section` / nested:`section` / nested:`section` / nested:`config-panel` / nested:`data-table` / overlay:`detail` / nested:`filter-bar` |
+| `config-score` | 评分规则 `/system/config/score` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `config-trade` | 买卖指标 `/system/config/trade` | `workbench` | `density` | action:`toolbar` / main:`section` |
+| `config-tech` | 技术指标 `/system/config/tech` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`filter-bar` / nested:`data-table` / overlay:`form` |
+| `config-system` | 系统设置 `/system/config/system` | `workbench` | `density` | action:`toolbar` / main:`section(growMain)` / nested:`config-panel` / nested:`data-table` / nested:`tabs` |
+| `user-manage` | 用户管理 `/system/users` | `list` | `density` | action:`filter-bar` / main:`data-table(growMain)` |
+| `role-manage` | 角色管理 `/system/roles` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` |
+| `tenant-manage` | 租户管理 `/system/tenants` | `list` | `density` | action:`filter-bar` / main:`data-table(growMain)` |
+| `menu-manage` | 菜单与功能 `/system/menus` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`wide-table` |
+| `audit-log` | 审计日志 `/system/audit` | `list` | `density` | action:`toolbar` / main:`kpi-grid` / main:`filter-bar` / main:`wide-table(growMain)` / overlay:`detail` |
+| `data-dictionary` | 数据字典 `/system/dicts` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`simple-list` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`dialog` |
+| `stock-detail` | 个股详情 `/stocks/:code` | `master-detail` | `density` / `slots.collectionNavigation.visible` / `slots.relatedBoards.visible` / `slots.indicatorSnapshot.visible` / `slots.tradeEvaluation.visible` | action:`toolbar` / main:`section` / nested:`section` / main:`master-detail` / nested:`chart` / nested:`section` / nested:`section` / nested:`section` |
+| `data-ingest` | 数据采集 `/data/ingest` | `workbench` | `density` | action:`toolbar` / main:`section` / main:`tabs(growMain)` / nested:`data-table` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`detail` |
+| `data-overview` | 数据概览 `/data/overview` | `workbench` | `density` | action:`toolbar` / main:`kpi-grid` / main:`kpi-grid` / main:`tabs(growMain)` / nested:`wide-table` / nested:`data-table` / nested:`stat-strip` / nested:`filter-bar` |
+| `data-schedule` | 任务调度 `/data/schedule` | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` / overlay:`detail` / overlay:`detail` |
+| `layout-presets` | 视觉预设 `/system/layout/presets` | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` |
+| `layout-pages` | 页面布局 `/system/layout/pages` | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` |
+| `layout-components` | 系统组件 `/system/layout/components` | `detail` | `density` | action:`toolbar` / main:`section` |
+| `sectors` | 板块行情 `/sectors` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `sectors-detail` | 板块详情 `/sectors/:code` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`section` / nested:`chart` / nested:`data-table` |
 <!-- page-registry:end -->
 
 除 `supportsPageSettings=false` 的视觉预设、页面布局、系统组件三个平台管理页外，registry 页面必须有 `settings-drawer` overlay slot。三个管理页只管理系统配置，不开放个人设置入口或个人组件配置；仅通过视觉环境接收基础密度同步，并按真实 pageKey 保存和读取该密度。组件字段、slot 结构、候选项和明确例外的事实源在 `COMPONENT_FIELD_DEFS`、slot `config` 和 `componentMeta`，不要在本表重复维护。
@@ -1334,4 +1334,3 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - 本项目桌面工作台优先；响应式规则覆盖低高度和常见桌面宽度，移动端不是当前验收重点。
 - 当前没有独立品牌设计稿；视觉方向以本文件的金融科技研究终端规则和现有品牌组件为准。
 - 品牌字标、登录主视觉、图表 tooltip、代码值和极窄 badge 允许局部排版特例；新增业务页面不得复制这些特例作为普通排版。
-- 页面登记区块通过 `<!-- page-registry:start/end -->` marker 被 `pageRegistry.spec.ts` 和 `scaffold-page` 读取；marker 是机器契约，不要移除。

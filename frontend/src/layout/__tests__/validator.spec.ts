@@ -1,5 +1,5 @@
 /**
- * 布局校验器单测（M1 护栏）。显式 import vitest API（不开 globals），
+ * 布局校验器单测。显式 import vitest API（不开 globals），
  * 这样 `vue-tsc -b` 对 spec 的类型检查无需额外全局类型即可通过。
  */
 import { describe, expect, it } from 'vitest'
@@ -17,7 +17,7 @@ describe('archetype 预设开箱即合规', () => {
   }
 })
 
-describe('组件最低尺寸下限（规范 §3）', () => {
+describe('组件最低尺寸下限', () => {
   it('显式 minH 低于组件下限 → error', () => {
     const layout = createLayout('list', 'p')
     const table = layout.slots.find((s) => s.id === 'table')!
@@ -64,7 +64,7 @@ describe('混合成长区理想高度', () => {
   })
 })
 
-describe('组件能力目录（M1）', () => {
+describe('组件能力目录', () => {
   const requiredKinds: ComponentKind[] = [
     'page-shell', 'section', 'split-pane', 'slot-group',
     'filter-bar', 'search-box', 'advanced-filter', 'toolbar', 'batch-bar',
@@ -147,7 +147,7 @@ describe('状态占位策略', () => {
   })
 })
 
-describe('主表唯一与 growMain 约束（规范 §1）', () => {
+describe('主表唯一与 growMain 约束', () => {
   it('列表页必须声明唯一主成长列表', () => {
     const layout = createLayout('list', 'p')
     layout.slots.find((s) => s.id === 'table')!.growMain = false
@@ -197,7 +197,7 @@ describe('主表唯一与 growMain 约束（规范 §1）', () => {
   })
 })
 
-describe('重排多列三条件（规范 §5）', () => {
+describe('重排多列三条件', () => {
   it('开启重排但含有强阅读顺序的大表 → error', () => {
     const layout = createLayout('dashboard', 'p')
     layout.slots.push({ id: 'tbl', component: 'data-table', region: 'main', order: 9 })
@@ -224,7 +224,7 @@ describe('重排多列三条件（规范 §5）', () => {
   })
 })
 
-describe('滚动轴唯一（规范 §6）', () => {
+describe('滚动轴唯一', () => {
   it('同一主内容区出现两个整区滚动 → error', () => {
     const layout = createLayout('dashboard', 'p')
     layout.slots = [
@@ -272,7 +272,7 @@ describe('coerceEditableValue 取值域守门（L2 可改不能乱改）', () =>
   })
 })
 
-describe('overlay 与嵌套 slot 可寻址模型（P5）', () => {
+describe('overlay 与嵌套 slot 可寻址模型', () => {
   // 基线：workbench 顶层 toolbar(action) + body(section,main)。
   const base = (): PageLayout => ({
     pageKey: 'p5',

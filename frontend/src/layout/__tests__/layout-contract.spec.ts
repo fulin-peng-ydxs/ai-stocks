@@ -1,6 +1,6 @@
 import { FULL_SOURCE_AUDIT_TIMEOUT_MS } from './helpers/fullSourceAudit'
 /**
- * 布局契约守卫（M6）——把 DESIGN.md §7 的 CSS/DOM 层红线变成机制性测试。
+ * 布局契约守卫——把 DESIGN.md §5.3 的 CSS/DOM 层红线变成机制性测试。
  *
  * validator.ts 只能判定 schema 层规则；视口硬编码高度、新页面绕过 LayoutHost 手写
  * `.v-page/.v-grow` 这类 CSS/DOM 红线无法从 PageLayout 推断，改由本测试扫描 `src/views`
@@ -82,7 +82,7 @@ function unhostedDrawers(template: string): string[] {
   return result
 }
 
-describe('布局契约守卫（M6）', () => {
+describe('布局契约守卫', () => {
   it('页面设置业务分组声明稳定且同页唯一的记忆标识', () => {
     const offenders: string[] = []
     for (const file of files) {
@@ -99,7 +99,7 @@ describe('布局契约守卫（M6）', () => {
     expect(files.length).toBeGreaterThan(0)
   }, FULL_SOURCE_AUDIT_TIMEOUT_MS)
 
-  it('页面不得出现视口硬编码高度（DESIGN.md §7 红线）', () => {
+  it('页面不得出现视口硬编码高度（DESIGN.md §5.3 红线）', () => {
     const offenders: string[] = []
     for (const file of files) {
       readFileSync(file, 'utf8').split('\n').forEach((line, i) => {

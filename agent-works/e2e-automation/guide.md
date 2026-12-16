@@ -2,7 +2,7 @@
 
 Playwright 用于少量、稳定、浏览器独有的关键用户路径回归。
 
-参考：[通用验证与总维护清单](../testing/guide.md) · [项目与服务命令](../../AGENTS.md) · [UI 测试锚点](../../DESIGN.md#75-自动化测试锚点) · [环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](../multi-tenant-rbac/test-users.md)。
+参考：[通用验证与总维护清单](../testing/guide.md) · [项目与服务命令](../../AGENTS.md) · [UI 测试锚点](../../DESIGN.md#75-自动化测试锚点) · [环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](../testing/test-users.md)。
 
 `frontend/playwright.config.ts` 指定测试目录 `frontend/e2e/`、默认端口 `5181` 和 trace/screenshot/video 策略。登录、数据预置、偏好读写和控制台收集复用 `frontend/e2e/helpers/`；修改流程时核对配置、helper 与相关入口的一致性。
 
@@ -90,10 +90,10 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 
 ## 调试账号
 
-- 页面权限验收使用 `debug_*` 账号，按[测试用户清单](../multi-tenant-rbac/test-users.md)选择最小权限；交易纪律使用 `debug_normal`、`debug_trade_discipline_view`、`debug_trade_discipline_submit`、`debug_board_only`、`debug_tenant_admin` 和 `debug_system` 覆盖全功能、只读、独立提交、无权与默认管理员边界。
+- 页面权限验收使用 `debug_*` 账号，按[测试用户清单](../testing/test-users.md)选择最小权限；交易纪律使用 `debug_normal`、`debug_trade_discipline_view`、`debug_trade_discipline_submit`、`debug_board_only`、`debug_tenant_admin` 和 `debug_system` 覆盖全功能、只读、独立提交、无权与默认管理员边界。
 - E2E 登录 helper 默认使用 `debug_normal`，密码读取顺序：Playwright 进程继承的 `AI_STOCKS_TEST_USER_PASSWORD`、本地 dev-users 默认值；`.env.local` 由统一启动脚本在 Playwright 进程创建前加载。
 
-本地入口按下表准备固定账号。需要预先准备时，先按[账号维护命令](../multi-tenant-rbac/test-users.md#维护命令)检查账号和权限。自动校准须遵守[实时 PG 指纹要求](#夹具与服务保护)。
+本地入口按下表准备固定账号。需要预先准备时，先按[账号维护命令](../testing/test-users.md#维护命令)检查账号和权限。自动校准须遵守[实时 PG 指纹要求](#夹具与服务保护)。
 
 | 本地入口 | 固定账号准备方式 |
 | --- | --- |

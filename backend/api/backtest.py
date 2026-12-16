@@ -1,4 +1,4 @@
-"""回测 API（T-M5-8，SDD §12）。
+"""回测 API。
 
 - POST /api/backtest/run     运行回测（kind=signal 信号质量 / strategy 完整策略），同步返回结果并落库。
 - GET  /api/backtest/runs    历史回测任务列表。

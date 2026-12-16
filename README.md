@@ -68,7 +68,7 @@ cp .env.local.example .env.local
 
 `default` 租户的 `admin` 是平台系统管理员，用于初始化和系统级管理。初始密码来源及已有密码不覆盖规则见 [环境配置](agent-works/architecture/environment-configuration.md)；不要将其作为普通权限测试账号。
 
-本地权限验收使用按场景配置的 `debug_*`，维护方式和当前账号见 [测试用户清单](agent-works/multi-tenant-rbac/test-users.md)。评分、筛选、买卖方案和回测的共享范围受资产可见性与后端授权共同约束，非 owner 的公开资产只读。
+本地权限验收使用按场景配置的 `debug_*`，维护方式和当前账号见 [测试用户清单](agent-works/testing/test-users.md)。评分、筛选、买卖方案和回测的共享范围受资产可见性与后端授权共同约束，非 owner 的公开资产只读。
 
 旧版 DuckDB 部署升级时，先按适用场景处理 [用户资产迁移](agent-works/architecture/system-rbac-tenant.md#旧版用户资产的一次性迁移) 和 [任务运行态切换/回滚](agent-works/architecture/task-runtime.md#一次性升级与受控回滚)，再恢复服务；两种迁移不能互相替代，也不是每次启动都要执行的初始化步骤。
 
@@ -196,7 +196,7 @@ cd frontend && npm run build && cd ..
 
 启动后核对 `logs/backend-runtime.json` 的 `pid` 与当前服务 PID 一致，确认 `mode=prod`、`safeEnv.AI_STOCKS_ENV=production`；完整核查步骤见 [环境身份与运行模式](agent-works/architecture/environment-configuration.md#环境身份与运行模式)。
 
-浏览器访问 `http://localhost:8000` 或部署地址。生产启动方式监听 `0.0.0.0:8000` 并托管 `frontend/dist`，公网部署还需反向代理、TLS、限流和运维访问控制，配置示例与验收条件见[反向代理部署模板](agent-works/multi-tenant-rbac/stage1-foundation/deploy-reverse-proxy.md)；密钥、真实 SMTP 与连接配置按环境配置正文准备。停止、健康检查和活跃任务保护沿用启动脚本。
+浏览器访问 `http://localhost:8000` 或部署地址。生产启动方式监听 `0.0.0.0:8000` 并托管 `frontend/dist`，公网部署还需反向代理、TLS、限流和运维访问控制，配置示例与验收条件见[反向代理部署模板](agent-works/architecture/deploy-reverse-proxy.md)；密钥、真实 SMTP 与连接配置按环境配置正文准备。停止、健康检查和活跃任务保护沿用启动脚本。
 
 ## 常见问题
 
@@ -224,6 +224,6 @@ cd frontend && npm run build && cd ..
 | [前端布局实现](agent-works/architecture/frontend-layout.md) | 布局与外观的加载、合并、字段策略、保存、恢复及失败边界 |
 | [权限与租户](agent-works/architecture/system-rbac-tenant.md) | 认证、授权、资产归属及新功能接入 |
 | [数据管理](agent-works/architecture/data-management.md) | 数据目录、质量策略、问题台账和修复复检；源协议归对应采集专题 |
-| [E2E 指南](agent-works/e2e-automation/guide.md)／[测试用户](agent-works/multi-tenant-rbac/test-users.md) | 验证准入、执行生命周期／固定调试身份 |
+| [E2E 指南](agent-works/e2e-automation/guide.md)／[测试用户](agent-works/testing/test-users.md) | 验证准入、执行生命周期／固定调试身份 |
 
 领域主题从上方功能表进入，各事实正文只维护所属内容。开发阶段文档保留原有历史与未决状态。

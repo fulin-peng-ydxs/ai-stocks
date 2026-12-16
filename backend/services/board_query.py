@@ -1,9 +1,9 @@
-"""板块行情查询服务（板块概念需求 R7-R10/R13/R14，plan §6.8 T8）。
+"""板块行情查询服务。
 
-只读聚合：列表页单次全市场聚合；详情与关注列表把目标板块代码下推到各事实表，符合 plan §4
+只读聚合：列表页单次全市场聚合；详情与关注列表把目标板块代码下推到各事实表。
 双库边界——只读 DuckDB，成分股现价/涨跌幅/换手取个股行情表同库关联，不跨库 JOIN。
 
-口径（需求 §6.2 / plan §4 双口径边界）：
+口径：
 - **涨幅 pct_today/pct_5d/pct_10d/pct_20d 从 `board_bar` 实时计算**（最近交易日收盘 vs
   N 个交易日前收盘），不从 `board_fund_flow` 周期表读（资金流周期 net_ratio 是资金面数据，
   不参与价格排序）。列表口径下，所选交易日该板块无指数数据时 pct_today 置空，
@@ -45,7 +45,7 @@ _FUND_FIELD_PERIOD = {
     "net_inflow_20d": "20日",
 }
 
-# 列表可排序字段码（需求 §6.2 稳定字段码；前端中文标签仅 UI 映射）
+# 列表可排序字段码（前端中文标签仅用于展示）
 SORT_FIELDS = ("pct_today", "pct_5d", "pct_10d", "pct_20d",
                "net_inflow", "net_inflow_3d", "net_inflow_5d",
                "net_inflow_10d", "net_inflow_20d", "up_count")

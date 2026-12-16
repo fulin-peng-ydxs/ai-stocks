@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -16,8 +16,16 @@ describe('新页面脚手架响应式交付', () => {
       mkdirSync(join(frontend, dir), { recursive: true })
     }
     copyFileSync(SCRIPT, join(frontend, 'scripts/scaffold-page.mjs'))
-    writeFileSync(join(frontend, 'src/layout/pageRegistry.ts'), 'const entries = [\n]\n\n// P13 overlay\n')
-    writeFileSync(join(frontend, 'src/router/index.ts'), 'const routes = [\n  // 兜底：未匹配路径\n]\n')
+    copyFileSync(join(dirname(SCRIPT), 'check-page-index.mjs'), join(frontend, 'scripts/check-page-index.mjs'))
+    symlinkSync(join(dirname(SCRIPT), '../node_modules'), join(frontend, 'node_modules'), 'dir')
+    writeFileSync(join(frontend, 'src/layout/pageRegistry.ts'), `const REGISTRY: unknown[] = [
+  { pageKey: 'old', label: '原页面', path: '/old', archetype: 'detail', layout: { editable: [], slots: [] } }
+]
+export const PAGE_REGISTRY = REGISTRY
+function densityKnob() { return { path: 'density' } }
+function singleColumn() { return {} }
+`)
+    writeFileSync(join(frontend, 'src/router/index.ts'), "export const routes = [\n  { path: '/:pathMatch(.*)*', redirect: '/' },\n]\n")
     writeFileSync(join(repo, 'DESIGN.md'), '<!-- page-registry:start -->\n<!-- page-registry:end -->\n')
     try {
       execFileSync(process.execPath, [join(frontend, 'scripts/scaffold-page.mjs'),
@@ -32,10 +40,27 @@ describe('新页面脚手架响应式交付', () => {
       const registry = readFileSync(join(frontend, 'src/layout/pageRegistry.ts'), 'utf8')
       expect(registry).toContain("responsiveProfile: 'single-column'")
       expect(registry).toContain('responsive: singleColumn()')
-      expect(readFileSync(join(frontend, 'src/router/index.ts'), 'utf8')).toContain("name: 'research'")
-      expect(readFileSync(join(repo, 'DESIGN.md'), 'utf8')).toContain('| `research` |')
+      const routes = readFileSync(join(frontend, 'src/router/index.ts'), 'utf8')
+      expect(routes).toContain("name: 'research'")
+      expect(routes.indexOf("name: 'research'")).toBeLessThan(routes.indexOf('/:pathMatch'))
+      const design = join(repo, 'DESIGN.md')
+      const generated = readFileSync(design, 'utf8')
+      expect(generated).toContain('| `research` | 研究页 `/research`')
+      expect(generated).toContain('原页面 `/old`')
+      const sync = (...args: string[]) => execFileSync(process.execPath,
+        [join(frontend, 'scripts/check-page-index.mjs'), ...args], { cwd: frontend, stdio: 'pipe' })
+      sync()
+      writeFileSync(design, generated.replace('原页面', '错误的名称'))
+      expect(() => sync()).toThrow(/docs:pages/)
+      sync('--write')
+      expect(readFileSync(design, 'utf8')).toBe(generated)
+      for (const invalid of ['', generated + generated, '<!-- page-registry:end --><!-- page-registry:start -->']) {
+        writeFileSync(design, invalid)
+        expect(() => sync('--write')).toThrow(/索引标记/)
+        expect(readFileSync(design, 'utf8')).toBe(invalid)
+      }
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }
-  })
+  }, 30000)
 })

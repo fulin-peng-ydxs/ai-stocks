@@ -11,9 +11,9 @@ import AppDataTable from '@/components/AppDataTable.vue'
 import AppAsyncRegion from '@/components/AppAsyncRegion.vue'
 import AppTabToolbar from '@/components/AppTabToolbar.vue'
 /**
- * 页面布局工作区（P4 布局平台 IA 重构）。
+ * 页面布局工作区。
  *
- * 职责（plan.md §13.2 / requirement §5.7）：面向单个页面，把「页面默认配置 + 组件特性配置 +
+ * 职责：面向单个页面，把「页面默认配置 + 组件特性配置 +
  * 导入导出 + 校验报告」围绕同一页面工作台组织——顶部选页一次，下方各 Tab 共享该页上下文，
  * 不再像旧单页配置中心那样把页面配置/导入导出/报告散到无上下文的独立入口。
  *

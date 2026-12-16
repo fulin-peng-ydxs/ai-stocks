@@ -14,6 +14,7 @@ from pathlib import Path
 
 from backend.devtools.ci_changes import changed_paths, commit_range
 from backend.devtools.ci_dependencies import check_installed, check_lock
+from backend.devtools.document_references import check_references
 from backend.devtools.isolated_environment import (
     create_ci_artifact_dir,
     isolated_storage_environment,
@@ -289,7 +290,8 @@ def preflight(base: str | None, head: str | None) -> dict:
 
 
 def check_document(*, write: bool = False) -> None:
-    """检查/更新限定生成块；保护块外机制正文。"""
+    """核对现行引用，仅允许更新 CI 登记生成块。"""
+    check_references(ROOT)
     source = DOC.read_text()
     start, end = "<!-- ci-inventory:start -->", "<!-- ci-inventory:end -->"
     before, rest = source.split(start)

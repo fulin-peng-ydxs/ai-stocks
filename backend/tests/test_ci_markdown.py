@@ -305,3 +305,67 @@ def test_markdown_inputs_in_code_must_keep_full_validation_or_existing_document_
     assert ci.ROOT / "README.md" in inputs
     for path in inputs - {ci.DOC}:
         assert not ci.markdown_only({path.relative_to(ci.ROOT).as_posix()}, data), path
+
+
+def test_archived_references_are_rejected_in_active_documents_and_source(tmp_path):
+    from backend.devtools.document_references import violations
+
+    archived = "# 历史\n\n归档状态：已归档\n"
+    files = {
+        "DESIGN.md": "### 5.2 现行规则",
+        "src/demo.vue": "// DESIGN §5.2\n// DESIGN.md §" + "99",
+        "old/history-note.md": archived + "[互引](旧稿.md)",
+        "old/旧稿.md": archived,
+        "current/index.md": "[历史](../old/history-note.md#旧标题)\n[中文](../old/旧稿.md)",
+        "src/view.ts": "// 见 history-note.md\n// 见 old/history-note.md",
+        "src/schema.sql": "-- " + "规范" + " §4",
+        "docs/live.md": "[现行](../current/index.md)\n[外站](https://example.org/history-note.md)",
+        "docs/history-note.md": "# 同名现行文档",
+        "docs/local.md": "[同目录](history-note.md)\n[根路径](/old/history-note.md)",
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(source, encoding="utf8")
+    errors = violations(tmp_path, list(files))
+    assert [error.split()[0] for error in errors] == [
+        "src/demo.vue:2", "current/index.md:1", "current/index.md:2", "src/view.ts:1", "src/view.ts:2",
+        "src/schema.sql:1", "docs/local.md:2",
+    ]
+
+
+def test_ci_document_gate_blocks_new_archive_references(monkeypatch, tmp_path):
+    from backend.devtools import document_references
+
+    (tmp_path / "guide.md").write_text("[旧稿](old.md)")
+    (tmp_path / "old.md").write_text("# 历史\n归档状态：已归档\n")
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(document_references, "git", lambda *_: "old.md\0guide.md\0")
+    with pytest.raises(ValueError, match="guide.md:1"):
+        ci.check_document()
+
+
+def test_process_material_location_and_moved_references(tmp_path):
+    from backend.devtools.document_references import PROCESS, violations
+
+    module = "agent-works/sample/"
+    process = PROCESS + "sample/"
+    plan = module + "plan" + ".md"
+    files = {
+        plan: "# 未归档的计划",
+        module + "old.md": "# 过往验证\n归档状态：已归档",
+        process + "notes.md": "[历史依据](previous.md)",
+        process + "previous.md": "归档状态：已归档",
+        "agent-works/testing/active.md": (
+            f"[过程目录](../development-process/)\n[过程文档](../../{process}notes.md)\n"
+            "[旧路径](../sample/previous.md)"
+        ),
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf8")
+    assert [error.split()[0] for error in violations(tmp_path, list(files))] == [
+        module + "old.md", plan,
+        "agent-works/testing/active.md:2", "agent-works/testing/active.md:3",
+    ]

@@ -1721,7 +1721,7 @@ _SEED_MENU_TREE: list = [
     ]),
 ]
 
-# 功能点/资源 seed：精确权限码（§4.3）。(menu_code, code, name, type, method, path)；id=code（全局唯一）。
+# 功能点/资源 seed：精确权限码。(menu_code, code, name, type, method, path)；id=code（全局唯一）。
 _SEED_RESOURCES: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("/system/users", "user:list", "查看用户", "api", "GET", "/api/users"),
     ("/system/users", "user:create", "新建用户", "api", "POST", "/api/users"),

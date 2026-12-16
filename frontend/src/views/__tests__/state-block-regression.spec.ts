@@ -2240,7 +2240,7 @@ describe('代表性页面四态回归', () => {
     expect(wrapper.text()).not.toContain('registry failed')
   })
 
-  // 「加载查看」（R5/§7.0）：组件 emit loaded 后页面经 onScreenSelect 载入该公开方案详情进编辑器
+  // 「加载查看」：组件 emit loaded 后页面经 onScreenSelect 载入该公开方案详情进编辑器
   // 做只读展示（list 形态临时项高亮为选中态，与评分页同口径）。
   it('筛选页加载查看公开方案：按 profile_ref 页面级载入只读详情', async () => {
     ;(screeningApi.getProfile as ReturnType<typeof vi.fn>).mockResolvedValue({

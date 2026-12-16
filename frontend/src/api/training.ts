@@ -1,4 +1,4 @@
-// 盘感训练 API（agent-works/market-sense-training/）
+// 盘感训练 API（agent-works/architecture/market-sense-training.md）
 import http, { type AppRequestConfig } from './client'
 import type { Bar } from './stocks'
 

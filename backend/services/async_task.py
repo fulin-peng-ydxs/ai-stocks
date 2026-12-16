@@ -1,4 +1,4 @@
-"""异步任务执行器（SDD §10，M2.6 + M2.8-B）——数据更新/补数/指定采集/重算/体检/修复后台跑。
+"""异步任务执行器——数据更新/补数/指定采集/重算/体检/修复后台跑。
 
 本地单用户：任务在守护线程里执行，复用 IngestionService / DataVerifier / DataIntegrityReport。
 DuckDB 单连接 + RLock 串行化 SQL，线程安全；长任务在 SQL 之间释放锁，不阻塞轻请求。

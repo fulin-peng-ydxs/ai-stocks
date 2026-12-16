@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T5：用户管理 API（R10）。
 
-覆盖 §6.5：精确码守卫(403) / 域隔离(system 全局、tenant_admin 本租户) / 多角色 CRUD /
+覆盖：精确码守卫(403) / 域隔离(system 全局、tenant_admin 本租户) / 多角色 CRUD /
 唯一冲突 / 启停即时失效(perm_ver bump) / 自身保护 / 可分配角色越权拦截。
 
 真实 PG + Redis + create_app()。所有临时租户/用户 uuid 化并 teardown 清理；acting token

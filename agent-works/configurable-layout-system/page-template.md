@@ -12,7 +12,7 @@
 2. 优先用 §6 脚手架生成。`data-scaffold-placeholder` 在接入真实组件与四态后删除；`responsive-review-pending` 在完成响应式设计和实测后替换为具体结论。手写页面同样添加响应式待验收标记，并以 `createLayout(archetype, pageKey)` 起默认布局，按需声明 slots、editable、responsive。
 3. 按 §3–§4 接入 registry、`useRemoteLayoutConfig`、`LayoutHost` 同名 slot 与真实组件；浮层放 `#overlays`，表格复用 `AppDataTable + AppTableColumn`，按 DESIGN 声明列语义及成长/嵌入模式。
 4. 按下方登记决策同步组件、配置和消费者。新增导航、API 或受控按钮时，按[权限专题](../architecture/system-rbac-tenant.md#新增受控功能)选择守卫并完成菜单与授权接入。
-5. 核对路由、registry 与 DESIGN `page-registry` 的唯一同名行；脚手架会同步生成，手写时使用 §5 登记块。DEV 下 `LayoutHost` 调用 `assertLayout` 抛错必须解决，不能跳过布局校验。
+5. 按[§5](#5-页面索引同步)同步索引，核对路由和注册表。DEV 下 `LayoutHost` 调用 `assertLayout` 抛错必须解决，不能跳过布局校验。
 6. 组合总维护清单的基础行与专项行完成验证，交付记录实际结果和缺口。
 
 ### 1.1 页面使用或新增组件的登记决策
@@ -97,7 +97,7 @@
 
 ## 3. PageLayout 骨架（列表页示例）
 
-结构骨架由 [scaffold-page.mjs](../../frontend/scripts/scaffold-page.mjs) 生成，布局默认由 [archetypes.ts](../../frontend/src/layout/archetypes.ts) 的 `createLayout()` 提供；实际登记写入 [pageRegistry.ts](../../frontend/src/layout/pageRegistry.ts)。手写时同样须声明 slots、editable 和含 `minWidth=0` 基础断点的 responsive；分页实例须声明 `config.pagination` 并真实消费字段，不复制另一份默认值表。
+结构骨架由 [scaffold-page.mjs](../../frontend/scripts/scaffold-page.mjs) 生成，手写布局从 [archetypes.ts](../../frontend/src/layout/archetypes.ts) 的 `createLayout()` 取默认值；实际登记写入 [pageRegistry.ts](../../frontend/src/layout/pageRegistry.ts)。手写时同样须声明 slots、editable 和含 `minWidth=0` 基础断点的 responsive；分页实例须声明 `config.pagination` 并真实消费字段，不复制另一份默认值表。
 
 以下只展示必须接通的运行时入口；完整初始文件使用 §6 脚手架生成：
 
@@ -146,18 +146,7 @@ const drawerConfig = {
 
 ### 4.1 浮层选型
 
-根据触发位置、内容容量和操作范围选择共享入口：
-
-| 触发位置与用途 | 共享入口 | 计划中核对 |
-|---|---|---|
-| 破坏性确认 | `ElMessageBox` | 动作、对象、取消与失败恢复 |
-| 短表单、单组编辑、轻量查看 | `AppDialog` | 内容容量、语义档位、提交状态 |
-| 完整业务详情、长编辑、历史版本 | `AppDetailDrawer` | 四态、正文分区、关闭与草稿保护 |
-| 实时日志、资产搜索、窄屏工作区回退 | 专用 `PageDrawer` | 专用交互模型及所属页面边界 |
-| 页面设置 | `PageSettingsDrawer` | 自动配置/业务偏好归属、来源与重置 |
-| 用户中心、视觉环境等应用级入口 | `PageDrawer boundary="app"` | 应用级覆盖边界与返回焦点 |
-
-页面和应用外壳均不得直接使用 `el-drawer`，也不得直接消费 `PageDrawerSurface`。共享组件关系见 DESIGN 的真实组件清单；具体 props、插槽和实现以组件源码为准。
+按 [DESIGN 的弹窗与抽屉规则](../../DESIGN.md#弹窗与抽屉)选择共享入口，设置类操作另查[设置抽屉](../../DESIGN.md#设置抽屉)。在 §2 说明确认对象、内容容量、页面或应用边界、失败恢复与返回焦点。
 
 ### 4.2 页面骨架
 
@@ -192,12 +181,9 @@ const drawerConfig = {
 > 多组件主区（mixed/columns）按 `slot.id` 具名放置：`<template #<slotId>>…</template>`。可参考已登记且通过契约测试的同原型页面。
 > 业务代码不得直接使用 `el-dialog`、`el-descriptions` 或 `el-drawer`。Teleport 生成的内部 DOM 样式使用唯一全局类或 `:global`。
 
-## 5. 页面登记块（填好贴进 DESIGN.md `page-registry` 表格）
+## 5. 页面索引同步
 
-```text
-| pageKey | 页面 | 原型 | 可编辑旋钮 | 组件清单 |
-| `<page-key>` | `<PageView>`（中文名） | `<archetype>` | `density` | action:`toolbar` / main:`section` |
-```
+脚手架同步写入路由、注册表和 [DESIGN 页面索引](../../DESIGN.md#9-页面登记索引)。手写页面或调整名称、路由、原型、旋钮、组件槽后，在 `frontend/` 执行 `npm run docs:pages`，审阅生成差异。检查发现漂移时先核对注册表，再重新生成。响应式实测结果仍须单独登记。
 
 ## 6. 布局原型与脚手架
 

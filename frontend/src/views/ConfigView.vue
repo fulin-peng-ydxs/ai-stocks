@@ -834,7 +834,7 @@ async function submitNewDef() {
 // 「搜索」入口打开共享搜索抽屉（系统内置/租户公开/全体公开），「加载查看」注入临时只读项、
 // 「复制为我的」由后端生成唯一 id 并自动刷新选中；本页不再维护前端撞库/列表来源逻辑。
 const profiles = ref<ScoreProfileSummary[]>([])
-// 方案详情加载（选中→编辑器）独立状态：加载态/错误态/竞态守卫（P1-2）
+// 方案详情加载（选中→编辑器）独立状态：加载态/错误态/竞态守卫
 const profileDetailLoading = ref(false)
 const profileDetailError = ref('')
 let scoreDetailSeq = 0
@@ -896,7 +896,7 @@ function copyAnyScoreProfile(item: ProfileSummary) {
 }
 
 // 评分 mine 列表由选择器组件唯一拉取（onMounted 与 save/delete/publish/copy 后均只经组件 reload 一次），
-// 回写经组件 ready 事件进入 onScoreReady → profiles.value；本页不再保留私有直连拉取（P2-1）。
+// 回写经组件 ready 事件进入 onScoreReady → profiles.value；本页不再保留私有直连拉取。
 
 // 供「加载查看」临时只读项回显：注入侧栏顶部，点击/选中后走统一 selectProfile 载入编辑器。
 // P1-2：原子应用详情 + 失败回滚选中值 + seq 竞态守卫，保证「选中项 == 编辑器内容」不错位。
@@ -1127,7 +1127,7 @@ async function save() {
     editId.value = r.id
     curId.value = r.id
     captureScoreBaseline()
-    // 组件为列表唯一事实源（P2-1）：只经组件 reload 拉一次 mine 并回写 profiles.value（内部已 emit ready），
+    // 组件为列表唯一事实源：只经组件 reload 拉一次 mine 并回写 profiles.value（内部已 emit ready），
     // 不再并行调 loadProfiles() 直连 API（避免 save 后产生双份 source=mine 请求）。
     const list = await scoreSelectRef.value?.reload()
     const saved = (list as ScoreProfileSummary[] | undefined)?.find((p) => p.id === r.id)
@@ -1248,7 +1248,7 @@ import {
 } from '@/api/tradeProfile'
 
 const tProfiles = ref<TradeProfileSummary[]>([])
-// 买卖方案详情加载（选中→编辑器）独立状态：加载态/错误态/竞态守卫（P1-2）
+// 买卖方案详情加载（选中→编辑器）独立状态：加载态/错误态/竞态守卫
 const tDetailLoading = ref(false)
 const tDetailError = ref('')
 let tradeDetailSeq = 0
@@ -1315,7 +1315,7 @@ function copyAnyTradeProfile(item: ProfileSummary) {
   return copyTradeProfile(item.profile_ref || item.id)
 }
 // 买卖 mine 列表由选择器组件唯一拉取（onMounted 与 save/delete/publish/copy 后均只经组件 reload 一次），
-// 回写经组件 ready 事件进入 onTradeReady → tProfiles.value；本页不再保留私有直连拉取（P2-1）。
+// 回写经组件 ready 事件进入 onTradeReady → tProfiles.value；本页不再保留私有直连拉取。
 function condListOf(side: 'buy' | 'sell') {
   return side === 'buy' ? buyConds : sellConds
 }
@@ -1492,7 +1492,7 @@ async function saveTrade() {
     tEditId.value = r.id
     tCurId.value = r.id
     captureTradeBaseline()
-    // 组件为列表唯一事实源（P2-1）：只经组件 reload 拉一次 mine 并回写 tProfiles.value（内部已 emit ready），
+    // 组件为列表唯一事实源：只经组件 reload 拉一次 mine 并回写 tProfiles.value（内部已 emit ready），
     // 不再并行调 loadTradeProfiles() 直连 API。
     const list = await tradeSelectRef.value?.reload()
     const saved = (list as TradeProfileSummary[] | undefined)?.find((p) => p.id === r.id)
@@ -1588,21 +1588,21 @@ async function withInitialRetry<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-// 组件为列表唯一事实源（P2-1）：经 ready 接收「我的」列表并决定初始选中，不再在 init 直接 fetch。
+// 组件为列表唯一事实源：经 ready 接收「我的」列表并决定初始选中，不再在 init 直接 fetch。
 // init 仅做权限/菜单就绪重试（withInitialRetry），列表拉取交给选择器组件（onMounted 拉一次后 emit ready）。
 function onScoreReady(list: ProfileSummary[]) {
   profiles.value = list as ScoreProfileSummary[]
   if (profiles.value.length && !curRef.value) onScoreSelect(profiles.value[0].profile_ref || profiles.value[0].id)
   else if (!profiles.value.length && !curRef.value) newProfile()
 }
-// 复制成功（P2-2）：组件回写完整 summary，并入 profiles 供侧栏/编辑器一致
+// 复制成功：组件回写完整 summary，并入 profiles 供侧栏/编辑器一致
 function onScoreCopied(item: ProfileSummary) {
   const summary = item as ScoreProfileSummary
   if (!profiles.value.some((p) => (p.profile_ref || p.id) === (summary.profile_ref || summary.id))) {
     profiles.value = [summary, ...profiles.value]
   }
 }
-// 「加载查看」（R5/§7.0）：载入编辑器只读展示（页面级状态，不污染 mine 列表，也不经组件选中态——
+// 「加载查看」：载入编辑器只读展示（页面级状态，不污染 mine 列表，也不经组件选中态——
 // 组件只保留会话候选，编辑器的选中上下文由页面详情入口维护）。
 // 复用 onScoreSelect（seq 守卫 + 失败回滚），只读由 profileReadonly 控制、不自动试算。
 function onScoreLoaded(item: ProfileSummary) {
@@ -1630,7 +1630,7 @@ function onTradeCopied(item: ProfileSummary) {
     tProfiles.value = [summary, ...tProfiles.value]
   }
 }
-// 「加载查看」（R5/§7.0）：载入编辑器只读展示（同 onScoreLoaded，页面级状态不污染 mine 列表）。
+// 「加载查看」：载入编辑器只读展示（同 onScoreLoaded，页面级状态不污染 mine 列表）。
 function onTradeLoaded(item: ProfileSummary) {
   const summary = item as TradeProfileSummary
   onTradeSelect(tradeProfileKey(summary))
@@ -1658,7 +1658,7 @@ async function initTradePage() {
   })
 }
 
-// 列表加载失败兜底：选择器组件内部已显示可重试错误态并保留旧列表（P1-3 契约）；父级仅需确保权限就绪，
+// 列表加载失败兜底：选择器组件内部已显示可重试错误态并保留旧列表；父级仅需确保权限就绪，
 // 不再维护「组件失败 → 页面自己直连重试」的旁路（避免与组件双份拉取）。
 function onScoreLoadFailed() {
   void auth.ensureLoaded().catch((e) => console.error('[config] 评分方案加载失败兜底', e))
@@ -1896,7 +1896,7 @@ watch(activeTab, (tab) => { initActivePage(tab) })
               </AppControlRow>
 
               <AppTableCard class="score-items-card">
-                <!-- 详情加载态/失败态（P1-2）：失败已回滚选中值，编辑器保留旧内容 -->
+                <!-- 详情加载态/失败态：失败已回滚选中值，编辑器保留旧内容 -->
                 <AppStateBlock
                   v-if="profileDetailError"
                   state="error"
@@ -2312,7 +2312,7 @@ watch(activeTab, (tab) => { initActivePage(tab) })
               <el-button v-permission="'trade-profile:delete'" v-if="tCurId && !tIsNew && !tReadonly" type="danger" plain :loading="tradeCommands.isActive('delete')" :disabled="!tradeCommands.available.value" @click="removeTrade">删除</el-button>
             </div>
 
-            <!-- 详情加载态/失败态（P1-2）：失败已回滚选中值，编辑器保留旧内容 -->
+            <!-- 详情加载态/失败态：失败已回滚选中值，编辑器保留旧内容 -->
             <AppStateBlock
               v-if="tDetailError"
               state="error"

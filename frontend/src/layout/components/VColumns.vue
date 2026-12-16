@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppScrollArea from '@/components/AppScrollArea.vue'
 /**
- * 响应式重排多列容器（规范 §5：兜底阶梯第 2 级「拿宽度换高度」）。
+ * 响应式重排多列容器（「拿宽度换高度」）。
  * 按容器实际宽度（非视口，故支持侧栏伸缩）从 breakpoints 选列数，CSS Grid 等宽排布；
  * 仍放不下时容器整体内滚（兜底第 3 级），不裁切。窄屏自动回落单列。
  * 列数与「拆列后是否跌破组件最低宽」的合规性由 validator 在 schema 层把关，本组件只负责呈现。

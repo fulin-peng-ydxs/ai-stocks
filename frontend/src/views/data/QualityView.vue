@@ -72,7 +72,7 @@ const issueTypeFilterOptions = computed(() => {
   return sortQualityIssueTypes(types).map(value => ({ value, label: enumText(ISSUE_TYPE_LABEL, value, '未识别问题类型')
     + (ISSUE_TYPES_ACTIVE.includes(value as any) ? '' : '（历史类型）') }))
 })
-// 默认筛选/隐藏已办属业务态偏好，保留 usePageSettings；默认排序与列显隐迁入组件配置层（plan.md §13.3）。
+// 默认筛选/隐藏已办属业务态偏好，保留 usePageSettings；默认排序与列显隐迁入组件配置层。
 const qualityDefaults = {
   defaultStatus: 'todo' as 'todo' | 'all' | 'open',
   defaultSeverity: 'all' as 'all' | 'high',
