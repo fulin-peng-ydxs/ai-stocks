@@ -35,6 +35,7 @@
 
 | 设计规则与共享入口 | 自动检查与正反例 | 持续执行及页面边界 |
 | --- | --- | --- |
+| 同行布局、间距与对齐 | `check-control-rows.mjs` 调用 `check-inline-alignment.mjs`，正反例见 `control-row-consumers.spec.ts` | `check:design` 和常用前端 CI。扫描 Vue 模板、静态样式表和可解析的行内声明，结合 [同行布局基础规范](../../DESIGN.md#同行布局基础规范) 实测换行、动态内容与可见性变化 |
 | 导航方向与命令 | `check-design-contracts.mjs::auditButtonKinds`、`design-contract-gates.spec.ts`、`DataMetricCard.spec.ts` | `check:design` 与前端测试；按 DESIGN 核实点击后的实际页面、页内定位、动态去向和表格例外 |
 | 标题名称/说明分离 | `check-design-consistency.mjs::auditHeadings`、`design-consistency.spec.ts` / `design-consistency-regressions.spec.ts`、`StockChartPanelHeader.spec.ts` | `check:design` / 常用 CI；运行时菜单或接口标题仍需实际页面核对 |
 | 禁止游离间距、共享动效 token | `auditSpacingMotion`、同一组契约正反例；精确技术例外及失效检查 | CSS、内联对象/函数返回值和脚本 HTML；私有变量仅追踪当前/同选择器作用域与根定义，不模拟任意选择器继承。实际几何、层叠及减少动态效果按页面验证 |

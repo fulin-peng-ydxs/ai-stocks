@@ -694,6 +694,9 @@ function onSubmit() {
   letter-spacing: 0.14em;
 }
 .mr-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--app-space-1);
   color: var(--login-brand-text);
   font-family: var(--app-font-family-mono);
   font-size: clamp(24px, 1.9cqw, 30px);
@@ -702,7 +705,6 @@ function onSubmit() {
   font-variant-numeric: tabular-nums;
 }
 .mr-value > i {
-  margin-left: 2px;
   color: var(--login-brand-muted);
   font-size: var(--app-font-size-micro);
   font-style: normal;

@@ -66,9 +66,8 @@ defineEmits<{ action: [] }>()
   font-size: var(--app-font-size-table);
   line-height: var(--app-line-height-table);
 }
-.data-metric-value { color: var(--el-text-color-primary); white-space: nowrap; }
+.data-metric-value { display: inline-flex; align-items: baseline; gap: var(--app-space-1); color: var(--el-text-color-primary); white-space: nowrap; }
 .data-metric-unit {
-  margin-left: var(--app-space-1);
   font-size: var(--app-font-size-caption);
   color: var(--el-text-color-secondary);
   font-weight: var(--app-font-weight-regular);

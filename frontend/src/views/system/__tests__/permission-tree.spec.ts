@@ -98,6 +98,7 @@ describe('PermissionTree baseline_locked（stage4 T9）', () => {
     const region = w.get('.pt-resource-list')
 
     expect(trigger.attributes('aria-label')).toBe('每日榜单功能权限 1/3')
+    expect(trigger.classes()).not.toContain('el-button--small')
     expect(trigger.attributes('aria-expanded')).toBe('true')
     expect(trigger.attributes('aria-controls')).toBe(region.attributes('id'))
     expect(region.attributes('role')).toBe('region')

@@ -28,6 +28,10 @@ const props = defineProps<{
   fieldStatus?: Record<string, FieldStatus>
 }>()
 
+function hasStoredSecret(field: SettingField): boolean {
+  return field.type === 'password' && !!field.secret_status && field.secret_status !== 'unset'
+}
+
 function statusOf(path: string): FieldStatus | undefined {
   return props.fieldStatus?.[path]
 }
@@ -216,11 +220,13 @@ function collapsed(key: string): boolean {
             />
           </div>
 
-          <el-button v-if="field.type === 'password' && field.secret_status && field.secret_status !== 'unset'"
-            v-permission="'data-settings:manage'" text type="danger" :disabled="disabled"
-            @click="emit('reset-field', field.path)">清除已存配置</el-button>
-
-          <div v-if="isInvalid(field.path) || statusOf(field.path)" class="field-meta">
+          <div
+            v-if="hasStoredSecret(field) || isInvalid(field.path) || statusOf(field.path)"
+            class="field-meta app-inline-info app-inline-info--md app-inline-info--fill"
+          >
+            <el-button v-if="hasStoredSecret(field)"
+              v-permission="'data-settings:manage'" text type="danger" :disabled="disabled"
+              @click="emit('reset-field', field.path)">清除已存配置</el-button>
             <span v-if="isInvalid(field.path)" class="field-error">超出允许范围</span>
             <span
               v-if="statusOf(field.path)"
@@ -267,12 +273,10 @@ function collapsed(key: string): boolean {
 .field-control :deep(.el-input-number) {
   width: 100%;
 }
+.field-meta:empty {
+  display: none;
+}
 .field-meta {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--app-space-control-gap) var(--app-space-2);
-  min-height: 18px;
   margin-top: var(--app-space-2);
   color: var(--el-text-color-secondary);
   font-size: var(--app-font-size-caption);
@@ -282,7 +286,8 @@ function collapsed(key: string): boolean {
   color: var(--el-color-danger);
 }
 .field-status {
-  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: var(--app-space-control-gap);

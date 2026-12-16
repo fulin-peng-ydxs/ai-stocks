@@ -2218,7 +2218,7 @@ watch(activeTab, (tab) => { initActivePage(tab) })
           <AppTableColumn prop="hasParams" label="有无参数" sortable="custom">
             <template #default="{ row }">
               <span v-if="!row.params.length" class="tip">无</span>
-              <span v-else>
+              <span v-else class="app-inline-info">
                 <span v-for="p in row.params" :key="p.name" class="subchip">{{ p.label }}({{ p.default }})</span>
               </span>
             </template>
@@ -2605,13 +2605,12 @@ watch(activeTab, (tab) => { initActivePage(tab) })
     <!-- 评分方案历史版本 -->
     <AppDetailDrawer v-model="sVerVisible" :title="`历史版本 · ${editName || ''}`" size="xl">
       <AppStateBlock state="empty" v-if="!sVersions.length" size="compact" description="暂无历史版本" />
-      <div v-for="v in sVersions" :key="v.version" class="ver-item app-surface">
-        <div class="ver-head">
+      <div v-for="v in sVersions" :key="v.version" class="ver-item app-surface app-stack-sm">
+        <div class="app-inline-info app-inline-info--md app-inline-info--fill">
           <b>v{{ v.version }}</b>
-          <span class="hint">{{ formatDateTimeMinutes(v.saved_at) }}</span>
-          <span class="hint">{{ formatNumber(v.items.length, 'count') }} 项指标</span>
-          <div class="spacer" />
-          <AppRowActions :actions="scoreVersionRowActions(v)" :inline-limit="1" />
+          <span class="version-meta">{{ formatDateTimeMinutes(v.saved_at) }}</span>
+          <span class="version-meta">{{ formatNumber(v.items.length, 'count') }} 项指标</span>
+          <AppRowActions class="version-actions" :actions="scoreVersionRowActions(v)" :inline-limit="1" />
         </div>
         <ProfileVersionContent :version="v" :definitions="registry" />
       </div>
@@ -2620,12 +2619,11 @@ watch(activeTab, (tab) => { initActivePage(tab) })
     <!-- 买卖方案历史版本 -->
     <AppDetailDrawer v-model="tVerVisible" :title="`历史版本 · ${tEditName || ''}`" size="xl">
       <AppStateBlock state="empty" v-if="!tVersions.length" size="compact" description="暂无历史版本" />
-      <div v-for="v in tVersions" :key="v.version" class="ver-item app-surface">
-        <div class="ver-head">
+      <div v-for="v in tVersions" :key="v.version" class="ver-item app-surface app-stack-sm">
+        <div class="app-inline-info app-inline-info--md app-inline-info--fill">
           <b>v{{ v.version }}</b>
-          <span class="hint">{{ formatDateTimeMinutes(v.saved_at) }}</span>
-          <div class="spacer" />
-          <AppRowActions :actions="tradeVersionRowActions(v)" :inline-limit="1" />
+          <span class="version-meta">{{ formatDateTimeMinutes(v.saved_at) }}</span>
+          <AppRowActions class="version-actions" :actions="tradeVersionRowActions(v)" :inline-limit="1" />
         </div>
         <ProfileVersionContent :version="v" :definitions="registry" />
       </div>
@@ -2858,11 +2856,6 @@ watch(activeTab, (tab) => { initActivePage(tab) })
   color: var(--el-text-color-secondary);
   font-size: var(--app-font-size-body);
 }
-.hint {
-  color: var(--el-text-color-secondary);
-  font-size: var(--app-font-size-table);
-  margin: 4px 0 12px;
-}
 .score-layout {
   display: flex;
   gap: var(--app-space-4);
@@ -2918,10 +2911,12 @@ watch(activeTab, (tab) => { initActivePage(tab) })
   padding: 8px 10px;
   margin-bottom: 10px;
 }
-.ver-head {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
+.version-meta {
+  color: var(--el-text-color-secondary);
+  font-size: var(--app-font-size-table);
+}
+.version-actions {
+  margin-left: auto;
 }
 .wsum {
   font-size: var(--app-font-size-table);
@@ -2989,7 +2984,6 @@ watch(activeTab, (tab) => { initActivePage(tab) })
   background: var(--app-section-bg);
   border-radius: var(--app-radius-mark);
   padding: 1px 6px;
-  margin: 0 4px 2px 0;
   font-size: var(--app-font-size-caption);
 }
 .param-row {

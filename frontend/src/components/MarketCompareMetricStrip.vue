@@ -137,9 +137,7 @@ function metricDescription(item: MarketMetricStripItem): string {
 .market-metric-value {
   display: flex !important;
   align-items: baseline;
-}
-.market-metric-value span + span {
-  margin-left: 2px;
+  gap: var(--app-space-1);
 }
 .market-metric .up {
   color: var(--market-up-color);

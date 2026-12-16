@@ -890,7 +890,7 @@ const menuPageTitle = useMenuPageTitle()
   border-bottom: none;
 }
 .mr-section h4 { margin: 0 0 12px; font-size: var(--app-font-size-table); color: var(--el-text-color-secondary); font-weight: var(--app-font-weight-section);
-  display: inline-flex; align-items: center; }
+  display: inline-flex; align-items: center; gap: var(--app-space-control-gap); }
 .mr-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--app-space-3) var(--app-space-5); }
 .mr-field { display: flex; align-items: center; gap: var(--app-space-2); }
 .mr-field label { width: 54px; text-align: right; color: var(--el-text-color-regular); font-size: var(--app-font-size-table); flex: none; }

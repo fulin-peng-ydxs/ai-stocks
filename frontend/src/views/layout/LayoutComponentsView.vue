@@ -374,8 +374,10 @@ const menuPageTitle = useMenuPageTitle()
         <el-collapse v-else v-model="activeNames">
           <el-collapse-item v-for="group in groups" :key="group.category" :name="group.category">
             <template #title>
-              <span class="cat-title">{{ group.label }}</span>
-              <span class="cat-count">{{ formatNumber(group.rows.length, 'count') }}</span>
+              <span class="app-inline-info app-inline-info--md">
+                <span class="cat-title">{{ group.label }}</span>
+                <span class="cat-count">{{ formatNumber(group.rows.length, 'count') }}</span>
+              </span>
             </template>
             <AppDataTable :data="group.rows" row-key="kind" size="small" embedded>
               <AppTableColumn label="组件">
@@ -395,9 +397,11 @@ const menuPageTitle = useMenuPageTitle()
               </AppTableColumn>
               <AppTableColumn label="能力">
                 <template #default="{ row }">
-                  <el-tag v-if="row.canGrowMain" size="small" type="success" effect="plain">主区可成长</el-tag>
-                  <el-tag v-if="row.reflowable" size="small" type="warning" effect="plain">可重排</el-tag>
-                  <span v-if="!row.canGrowMain && !row.reflowable" class="muted">—</span>
+                  <span v-if="row.canGrowMain || row.reflowable" class="app-inline-info">
+                    <el-tag v-if="row.canGrowMain" size="small" type="success" effect="plain">主区可成长</el-tag>
+                    <el-tag v-if="row.reflowable" size="small" type="warning" effect="plain">可重排</el-tag>
+                  </span>
+                  <span v-else class="muted">—</span>
                 </template>
               </AppTableColumn>
               <AppTableColumn label="专属配置能力">
@@ -610,7 +614,6 @@ const menuPageTitle = useMenuPageTitle()
   color: var(--el-text-color-primary);
 }
 .cat-count {
-  margin-left: 8px;
   font-size: var(--app-font-size-caption);
   color: var(--el-text-color-secondary);
 }
@@ -657,6 +660,7 @@ const menuPageTitle = useMenuPageTitle()
 }
 .chip-row {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--app-space-control-gap);
 }

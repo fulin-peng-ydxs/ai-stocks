@@ -291,7 +291,7 @@ function onRemoveTemp(p: ProfileSummary, event: MouseEvent) {
             :label="p.name"
             :value="assetItemKey(p)"
           >
-            <div class="asset-profile-select__option">
+            <div class="asset-profile-select__option" :class="{ 'has-remove': isTempRow(p) }">
               <AssetProfileLabel
                 :name="p.name"
                 :version="p.version"
@@ -398,7 +398,7 @@ function onRemoveTemp(p: ProfileSummary, event: MouseEvent) {
             :key="assetItemKey(p)"
             class="asset-profile-select__item app-interaction-list-item app-interaction-list-item--outlined"
             :aria-busy="loadingMine"
-            :class="{ active: assetItemKey(p) === modelValue }"
+            :class="{ active: assetItemKey(p) === modelValue, 'has-remove': isTempRow(p) }"
           >
             <AssetProfileLabel
               class="asset-profile-select__item-label app-list-item-trigger"
@@ -525,11 +525,15 @@ function onRemoveTemp(p: ProfileSummary, event: MouseEvent) {
   min-width: 0;
 }
 
+.asset-profile-select__item.has-remove,
+.asset-profile-select__option.has-remove {
+  padding-inline-end: var(--app-space-2);
+}
+
 /* 行内「×」：给「加载查看」临时预览项靠右放置，仅从列表移除预览（不删数据），用中性色区别于破坏性删除 */
 .asset-profile-select__remove {
   flex: 0 0 auto;
   margin-left: auto;
-  margin-right: 8px;
 }
 .asset-profile-select__empty {
   display: flex;

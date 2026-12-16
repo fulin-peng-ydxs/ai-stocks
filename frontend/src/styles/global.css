@@ -1050,6 +1050,11 @@ html.dark {
 }
 
 /* ── 全站排版语义类：页面私有样式优先消费这些 token，不新增游离字号。── */
+.app-page-title:has(> .help-icon) {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-control-gap);
+}
 .app-page-title {
   margin: 0;
   color: var(--el-text-color-primary);

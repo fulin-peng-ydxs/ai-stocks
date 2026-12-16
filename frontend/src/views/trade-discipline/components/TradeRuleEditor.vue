@@ -761,14 +761,16 @@ defineExpose({
                       <el-form-item label="规则名称" :required="editing && canManage"><el-input v-model="item.name" data-testid="action-rule-name-input" maxlength="80" /></el-form-item>
                       <el-form-item :required="editing && canManage">
                         <template #label>
-                          类型
-                          <HelpTip title="类型说明" :width="360" test-id="action-rule-type-help">
-                            <HelpTipItem question="类型如何维护">
-                              <ul>
-                                <li>买入与卖出类型分别在系统数据字典维护，支持新增、排序和停用；旧规则保留原类型。</li>
-                              </ul>
-                            </HelpTipItem>
-                          </HelpTip>
+                          <span class="app-inline-info">
+                            类型
+                            <HelpTip title="类型说明" :width="360" test-id="action-rule-type-help">
+                              <HelpTipItem question="类型如何维护">
+                                <ul>
+                                  <li>买入与卖出类型分别在系统数据字典维护，支持新增、排序和停用；旧规则保留原类型。</li>
+                                </ul>
+                              </HelpTipItem>
+                            </HelpTip>
+                          </span>
                         </template>
                         <AppSelect
                           :model-value="item.action_subtype"

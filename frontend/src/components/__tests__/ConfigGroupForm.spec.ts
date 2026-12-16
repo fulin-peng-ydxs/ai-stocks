@@ -101,6 +101,37 @@ describe('ConfigGroupForm', () => {
     expect(wrapper.emitted('reset-field')?.[0]).toEqual(['ths_board.login_cookie'])
   })
 
+  it('已存凭据的清除命令与状态共用可换行的信息行，状态变化不重建按钮', async () => {
+    const path = 'ths_board.login_cookie'
+    const wrapper = mountForm({
+      group: { key: 'ths_board', label: '板块', fields: [{
+        path, label: 'Cookie', type: 'password', value: '', default: '', overridden: true, secret_status: 'usable',
+      }] },
+      modelValue: { [path]: '' },
+      fieldStatus: { [path]: { tone: 'ok', text: 'Cookie 登录态有效' } },
+    })
+    const row = wrapper.get('.field-meta.app-inline-info.app-inline-info--md')
+    const button = row.get('button')
+    expect(button.text()).toBe('清除已存配置')
+    expect(row.get('.field-status.is-ok').element.previousElementSibling).toBe(button.element)
+    await wrapper.setProps({ fieldStatus: { [path]: { tone: 'warn', text: '请重新校验或更换' } } })
+    expect(row.get('.field-status.is-warn').text()).toBe('请重新校验或更换')
+    await wrapper.setProps({ fieldStatus: {} })
+    expect(row.find('.field-status').exists()).toBe(false)
+    expect(row.get('button').element).toBe(button.element)
+  })
+
+  it('普通字段仅在存在错误或状态时显示信息行', async () => {
+    const wrapper = mountForm({
+      invalidPaths: ['auth.captcha_after_fails'],
+      fieldStatus: { 'auth.require_email_code': { tone: 'ok', text: '发信已就绪' } },
+    })
+    expect(wrapper.get('.field-meta .field-error').text()).toBe('超出允许范围')
+    expect(wrapper.get('.field-meta .field-status').text()).toBe('发信已就绪')
+    await wrapper.setProps({ invalidPaths: [], fieldStatus: {} })
+    expect(wrapper.find('.field-meta').exists()).toBe(false)
+  })
+
   it('把字段描述、默认值和范围传给 HelpHint', () => {
     const wrapper = mountForm()
     const helpTexts = wrapper.findAll('.help-hint-stub').map((node) => node.text())

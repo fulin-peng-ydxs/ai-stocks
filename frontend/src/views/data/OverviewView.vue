@@ -1110,7 +1110,7 @@ const menuPageTitle = useMenuPageTitle()
                           v-if="(row.row_count_mode === 'exact' && row.measured_at) || exactErrors[row.key]"
                           class="asset-count-status"
                         >
-                          <span v-if="row.row_count_mode === 'exact' && row.measured_at" class="hint">
+                          <span v-if="row.row_count_mode === 'exact' && row.measured_at" class="app-caption-text">
                             统计于 {{ formatDateTimeSeconds(row.measured_at) }}
                           </span>
                           <span v-if="exactErrors[row.key]" class="asset-count-error" role="alert">
@@ -1190,24 +1190,26 @@ const menuPageTitle = useMenuPageTitle()
                   role="status"
                 >
                   <template #header>
-                    <span>鲜活度</span>
-                    <HelpTip title="表级鲜活度怎么判定？" :width="440">
-                      <HelpTipItem question="时序表如何判定">
-                        <ul>
-                          <li>日线行情、市值指标和指数的最新数据时间须不早于全局最新交易日才算鲜活；为空或滞后时显示「无数据 / 数据滞后」，表级鲜活度与质量问题分列显示，不能用最大业务日证明全市场覆盖完整。</li>
-                        </ul>
-                      </HelpTipItem>
-                      <HelpTipItem question="基础与台账表如何判定">
-                        <ul>
-                          <li>基础与台账表不套用行情鲜活度。失效 outbox 单独展示最后更新时间和待处理数。</li>
-                        </ul>
-                      </HelpTipItem>
-                      <HelpTipItem question="连板天梯如何判定">
-                        <ul>
-                          <li>快照子表通过有效 snapshot_id 关联主表取得最新业务日，鲜活度以最新有效状态和全局交易日比较。</li>
-                        </ul>
-                      </HelpTipItem>
-                    </HelpTip>
+                    <span class="app-inline-info">
+                      <span>鲜活度</span>
+                      <HelpTip title="表级鲜活度怎么判定？" :width="440">
+                        <HelpTipItem question="时序表如何判定">
+                          <ul>
+                            <li>日线行情、市值指标和指数的最新数据时间须不早于全局最新交易日才算鲜活；为空或滞后时显示「无数据 / 数据滞后」，表级鲜活度与质量问题分列显示，不能用最大业务日证明全市场覆盖完整。</li>
+                          </ul>
+                        </HelpTipItem>
+                        <HelpTipItem question="基础与台账表如何判定">
+                          <ul>
+                            <li>基础与台账表不套用行情鲜活度。失效 outbox 单独展示最后更新时间和待处理数。</li>
+                          </ul>
+                        </HelpTipItem>
+                        <HelpTipItem question="连板天梯如何判定">
+                          <ul>
+                            <li>快照子表通过有效 snapshot_id 关联主表取得最新业务日，鲜活度以最新有效状态和全局交易日比较。</li>
+                          </ul>
+                        </HelpTipItem>
+                      </HelpTip>
+                    </span>
                   </template>
                   <template #default="{ row }">
                     <el-tag :type="tableFreshness(row).type as any" size="small" effect="plain">{{ tableFreshness(row).text }}</el-tag>
@@ -1251,7 +1253,7 @@ const menuPageTitle = useMenuPageTitle()
               <section class="quality-summary" data-testid="overview-quality-summary" aria-label="日线四层质量">
                 <div class="quality-heading">
                   <span class="panel-title">日线四层质量 <span class="app-caption-text">全市场</span></span>
-                  <el-button text type="primary" size="small" :aria-expanded="layersExpanded"
+                  <el-button text type="primary" :aria-expanded="layersExpanded"
                     :aria-label="layersExpanded ? '收起日线四层质量' : '展开日线四层质量'"
                     @click="layersExpanded = !layersExpanded">
                     {{ layersExpanded ? '收起' : '展开' }}
@@ -1538,10 +1540,14 @@ const menuPageTitle = useMenuPageTitle()
 .domain-panel {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-content: start;
+  /* 标题按内容定高，隐式 auto 行均分剩余空间，换行时保留各行自然高度。 */
+  grid-template-rows: max-content;
+  align-content: stretch;
+  align-items: center;
   gap: var(--app-space-2);
 }
 .domain-panel > * { grid-column: 1 / -1; }
+.domain-panel > .app-caption-text { align-self: start; }
 .domain-panel > .quality-heading { margin-bottom: var(--app-space-1); }
 .domain-icon { color: var(--el-color-primary); }
 .domain-line {
@@ -1567,12 +1573,12 @@ const menuPageTitle = useMenuPageTitle()
 }
 .table-cell, .legend-key::before { background: var(--el-color-primary-light-5); }
 .table-cell { width: 80%; height: var(--app-font-size-table); border-radius: var(--app-radius-mark); }
+.legend-key { display: inline-flex; align-items: center; gap: var(--app-space-1); }
 .legend-key::before {
   content: '';
   display: inline-block;
   width: var(--app-space-2);
   height: var(--app-space-2);
-  margin-right: var(--app-space-1);
 }
 .table-cell.flagged, .legend-key.flagged::before { background: var(--el-color-warning); }
 .attention-text { color: var(--app-warning-text); }
@@ -1594,12 +1600,10 @@ const menuPageTitle = useMenuPageTitle()
 /* 给标题旁的台账入口留出空间，宽屏下各指标仍然等宽。 */
 .stat-grid .quality-metric { min-width: min(100%, 236px); }
 .quality-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--app-space-2); line-height: var(--app-line-height-table); }
-.quality-summary { flex: none; }
+.quality-summary { flex: none; margin-bottom: var(--app-space-2); }
 .quality-layer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--app-space-2); margin-top: var(--app-space-1); }
 .layer-name strong { margin-left: auto; font-variant-numeric: tabular-nums; }
 .stock-intraday-cell { display: flex; align-items: center; gap: var(--app-space-2); }
-.hint { color: var(--el-text-color-secondary); margin-left: 6px; }
-.hint { font-size: var(--app-font-size-caption); color: var(--el-text-color-secondary); }
 .mono { font-family: var(--app-font-family-mono); font-size: var(--app-font-size-caption); }
 .expand { padding: 6px 14px; }
 .exp-line { font-size: var(--app-font-size-table); margin-bottom: 6px; color: var(--el-text-color-regular); }

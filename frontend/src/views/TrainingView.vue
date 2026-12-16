@@ -562,19 +562,23 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 
         <el-card v-if="growthLoading || growthData.length || growthError" shadow="never" class="growth-card">
           <template #header>
-            <span class="card-title">成长曲线</span><span class="card-sub">历次评分 / 收益</span>
-            <HelpTip title="成长曲线是什么？" :width="380">
-              <HelpTipItem question="坐标表示什么">
-                <ul>
-                  <li>横轴为完成局序，纵轴左侧为历次综合评分（0~100），右侧为整局收益。</li>
-                </ul>
-              </HelpTipItem>
-              <HelpTipItem question="曲线如何解读">
-                <ul>
-                  <li>用于观察盘感是否稳定进步；评分趋势向上说明买卖时机与纪律在改善，收益为负时会绘制在 0 下方。每次结算一局后自动沉淀一个点。</li>
-                </ul>
-              </HelpTipItem>
-            </HelpTip>
+            <span class="app-inline-info">
+              <span class="app-inline-info app-inline-info--md">
+                <span class="card-title">成长曲线</span><span class="card-sub">历次评分 / 收益</span>
+              </span>
+              <HelpTip title="成长曲线是什么？" :width="380">
+                <HelpTipItem question="坐标表示什么">
+                  <ul>
+                    <li>横轴为完成局序，纵轴左侧为历次综合评分（0~100），右侧为整局收益。</li>
+                  </ul>
+                </HelpTipItem>
+                <HelpTipItem question="曲线如何解读">
+                  <ul>
+                    <li>用于观察盘感是否稳定进步；评分趋势向上说明买卖时机与纪律在改善，收益为负时会绘制在 0 下方。每次结算一局后自动沉淀一个点。</li>
+                  </ul>
+                </HelpTipItem>
+              </HelpTip>
+            </span>
           </template>
           <AppAsyncRegion
             :loading="growthLoading"
@@ -590,7 +594,12 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
         </el-card>
 
         <AppTableCard class="hist-card">
-          <template #header><span class="card-title">训练历史</span><span class="card-sub">共 {{ formatNumber(history.total, 'count') }} 局，点行回看</span></template>
+          <template #header>
+            <span class="app-inline-info app-inline-info--md">
+              <span class="card-title">训练历史</span>
+              <span class="card-sub">共 {{ formatNumber(history.total, 'count') }} 局，点行回看</span>
+            </span>
+          </template>
           <AppStateBlock
             v-if="historyLoading && !history.list.length"
             state="loading"
@@ -830,27 +839,29 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 
         <el-card shadow="never" class="score-rule-card">
           <template #header>
-            <span class="card-title">评分规则</span>
-            <HelpTip title="综合评分怎么算？" :width="420">
-              <HelpTipItem question="综合评分如何加权">
-                <ul>
-                  <li>四项维度分数加权为 0~100 分：超额收益×40% + 绝对收益×25% + 回撤控制×20% + 胜率×15%。</li>
-                </ul>
-              </HelpTipItem>
-              <HelpTipItem question="各维度如何计算">
-                <ul>
-                  <li>超额 =（总收益 − 同期满仓持有收益 + 10%）÷ 20%。</li>
-                  <li>绝对 =（总收益 + 20%）÷ 40%。</li>
-                  <li>回撤控制 =（最大回撤 + 25%）÷ 25%；以上三项均截断到 0~1。</li>
-                  <li>胜率 = 盈利卖出笔数 ÷ 卖出总笔数。</li>
-                </ul>
-              </HelpTipItem>
-              <HelpTipItem question="评级如何划分">
-                <ul>
-                  <li>S ≥ 90，A ≥ 80，B ≥ 70，C ≥ 60，其余为 D。</li>
-                </ul>
-              </HelpTipItem>
-            </HelpTip>
+            <span class="app-inline-info">
+              <span class="card-title">评分规则</span>
+              <HelpTip title="综合评分怎么算？" :width="420">
+                <HelpTipItem question="综合评分如何加权">
+                  <ul>
+                    <li>四项维度分数加权为 0~100 分：超额收益×40% + 绝对收益×25% + 回撤控制×20% + 胜率×15%。</li>
+                  </ul>
+                </HelpTipItem>
+                <HelpTipItem question="各维度如何计算">
+                  <ul>
+                    <li>超额 =（总收益 − 同期满仓持有收益 + 10%）÷ 20%。</li>
+                    <li>绝对 =（总收益 + 20%）÷ 40%。</li>
+                    <li>回撤控制 =（最大回撤 + 25%）÷ 25%；以上三项均截断到 0~1。</li>
+                    <li>胜率 = 盈利卖出笔数 ÷ 卖出总笔数。</li>
+                  </ul>
+                </HelpTipItem>
+                <HelpTipItem question="评级如何划分">
+                  <ul>
+                    <li>S ≥ 90，A ≥ 80，B ≥ 70，C ≥ 60，其余为 D。</li>
+                  </ul>
+                </HelpTipItem>
+              </HelpTip>
+            </span>
           </template>
           <div class="score-rule-grid">
             <div class="rule-item"><span class="rule-key">综合评分</span><b class="rule-val">超额×40% + 绝对×25% + 回撤×20% + 胜率×15%</b></div>
@@ -858,7 +869,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
             <div class="rule-item"><span class="rule-key">绝对收益</span><span class="rule-val">(总收益 + 20%) ÷ 40%，截断 0~1</span></div>
             <div class="rule-item"><span class="rule-key">回撤控制</span><span class="rule-val">(最大回撤 + 25%) ÷ 25%，截断 0~1</span></div>
             <div class="rule-item"><span class="rule-key">胜率</span><span class="rule-val">盈利卖出笔 ÷ 卖出总笔</span></div>
-            <div class="rule-item"><span class="rule-key">评级阈值</span><span class="rule-val"><span v-for="(item, i) in gradeBands" :key="item.g" :class="{ 'grade-dot': true, 'grade-dot--last': i === gradeBands.length - 1 }" :style="{ color: gradeColor(item.g) }">{{ item.text }}</span></span></div>
+            <div class="rule-item"><span class="rule-key">评级阈值</span><span class="rule-val app-cluster-lg"><span v-for="item in gradeBands" :key="item.g" class="grade-dot" :style="{ color: gradeColor(item.g) }">{{ item.text }}</span></span></div>
           </div>
         </el-card>
 
@@ -981,14 +992,16 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
         </PageSettingItem>
         <PageSettingItem layout="inline">
           <template #label>
-            计入交易成本
-            <HelpTip title="交易成本" :width="280">
-              <HelpTipItem question="关闭后如何计算">
-                <ul>
-                  <li>按“零摩擦”计算，不计佣金、印花税、过户费和滑点，用于专注训练买卖时机。</li>
-                </ul>
-              </HelpTipItem>
-            </HelpTip>
+            <span class="app-inline-info">
+              计入交易成本
+              <HelpTip title="交易成本" :width="280">
+                <HelpTipItem question="关闭后如何计算">
+                  <ul>
+                    <li>按“零摩擦”计算，不计佣金、印花税、过户费和滑点，用于专注训练买卖时机。</li>
+                  </ul>
+                </HelpTipItem>
+              </HelpTip>
+            </span>
           </template>
           <el-switch v-model="settings.fee_enabled" />
         </PageSettingItem>
@@ -1015,8 +1028,8 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: var(--app-space-2); }
 .page-head .title-row { margin: 0; display: flex; align-items: center; gap: var(--app-space-control-gap); }
 .page-title-row { display: flex; align-items: center; }
-.page-head .grade-big { font-size: var(--app-font-size-kpi-lg); font-weight: var(--app-font-weight-strong); margin-left: 4px; }
-.page-head .score-tip { font-size: var(--app-font-size-body); color: var(--el-text-color-secondary); margin-left: 6px; }
+.page-head .grade-big { font-size: var(--app-font-size-kpi-lg); font-weight: var(--app-font-weight-strong); }
+.page-head .score-tip { font-size: var(--app-font-size-body); color: var(--el-text-color-secondary); }
 .page-head-actions { display: flex; align-items: center; gap: var(--app-space-2); }
 
 /* 配置：固定块 + 历史主表 → 混合成长区 */
@@ -1070,7 +1083,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
   .cfg-summary > span { white-space: normal; }
 }
 .card-title { font-weight: var(--app-font-weight-section); }
-.card-sub { color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); margin-left: 8px; }
+.card-sub { color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); }
 .hist-card { min-height: 300px; }
 .hist-table { cursor: pointer; flex: 1; }
 .grade-chip { color: var(--el-color-white); padding: 1px 8px; border-radius: var(--app-radius-pill); font-weight: var(--app-font-weight-strong); font-size: var(--app-font-size-caption); }
@@ -1087,7 +1100,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 .acct-item .muted { font-size: var(--app-font-size-caption); }
 .pending { display: flex; align-items: center; gap: var(--app-space-2); background: var(--el-color-warning-light-9); padding: 4px 10px; border-radius: var(--layout-control-radius); font-size: var(--app-font-size-table); }
 .ops { display: flex; align-items: center; gap: var(--app-space-2); flex-wrap: wrap; }
-.ops .unit { color: var(--el-text-color-secondary); margin-left: -4px; }
+.ops .unit { color: var(--el-text-color-secondary); }
 .ops .hint { font-size: var(--app-font-size-caption); color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .ops .last-tip { color: var(--el-color-warning); font-size: var(--app-font-size-table); }
 /* 预判高亮数字（可点填入） */
@@ -1109,8 +1122,7 @@ const resultPageTitle = useMenuPageTitle({ suffix: '结算' })
 .rule-item { display: flex; align-items: baseline; gap: var(--app-space-2); font-size: var(--app-font-size-table); }
 .rule-key { flex: 0 0 auto; color: var(--el-text-color-secondary); }
 .rule-val { color: var(--el-text-color-regular); font-variant-numeric: tabular-nums; }
-.grade-dot { margin-right: var(--app-space-3); font-weight: var(--app-font-weight-strong); }
-.grade-dot--last { margin-right: 0; }
+.grade-dot { font-weight: var(--app-font-weight-strong); }
 .round-head { display: flex; align-items: baseline; gap: var(--app-space-4); flex-wrap: wrap; }
 .round-head .rname { font-weight: var(--app-font-weight-section); }
 .round-head .round-ret { margin-left: auto; font-size: var(--app-font-size-table); }

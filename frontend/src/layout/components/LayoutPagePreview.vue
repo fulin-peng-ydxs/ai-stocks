@@ -264,6 +264,7 @@ function parentLabel(s: SlotSpec): string | null {
 }
 .rs-chips {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--app-space-1);
 }

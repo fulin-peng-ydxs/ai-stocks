@@ -41,7 +41,6 @@ const resultClass = computed(() => [
   {
     'app-state-block__result--compact': props.size === 'compact',
     'app-state-block__result--tiny': props.size === 'tiny',
-    'app-state-block__result--inline': props.size === 'inline',
   },
 ])
 
@@ -251,6 +250,7 @@ const defaultDescription = computed(() => {
 
 .app-state-block__inline-copy {
   display: inline-flex;
+  align-items: center;
   min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-start;
@@ -277,29 +277,9 @@ const defaultDescription = computed(() => {
   padding: 4px 0;
 }
 
-.app-state-block__result--inline {
-  padding: 0;
-}
-
-.app-state-block__result--inline :deep(.el-result__icon) {
-  display: none;
-}
-
 .app-state-block__permission-icon {
   color: var(--el-color-warning);
   font-size: var(--app-state-icon-size);
-}
-
-.app-state-block__result--inline :deep(.el-result__title p),
-.app-state-block__result--inline :deep(.el-result__subtitle p) {
-  display: inline;
-  margin-right: 8px;
-  font-size: var(--app-font-size-table);
-}
-
-.app-state-block__result--inline :deep(.el-result__extra) {
-  margin-top: 0;
-  display: inline-flex;
 }
 
 .app-state-block__result :deep(.el-result__title p) {

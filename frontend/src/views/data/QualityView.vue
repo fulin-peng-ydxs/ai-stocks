@@ -790,11 +790,13 @@ const menuPageTitle = useMenuPageTitle()
         </AppTableColumn>
         <AppTableColumn v-if="colVisible('status')" label="状态">
           <template #default="{ row }">
-            <el-tag :type="statType[row.status] ?? 'info'" size="small" effect="plain">{{ enumText(ISSUE_STATUS_LABEL, row.status, '状态未识别') }}</el-tag>
-            <span v-if="row.status === 'ignored' && row.ignore_scope" class="ignore-scope-label">
-              {{ row.ignore_active
-                ? (row.ignore_scope === 'object' ? '整体' : '本次')
-                : (row.ignore_scope === 'object' ? '整体忽略已结束' : '本次豁免已结束') }}
+            <span class="app-inline-info">
+              <el-tag :type="statType[row.status] ?? 'info'" size="small" effect="plain">{{ enumText(ISSUE_STATUS_LABEL, row.status, '状态未识别') }}</el-tag>
+              <span v-if="row.status === 'ignored' && row.ignore_scope" class="ignore-scope-label">
+                {{ row.ignore_active
+                  ? (row.ignore_scope === 'object' ? '整体' : '本次')
+                  : (row.ignore_scope === 'object' ? '整体忽略已结束' : '本次豁免已结束') }}
+              </span>
             </span>
           </template>
         </AppTableColumn>
@@ -919,7 +921,7 @@ const menuPageTitle = useMenuPageTitle()
   box-shadow: 0 0 0 1px var(--el-color-warning-light-3);
 }
 .muted { color: var(--el-text-color-secondary); }
-.ignore-scope-label { margin-left: 6px; color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); }
+.ignore-scope-label { color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); }
 .ignore-tip { margin: 0 0 var(--app-space-4); color: var(--el-text-color-secondary); }
 .ignore-scope-group { display: flex; flex-direction: column; align-items: stretch; gap: var(--app-space-3); }
 .ignore-scope-group :deep(.el-radio) { margin: 0; align-items: flex-start; }

@@ -1179,7 +1179,7 @@ onBeforeUnmount(() => {
             class="stock-context__collection"
             data-testid="stock-set-navigation"
           >
-            <span class="nav-label">
+            <span class="nav-label app-inline-info">
               {{ stockSet.label }}
               <span v-if="inSet" class="nav-pos">{{ setIndex + 1 }}/{{ formatNumber(collectionTotal, 'count') }}</span>
               <span v-else class="nav-pos muted">不在集合内 · 共 {{ formatNumber(collectionTotal, 'count') }} 只</span>
@@ -1243,19 +1243,21 @@ onBeforeUnmount(() => {
               popper-class="app-option-popper stock-group-select-popper"
             >
               <template #tag>
-                <el-tag
-                  v-for="g in visibleSelectedGroups"
-                  :key="g.id"
-                  class="group-select-tag"
-                  size="small"
-                  closable
-                  :disable-transitions="true"
-                  :style="stockGroupTagStyle(g.color)"
-                  @close.stop="removeSelectedGroup(g.id)"
-                >{{ g.name }}</el-tag>
-                <el-tag type="info" v-if="hiddenSelectedGroupCount" class="group-select-tag more" size="small">
-                  +{{ formatNumber(hiddenSelectedGroupCount, 'count') }}
-                </el-tag>
+                <span class="app-inline-info">
+                  <el-tag
+                    v-for="g in visibleSelectedGroups"
+                    :key="g.id"
+                    class="group-select-tag"
+                    size="small"
+                    closable
+                    :disable-transitions="true"
+                    :style="stockGroupTagStyle(g.color)"
+                    @close.stop="removeSelectedGroup(g.id)"
+                  >{{ g.name }}</el-tag>
+                  <el-tag type="info" v-if="hiddenSelectedGroupCount" class="group-select-tag more" size="small">
+                    +{{ formatNumber(hiddenSelectedGroupCount, 'count') }}
+                  </el-tag>
+                </span>
               </template>
               <el-option v-for="g in groups" :key="g.id" :value="g.id" :label="g.name">
                 <span class="app-inline-info app-inline-info--fill app-inline-info--nowrap">
@@ -1609,7 +1611,6 @@ onBeforeUnmount(() => {
 }
 
 .group-select-tag {
-  margin: 2px 4px 2px 0;
   border-radius: var(--app-radius-mark);
   border-style: solid;
   font-weight: var(--app-font-weight-section);
@@ -1652,7 +1653,6 @@ onBeforeUnmount(() => {
 }
 .nav-pos {
   font-weight: var(--app-font-weight-regular);
-  margin-left: var(--app-space-control-gap);
   color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
 }

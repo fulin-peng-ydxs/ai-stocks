@@ -38,7 +38,7 @@ function valueText(value: unknown): string {
       :props="{ label: 'key', isLeaf: 'leaf' }" :default-expanded-keys="['[]']"
       :aria-label="label" :expand-on-click-node="true">
       <template #default="{ data }">
-        <span class="app-json-viewer__node">
+        <span class="app-json-viewer__node app-inline-info app-inline-info--md">
           <span class="app-json-viewer__key">{{ data.key }}:</span>
           <span class="app-json-viewer__value">{{ valueText(data.value) }}</span>
         </span>
@@ -52,7 +52,7 @@ function valueText(value: unknown): string {
 .app-json-viewer { min-width: 0; }
 .app-json-viewer :deep(.el-tree-node__content) { height: auto; min-height: var(--el-tree-node-content-height); align-items: flex-start; }
 .app-json-viewer__node { min-width: 0; padding-block: var(--app-space-1); font-family: var(--app-font-family-mono); font-size: var(--app-font-size-caption); line-height: var(--app-line-height-reading); white-space: pre-wrap; overflow-wrap: anywhere; }
-.app-json-viewer__key { color: var(--el-text-color-primary); margin-right: var(--app-space-2); }
+.app-json-viewer__key { color: var(--el-text-color-primary); }
 .app-json-viewer__value { color: var(--el-text-color-secondary); }
 .app-json-viewer__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--app-font-family-mono); font-size: var(--app-font-size-caption); line-height: var(--app-line-height-reading); }
 </style>

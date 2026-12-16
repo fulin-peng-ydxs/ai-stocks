@@ -434,15 +434,17 @@ defineExpose({ isDirty, requestLeave, load, startAmend })
           <div class="assessment-row">
             <el-form-item label="履约自评" required>
               <template #label>
-                履约自评
-                <HelpTip title="履约自评操作说明" :width="420" test-id="checkin-assessment-help-tip">
-                  <HelpTipItem v-for="option in checkinAssessmentOptions" :key="option.value" :question="option.label">
-                    <ul>
-                      <li>{{ checkinAssessmentGuides[option.value].summary }}</li>
-                      <li v-for="detail in checkinAssessmentGuides[option.value].details" :key="detail">{{ detail }}</li>
-                    </ul>
-                  </HelpTipItem>
-                </HelpTip>
+                <span class="app-inline-info">
+                  履约自评
+                  <HelpTip title="履约自评操作说明" :width="420" test-id="checkin-assessment-help-tip">
+                    <HelpTipItem v-for="option in checkinAssessmentOptions" :key="option.value" :question="option.label">
+                      <ul>
+                        <li>{{ checkinAssessmentGuides[option.value].summary }}</li>
+                        <li v-for="detail in checkinAssessmentGuides[option.value].details" :key="detail">{{ detail }}</li>
+                      </ul>
+                    </HelpTipItem>
+                  </HelpTip>
+                </span>
               </template>
               <el-segmented
                 data-testid="checkin-assessment"

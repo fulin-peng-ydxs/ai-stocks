@@ -2319,9 +2319,9 @@ const menuPageTitle = useMenuPageTitle()
           <AppTableColumn v-if="tradeColVisible('hold')" label="持有" header-meta="日" prop="hold_days" sortable :sort-by="(r:any)=>r.hold_days"><template #default="{ row }">{{ formatNumber(row.hold_days, 'count') }}</template></AppTableColumn>
           <AppTableColumn v-if="tradeColVisible('reason')" label="卖出原因">
             <template #default="{ row }">
-              <template v-if="sellTags(row).length">
-                <el-tag v-for="t in sellTags(row)" :key="t" type="warning" size="small" effect="light" class="sell-tag">{{ t }}</el-tag>
-              </template>
+              <span v-if="sellTags(row).length" class="app-inline-info">
+                <el-tag v-for="t in sellTags(row)" :key="t" type="warning" size="small" effect="light">{{ t }}</el-tag>
+              </span>
               <span v-else>{{ row.exit_reason }}</span>
             </template>
           </AppTableColumn>
@@ -2359,7 +2359,7 @@ const menuPageTitle = useMenuPageTitle()
           <div class="ds-item"><span class="ds-k">盈亏</span>
             <span class="app-data-emphasis ds-v" :class="marketValueClass(dlgSummary.pnl)">{{ formatCompactMoneyYuan(dlgSummary.pnl, { forceSign: true }) }}</span></div>
           <div class="ds-item">
-            <span class="ds-k">买入优先级
+            <span class="ds-k app-inline-info">买入优先级
               <HelpTip title="为什么买它？" :width="340">
                 <HelpTipItem question="方案内排名是什么">
                   <ul>
@@ -2376,8 +2376,8 @@ const menuPageTitle = useMenuPageTitle()
             <span class="app-data-emphasis ds-v ds-rank">
               方案内第 {{ dlgSummary.pickRank || '—' }}<span class="ds-sub"> / 命中 {{ dlgSummary.pool || '—' }} 只</span>
             </span>
-            <span class="ds-rank2">
-              全市场榜单 <b>#{{ dlgSummary.rank || '—' }}</b> ·
+            <span class="ds-rank2 app-inline-info">
+              <span>全市场榜单 <b>#{{ dlgSummary.rank || '—' }}</b></span>
               <ScoreGradeTag v-if="dlgSummary.grade" :grade="dlgSummary.grade" />
               <span v-else>—</span>
               <el-button data-navigation="local" data-button-kind="navigation" link type="primary" size="small" @click="openDayBoard(dlgSummary.entry, dlgCode)">查看当日榜单</el-button>
@@ -2423,9 +2423,9 @@ const menuPageTitle = useMenuPageTitle()
           <AppTableColumn label="持有" header-meta="日" prop="hold_days"><template #default="{ row }">{{ formatNumber(row.hold_days, 'count') }}</template></AppTableColumn>
           <AppTableColumn label="卖出原因">
             <template #default="{ row }">
-              <template v-if="sellTags(row).length">
-                <el-tag v-for="t in sellTags(row)" :key="t" type="warning" size="small" effect="light" class="sell-tag">{{ t }}</el-tag>
-              </template>
+              <span v-if="sellTags(row).length" class="app-inline-info">
+                <el-tag v-for="t in sellTags(row)" :key="t" type="warning" size="small" effect="light">{{ t }}</el-tag>
+              </span>
               <span v-else>{{ row.exit_reason }}</span>
             </template>
           </AppTableColumn>
@@ -2610,7 +2610,6 @@ const menuPageTitle = useMenuPageTitle()
   flex: 0 0 auto;
   margin-bottom: var(--app-space-3);
 }
-.sell-tag { margin: 1px 2px 1px 0; }
 .dlg-tbl-title { margin: 14px 0 6px; font-weight: var(--app-font-weight-section); font-size: var(--app-font-size-table); }
 .form-card { margin-bottom: var(--app-space-3); flex: 0 0 auto; }
 .backtest-params {
@@ -2703,10 +2702,10 @@ const menuPageTitle = useMenuPageTitle()
 .results-top {
   flex: 0 0 auto;  /* 绩效卡/资金曲线/稳健性/分层表：按内容取自然高 */
 }
-.lbl { color: var(--el-text-color-secondary); font-size: var(--app-font-size-table); margin-left: 6px; display: inline-flex; align-items: center; gap: var(--app-space-1); }
+.lbl { color: var(--el-text-color-secondary); font-size: var(--app-font-size-table); display: inline-flex; align-items: center; gap: var(--app-space-1); }
 .robust-row { margin-bottom: 10px; }
 .run-row { margin-left: auto; }
-.unit { font-size: var(--app-font-size-caption); color: var(--el-text-color-secondary); margin-right: 4px; }
+.unit { font-size: var(--app-font-size-caption); color: var(--el-text-color-secondary); }
 .unit.off { opacity: 0.4; }
 .tip-inline { color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); }
 .prof-desc {
@@ -2769,9 +2768,6 @@ const menuPageTitle = useMenuPageTitle()
   .hist {
     width: 100%;
     justify-content: flex-start;
-  }
-  .hist .lbl {
-    margin-left: 0;
   }
   .history-run-select {
     flex: 1 1 100%;

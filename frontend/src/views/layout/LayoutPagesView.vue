@@ -802,8 +802,10 @@ const menuPageTitle = useMenuPageTitle()
                   <el-collapse class="inspector-collapse">
                     <el-collapse-item name="diagnostic">
                       <template #title>
-                        <span class="diagnostic-title">配置依据与诊断</span>
-                        <el-tag type="info" size="small" effect="plain">{{ formatNumber(focusedDiagnosticRows.length, 'count') }} 项</el-tag>
+                        <span class="app-inline-info app-inline-info--md">
+                          <span class="diagnostic-title">配置依据与诊断</span>
+                          <el-tag type="info" size="small" effect="plain">{{ formatNumber(focusedDiagnosticRows.length, 'count') }} 项</el-tag>
+                        </span>
                       </template>
                       <div class="section-subtitle diagnostic-intro">查看当前组件的默认值来源、可覆盖范围与不可编辑原因。</div>
                       <AppDataTable v-if="focusedDiagnosticRows.length" :data="focusedDiagnosticRows" max-height="220" size="small" class="diagnostic-table" embedded>
@@ -1141,7 +1143,6 @@ const menuPageTitle = useMenuPageTitle()
   border-top: 0;
 }
 .diagnostic-title {
-  margin-right: var(--app-space-2);
   color: var(--el-text-color-primary);
   font-weight: var(--app-font-weight-section);
 }
