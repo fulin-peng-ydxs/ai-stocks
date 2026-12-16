@@ -1,0 +1,65 @@
+-- 独立用途：专项回滚
+-- 执行条件：已核实 PG 备份及交易纪律授权账本且受控 CLI 不可用时，仅复核下方注释中的权限回滚。
+-- ========== 确定性 RBAC 回滚（默认注释；优先使用受控 CLI）==========
+-- 推荐命令：
+-- python -m backend.cli trade-discipline-rbac rollback \
+--   --confirm-marker migration.trade_discipline_default_grants_v1
+--
+-- 如 CLI 不可用，人工执行下方注释段。必须保留原账本 tombstone；marker 缺失、损坏或不是 applied
+-- 时必须停止。删除顺序固定为角色资源 → 角色菜单 → 资源 → 菜单；业务表和用户事实不删除。
+--
+-- BEGIN;
+-- SELECT pg_advisory_xact_lock(8410010005);
+-- DO $$
+-- DECLARE
+--     v_marker jsonb;
+-- BEGIN
+--     SELECT value::jsonb INTO v_marker FROM app_config
+--     WHERE key='migration.trade_discipline_default_grants_v1' FOR UPDATE;
+--     IF v_marker IS NULL THEN
+--         RAISE EXCEPTION 'marker 不存在，拒绝破坏性回滚';
+--     END IF;
+--     IF (v_marker->>'applied')::boolean IS FALSE
+--        AND (v_marker->>'rolled_back')::boolean IS TRUE THEN
+--         RETURN;
+--     END IF;
+--     IF v_marker->>'version' <> '1'
+--        OR (v_marker->>'applied')::boolean IS DISTINCT FROM TRUE
+--        OR (v_marker->>'rolled_back')::boolean IS DISTINCT FROM FALSE THEN
+--         RAISE EXCEPTION 'marker 非法，拒绝破坏性回滚';
+--     END IF;
+--     IF v_marker <> '{"version":1,"applied":true,"rolled_back":false,"inserted_menu_ids":["/trade-discipline"],"inserted_resource_ids":["trade-discipline:view","trade-discipline:rule-manage","trade-discipline:checkin-view","trade-discipline:checkin-submit"],"inserted_role_menus":[["system","/trade-discipline"],["tenant_admin","/trade-discipline"],["normal","/trade-discipline"]],"inserted_role_resources":[["system","trade-discipline:view"],["system","trade-discipline:rule-manage"],["system","trade-discipline:checkin-view"],["system","trade-discipline:checkin-submit"],["tenant_admin","trade-discipline:view"],["tenant_admin","trade-discipline:rule-manage"],["tenant_admin","trade-discipline:checkin-view"],["tenant_admin","trade-discipline:checkin-submit"],["normal","trade-discipline:view"],["normal","trade-discipline:rule-manage"],["normal","trade-discipline:checkin-view"],["normal","trade-discipline:checkin-submit"]]}'::jsonb THEN
+--         RAISE EXCEPTION 'marker 账本结构非法，拒绝破坏性回滚';
+--     END IF;
+--     -- 默认授权允许管理员已撤销；只拒绝账本外角色，当前仍存在的账本内同键行会被删除。
+--     IF EXISTS (SELECT 1 FROM sys_role_menu WHERE menu_id='/trade-discipline'
+--                   AND role_id NOT IN ('system','tenant_admin','normal'))
+--        OR EXISTS (SELECT 1 FROM sys_role_resource WHERE resource_id IN (
+--              'trade-discipline:view','trade-discipline:rule-manage',
+--              'trade-discipline:checkin-view','trade-discipline:checkin-submit')
+--              AND role_id NOT IN ('system','tenant_admin','normal')) THEN
+--         RAISE EXCEPTION '存在迁移账本外授权，拒绝级联回滚';
+--     END IF;
+--
+--     DELETE FROM sys_role_resource rr USING (
+--         SELECT x->>0 AS role_id,x->>1 AS resource_id
+--         FROM jsonb_array_elements(v_marker->'inserted_role_resources') x
+--     ) ledger WHERE rr.role_id=ledger.role_id AND rr.resource_id=ledger.resource_id;
+--     DELETE FROM sys_role_menu rm USING (
+--         SELECT x->>0 AS role_id,x->>1 AS menu_id
+--         FROM jsonb_array_elements(v_marker->'inserted_role_menus') x
+--     ) ledger WHERE rm.role_id=ledger.role_id AND rm.menu_id=ledger.menu_id;
+--     DELETE FROM sys_resource r USING jsonb_array_elements_text(
+--         v_marker->'inserted_resource_ids') rid WHERE r.id=rid;
+--     DELETE FROM sys_menu m USING jsonb_array_elements_text(
+--         v_marker->'inserted_menu_ids') mid WHERE m.id=mid;
+--
+--     UPDATE sys_user u SET perm_ver=perm_ver+1
+--     WHERE u.role_code='system' OR EXISTS (
+--         SELECT 1 FROM sys_user_role ur WHERE ur.user_id=u.id
+--         AND ur.role_id IN ('system','tenant_admin','normal')
+--     );
+--     UPDATE app_config SET value=(v_marker || '{"applied":false,"rolled_back":true}'::jsonb)::text,
+--         updated_at=now() WHERE key='migration.trade_discipline_default_grants_v1';
+-- END $$;
+-- COMMIT;

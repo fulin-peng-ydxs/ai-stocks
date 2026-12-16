@@ -1,4 +1,4 @@
-"""从 Git 工作区发现已归档 Markdown，阻止现行规范和源码继续引用。"""
+"""检查开发过程资料的归属、独立 SQL 的用途及现行引用。"""
 
 from __future__ import annotations
 
@@ -19,6 +19,28 @@ SOURCE_TYPES = {
 REFERENCE = re.compile(r"(?<![\w./-])([\w./-]+\.md)(?![\w-]|\.\w)", re.IGNORECASE)
 DESIGN_SECTION = re.compile(r"DESIGN(?:\.md)?(?:\s+[\w-]+，)?\s*§(\d+(?:\.\d+)*)")
 OLD_SECTION = re.compile(r"(?:SDD|plan|requirement|规范|计划|需求)\s*§\d")
+SQL_HEADER = re.compile(
+    r"^-- 独立用途：(条件迁移|定向修复|只读核验|专项回滚)\n-- 执行条件：[ \t]*\S"
+)
+SQL_LINK = re.compile(r"\]\((?!https?://)([^()\s#]+\.sql)(?:#[^)]*)?\)", re.IGNORECASE)
+SQL_WRITE = re.compile(r"\b(?:insert|update|delete|merge|truncate|alter|create|drop|copy)\b", re.IGNORECASE)
+
+
+def sql_violation(name: str, path: Path) -> str | None:
+    if name.startswith("backend/tests/fixtures/database/"):
+        return None
+    if not name.startswith(PROCESS) or "/" not in name[len(PROCESS):]:
+        return f"{name} 专项 SQL 应放入 {PROCESS} 下对应模块"
+    text = path.read_text(encoding="utf8")
+    header = SQL_HEADER.match(text)
+    if not header:
+        return f"{name} 缺少有效的独立用途或执行条件，常规结构与 seed 只维护正式初始化入口"
+    if header[1] == "只读核验":
+        # 仅提示明显冲突，不能替代执行时的只读连接和目标核对。
+        statements = re.sub(r"--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'", " ", text, flags=re.DOTALL)
+        if SQL_WRITE.search(statements):
+            return f"{name} 只读核验中存在写入关键字"
+    return None
 
 
 def violations(root: Path, paths: list[str]) -> list[str]:
@@ -39,12 +61,19 @@ def violations(root: Path, paths: list[str]) -> list[str]:
         if name.startswith("agent-works/") and (name in archived or Path(name).stem in PROCESS_STEMS):
             errors.append(f"{name} 开发过程资料应放入 {PROCESS}")
     for name, path in files.items():
+        if path.suffix.lower() == ".sql" and (error := sql_violation(name, path)):
+            errors.append(error)
         if name in archived or name.startswith(PROCESS):
             continue
         text = path.read_text(encoding="utf8")
-        if ".md" not in text.lower() and "§" not in text:
+        if ".md" not in text.lower() and "§" not in text and name not in docs:
             continue
         for number, line in enumerate(text.splitlines(), 1):
+            if name in docs:
+                for ref in SQL_LINK.findall(line):
+                    target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(ref)))
+                    if target.lstrip("/") not in files:
+                        errors.append(f"{name}:{number} SQL 链接失效 {ref}")
             for section in DESIGN_SECTION.findall(line):
                 if section not in sections:
                     errors.append(f"{name}:{number} DESIGN 缺少章节 §{section}")

@@ -12,8 +12,9 @@ from backend.storage.ddl import M_STOCK_BOARD_CORRELATION_TABLES, init_db, list_
 from backend.storage.duckdb_client import DuckDBClient
 
 ROOT = Path(__file__).resolve().parents[2]
-CREATE_SQL = ROOT / "agent-works/stock-board-correlation/create-stock-board-correlation.sql"
-ROLLBACK_SQL = ROOT / "agent-works/stock-board-correlation/rollback-stock-board-correlation.sql"
+ROLLBACK_SQL = (
+    ROOT / "agent-works/development-process/stock-board-correlation/rollback-stock-board-correlation.sql"
+)
 EXPECTED_TABLES = {"stock_board_correlation", "stock_board_correlation_state"}
 
 
@@ -218,27 +219,14 @@ def test_correlation_tables_are_registered_in_catalog():
 
 
 def test_upgrade_is_idempotent_and_rollback_only_drops_derived_tables():
-    connection = duckdb.connect(":memory:")
-    try:
-        connection.execute("CREATE TABLE keep_me (id INTEGER PRIMARY KEY)")
-        create_sql = CREATE_SQL.read_text(encoding="utf-8")
-        connection.execute(create_sql)
-        connection.execute(create_sql)
-        assert EXPECTED_TABLES <= {
-            row[0]
-            for row in connection.execute(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
-            ).fetchall()
-        }
-
-        connection.execute(ROLLBACK_SQL.read_text(encoding="utf-8"))
-        remaining = {
-            row[0]
-            for row in connection.execute(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
-            ).fetchall()
-        }
-        assert "keep_me" in remaining
-        assert not EXPECTED_TABLES & remaining
-    finally:
-        connection.close()
+    with DuckDBClient(db_path=":memory:") as client:
+        client.execute("CREATE TABLE keep_me (id INTEGER PRIMARY KEY)")
+        init_db(client)
+        init_db(client)
+        before = set(list_tables(client))
+        assert EXPECTED_TABLES <= before
+        assert "keep_me" in before
+        client.execute(ROLLBACK_SQL.read_text(encoding="utf-8"))
+        assert set(list_tables(client)) == before - EXPECTED_TABLES
+        init_db(client)
+        assert set(list_tables(client)) == before

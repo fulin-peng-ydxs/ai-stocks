@@ -488,9 +488,9 @@
 | 路径 | 数据库/用途 | 执行时机 | 影响范围 | 回滚 |
 | --- | --- | --- | --- | --- |
 | `agent-works/limit-up-ladder/limit-ladder-schema.sql` | DuckDB 新增第 4.1 节九张表、约束和索引，并升级 T16 存量快照表 | 部署后端代码前或首次启动前；代码 `init_db` 执行同一约束升级 | 新增天梯/ST 当前及历史、窗口指标和失效补偿表；旧快照行补 `{}` 窗口元数据并统一为 NOT NULL，不改行情和任务中心 | 无业务数据时可按依赖顺序 drop；已有快照/ST 历史时先备份，代码回滚默认保留表和兼容列 |
-| `agent-works/limit-up-ladder/limit-ladder-audit-ledger.sql` | PG 新增含三种 source、结构化主体/触发身份/请求来源、interrupted 终态的日期任务账本，requested/running 同日活动态部分唯一索引、五类事件审计 outbox，并给 `audit_log` 增加可空 `source_event_key` 与非空唯一索引；marker 记录本迁移实际创建的对象 | 后端启用任何自动首算或管理员重算入口前 | 平台任务协调/审计辅助表及共享审计表兼容字段；终态释放同日活动槽位；不改 DuckDB 任务表 | 先完成/导出未投递 outbox；专项回滚只删除 marker 归属且未被其他业务复用的对象，旧审计记录不受影响 |
-| `agent-works/limit-up-ladder/limit-ladder-rbac.sql` | PG 新增菜单、两资源码、normal/tenant_admin 初始 view 授权、marker 和 `perm_ver` 失效 | 前后端同批发布；事务 + advisory lock 执行一次 | 全局菜单/RBAC；受影响用户需重新登录 | 依据 marker/账本只删迁移插入且仍存在的授权与节点；发现账本外自定义角色引用则拒绝级联 |
-| `agent-works/limit-up-ladder/rollback-limit-ladder.sql` | PG RBAC/审计辅助结构确定性回滚和 DuckDB 保留/删除说明 | 仅发布回退且人工确认后 | 菜单、权限、审计辅助结构和领域表 | 必须显式确认 marker；先处理未投递 outbox；默认保留 DuckDB 快照/ST 历史，可恢复代码后继续使用 |
+| `agent-works/development-process/limit-up-ladder/limit-ladder-audit-ledger.sql` | PG 新增含三种 source、结构化主体/触发身份/请求来源、interrupted 终态的日期任务账本，requested/running 同日活动态部分唯一索引、五类事件审计 outbox，并给 `audit_log` 增加可空 `source_event_key` 与非空唯一索引；marker 记录本迁移实际创建的对象 | 后端启用任何自动首算或管理员重算入口前 | 平台任务协调/审计辅助表及共享审计表兼容字段；终态释放同日活动槽位；不改 DuckDB 任务表 | 先完成/导出未投递 outbox；专项回滚只删除 marker 归属且未被其他业务复用的对象，旧审计记录不受影响 |
+| `agent-works/development-process/limit-up-ladder/limit-ladder-rbac.sql` | PG 新增菜单、两资源码、normal/tenant_admin 初始 view 授权、marker 和 `perm_ver` 失效 | 前后端同批发布；事务 + advisory lock 执行一次 | 全局菜单/RBAC；受影响用户需重新登录 | 依据 marker/账本只删迁移插入且仍存在的授权与节点；发现账本外自定义角色引用则拒绝级联 |
+| `agent-works/development-process/limit-up-ladder/rollback-limit-ladder.sql` | PG RBAC/审计辅助结构确定性回滚和 DuckDB 保留/删除说明 | 仅发布回退且人工确认后 | 菜单、权限、审计辅助结构和领域表 | 必须显式确认 marker；先处理未投递 outbox；默认保留 DuckDB 快照/ST 历史，可恢复代码后继续使用 |
 | `backend/storage/ddl.py` | 新库及本地启动的 DuckDB 幂等 seed | 应用初始化 | 新领域表 | 代码回滚不主动删表 |
 | `backend/storage/pg_ddl.py` | 新库菜单/资源默认值和业务角色集合 | PG 初始化/启动 seed | 新库默认权限；存量只补缺失身份，不覆盖运行时配置 | 移除代码默认不会删除存量行，真正回滚使用专项 SQL |
 

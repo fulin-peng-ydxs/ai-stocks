@@ -73,7 +73,7 @@
 | 序号 | 状态 | 任务 | 依赖 | 涉及文件/模块 | 产出 | 验证方式 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 已完成 | 需求确认与现状调研 | 无 | requirement.md、本计划 §2 | 需求文档 + 集成点核实 | 4 项核心决策已确认 |
-| 2 | 已完成 | 新增 3 张训练表 DDL 与建表接入 | 1 | [ddl.py](../../../backend/storage/ddl.py)、[training_tables.sql](../../market-sense-training/training_tables.sql) | `training_session/round/trade` 表 | 服务重启后 `init_db` 建表成功，API 触发建表生效 |
+| 2 | 已完成 | 新增 3 张训练表 DDL 与建表接入 | 1 | [ddl.py](../../../backend/storage/ddl.py)、`training_tables.sql` | `training_session/round/trade` 表 | 服务重启后 `init_db` 建表成功，API 触发建表生效 |
 | 3 | 已完成 | 撮合/费用工具抽取与单股 T+1 结算函数 | 2 | [training_service.py](../../../backend/services/training_service.py)、复用 [broker.py](../../../backend/backtest/broker.py) | `_settle_pending()`/费用/`settle_round` 强平 | API 实测封板/停牌/到期清算正确 |
 | 4 | 已完成 | 随机抽样与开局服务 | 2 | training_service.py、repository.py | `create_session()` | 实测样本校验、N 不重复、样本不足报错 |
 | 5 | 已完成 | 逐日揭示与脱敏 K 线服务 | 3,4 | training_service.py、`get_bars` | `reveal()`、脱敏序列 | 实测仅截止 cursor、无未来/身份字段 |

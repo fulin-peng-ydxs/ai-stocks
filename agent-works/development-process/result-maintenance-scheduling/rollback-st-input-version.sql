@@ -1,0 +1,11 @@
+-- 独立用途：专项回滚
+-- 执行条件：已回退应用并确认不再使用 ST 版本信息，停服备份两库后分库复核，默认保留字段。
+-- 可选回滚（默认不要执行；仍须按 PG/DuckDB 标注分库执行，旧代码会忽略保留列）：
+-- PostgreSQL：
+-- ALTER TABLE score_snapshot_meta DROP COLUMN IF EXISTS st_input_version;
+-- DuckDB：
+-- ALTER TABLE limit_ladder_snapshot_state DROP COLUMN IF EXISTS st_input_version;
+-- ALTER TABLE limit_ladder_snapshot DROP COLUMN IF EXISTS st_input_version;
+-- DROP INDEX IF EXISTS idx_st_status_history_date;
+-- DROP INDEX IF EXISTS idx_st_status_daily_date;
+-- DROP TABLE IF EXISTS stock_st_status_date_revision;

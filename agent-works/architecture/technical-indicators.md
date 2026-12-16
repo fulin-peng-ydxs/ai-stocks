@@ -73,8 +73,7 @@ key 须以英文字母开头，其余字符只允许英文、数字或下划线�
 - `range_amplitude_pct`：`(HHV(H,N) / LLV(L,N) - 1) × 100`。一年区间振幅使用 `N=240`。
 - `ma/new_high/vol_break/platform_break/ma_up/above_ma`：承载对应固定周期历史 key 的通用定义。
 
-定义表结构调整由 `backend/storage/ddl.py` 幂等执行，SQL 审计副本见
-`agent-works/technical-indicator-governance/indicator-definition-layer-migration.sql`。新增或修改字段后必须执行
+定义表结构调整由 [DuckDB DDL](../../backend/storage/ddl.py) 幂等执行。新增或修改字段后必须执行
 `python -m backend.cli verify-catalog`。
 
 股本/市值实际值变更登记 `stock_share_capital_daily` 的更新日志，纳入指标缓存和评分快照的输入修订指纹；幂等采集不更新版本。四字段从逐日表读取，不在指标引擎中反算股本。

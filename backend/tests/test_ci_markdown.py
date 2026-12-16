@@ -318,19 +318,19 @@ def test_archived_references_are_rejected_in_active_documents_and_source(tmp_pat
         "old/旧稿.md": archived,
         "current/index.md": "[历史](../old/history-note.md#旧标题)\n[中文](../old/旧稿.md)",
         "src/view.ts": "// 见 history-note.md\n// 见 old/history-note.md",
-        "src/schema.sql": "-- " + "规范" + " §4",
+        "backend/tests/fixtures/database/schema.sql": "-- " + "规范" + " §4",
         "docs/live.md": "[现行](../current/index.md)\n[外站](https://example.org/history-note.md)",
         "docs/history-note.md": "# 同名现行文档",
         "docs/local.md": "[同目录](history-note.md)\n[根路径](/old/history-note.md)",
     }
     for name, source in files.items():
         path = tmp_path / name
-        path.parent.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf8")
     errors = violations(tmp_path, list(files))
     assert [error.split()[0] for error in errors] == [
         "src/demo.vue:2", "current/index.md:1", "current/index.md:2", "src/view.ts:1", "src/view.ts:2",
-        "src/schema.sql:1", "docs/local.md:2",
+        "backend/tests/fixtures/database/schema.sql:1", "docs/local.md:2",
     ]
 
 
@@ -369,3 +369,33 @@ def test_process_material_location_and_moved_references(tmp_path):
         module + "old.md", plan,
         "agent-works/testing/active.md:2", "agent-works/testing/active.md:3",
     ]
+
+
+def test_sql_requires_scoped_purpose_and_conditions_even_in_process_materials(tmp_path):
+    from backend.devtools.document_references import PROCESS, violations
+
+    header = "-- 独立用途：只读核验\n-- 执行条件：核对历史旧库的统计结果\n"
+    files = {
+        "backend/tests/fixtures/database/old.sql": "CREATE TABLE legacy(id int);",
+        "deploy/extra.sql": header + "SELECT 1;",
+        PROCESS + "flat.sql": header + "SELECT 1;",
+        PROCESS + "m/schema.sql": "CREATE TABLE extra(id int);",
+        PROCESS + "m/seed.sql": header.replace("只读核验", "初始化") + "INSERT INTO t VALUES (1);",
+        PROCESS + "m/no-condition.sql": "-- 独立用途：定向修复\n-- 执行条件：  \nUPDATE t SET x=1;",
+        PROCESS + "m/write.SQL": header + "WITH n AS (SELECT 1) DELETE FROM t;",
+        PROCESS + "m/a/verify.sql": header + "-- UPDATE 不执行\nSELECT 1;",
+        PROCESS + "m/a/revert.sql": header.replace("只读核验", "专项回滚") + "-- DROP TABLE t;",
+        "agent-works/architecture/manual.md": (
+            "[核验](../development-process/m/a/verify.sql)\n[旧路径](../m/a/verify.sql)"
+        ),
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf8")
+    errors = violations(tmp_path, list(files))
+    assert {line.split()[0] for line in errors} == {
+        "deploy/extra.sql", PROCESS + "flat.sql", PROCESS + "m/schema.sql",
+        PROCESS + "m/seed.sql", PROCESS + "m/no-condition.sql", PROCESS + "m/write.SQL",
+        "agent-works/architecture/manual.md:2",
+    }

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -90,20 +89,6 @@ def test_init_db_upgrades_t16_snapshot_metadata_column_idempotently():
         _prepare_t16_snapshot_table(client)
         init_db(client)
         init_db(client)
-        _assert_t17_snapshot_column_contract(client)
-
-
-def test_schema_sql_upgrades_t16_snapshot_metadata_column_idempotently():
-    schema_sql = (
-        Path(__file__).parents[2]
-        / "agent-works"
-        / "limit-up-ladder"
-        / "limit-ladder-schema.sql"
-    ).read_text(encoding="utf-8")
-    with DuckDBClient(db_path=":memory:") as client:
-        _prepare_t16_snapshot_table(client)
-        client.execute(schema_sql)
-        client.execute(schema_sql)
         _assert_t17_snapshot_column_contract(client)
 
 

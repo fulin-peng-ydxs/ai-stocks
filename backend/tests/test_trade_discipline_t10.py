@@ -205,12 +205,14 @@ def test_lifecycle_event_uses_action_clock_inside_long_transaction(pg, market, m
 def test_manual_sql_rbac_rollback_contract_matches_runtime_constants():
     sql = (
         _PROJECT_ROOT
-        / "agent-works/trading-discipline-checkin/trading-discipline-schema.sql"
+        / "agent-works/development-process/trading-discipline-checkin/rollback-trading-discipline-rbac.sql"
     ).read_text(encoding="utf-8")
     rollback = sql.split("-- ========== 确定性 RBAC 回滚", maxsplit=1)[1]
 
-    assert sql.count(f"pg_advisory_xact_lock({TRADE_DISCIPLINE_RBAC_LOCK})") >= 2
-    assert sql.count(TRADE_DISCIPLINE_RBAC_MARKER) >= 4
+    assert f"pg_advisory_xact_lock({TRADE_DISCIPLINE_RBAC_LOCK})" in rollback
+    assert f"WHERE key='{TRADE_DISCIPLINE_RBAC_MARKER}' FOR UPDATE" in rollback
+    assert f"WHERE key='{TRADE_DISCIPLINE_RBAC_MARKER}';" in rollback
+    assert all(not line or line.startswith("--") for line in sql.splitlines())
     assert "marker 不存在，拒绝破坏性回滚" in rollback
     assert "marker 非法，拒绝破坏性回滚" in rollback
     assert "存在迁移账本外授权，拒绝级联回滚" in rollback

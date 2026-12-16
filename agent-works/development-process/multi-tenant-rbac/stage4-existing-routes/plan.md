@@ -222,7 +222,7 @@ T1 需把下表固化成 `resource-codes.sql` 和 `pg_ddl.py` seed。最终 code
 - 验证方式：人工核对 + 后续 T8 路由扫描测试。
 - 完成标准：13 个路由模块的所有非白名单端点均有明确资源码或明确 system-only 码。
 - 实际落地情况：已完成（2026-07-04）。
-  - 逐一核对 13 模块共 **91 个端点**（`grep '@router.<verb>'`），全部映射到 **48 个资源码 + 1 个动态 scope 自守卫端点**（`POST /api/layout/reset`），无遗漏。产出 [resource-codes.sql](../../../multi-tenant-rbac/stage4-existing-routes/resource-codes.sql)：A 类 baseline 基线共享读 3、B 类可授权业务码 24、C 类 system-only 21。
+  - 逐一核对 13 模块共 **91 个端点**（`grep '@router.<verb>'`），全部映射到 **48 个资源码 + 1 个动态 scope 自守卫端点**（`POST /api/layout/reset`），无遗漏。产出 `resource-codes.sql`：A 类 baseline 基线共享读 3、B 类可授权业务码 24、C 类 system-only 21。
   - 相对 §4.3 初稿的两处**具体化落定**（不改业务边界）：
     1. **`POST /api/layout/validate` 现无任何守卫**（`layout.py:156`，纯校验、不落库不涉归属），经查仅被系统页面布局工作台 `LayoutPagesView.vue` 消费 → 归 `layout:page-manage`（system-only），T5 补 `require_system_perm`。这是本次核对发现的既有裸露端点。
     2. baseline 三码 + `layout:user-config` 无天然业务菜单，而 `sys_resource.menu_id` 为 `NOT NULL + FK` 且不得挂 `visible='system'` 菜单（否则被 `system_only_resource_ids` 误判、非 system 授不了）。经确认 `menu_id` 只影响角色页分组渲染与 system-only 判定、**不影响 baseline 的运行时强制注入**，故锚定现有 login 叶子（零菜单树改动）：`layout:view`/`trade-calendar:view`/`layout:user-config`→`/board`，`indicator:registry`→`/screen`。

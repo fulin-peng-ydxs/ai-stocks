@@ -1,0 +1,52 @@
+-- 独立用途：专项回滚
+-- 执行条件：PG 需撤回历史板块菜单补授，先核验备份和原始 inserted_roles，仅按下方注释复核。
+-- 仅撤销 marker.inserted_roles 中的菜单授权。旧标记缺失角色清单时须使用迁移前快照。
+-- ========== 回滚：确定性恢复（marker 缺失则 no-op）==========
+-- BEGIN;
+--
+-- SELECT pg_advisory_xact_lock(8410010004);
+--
+-- DO $$
+-- DECLARE
+--     v_changed integer := 0;
+--     v_n integer;
+--     v_inserted_roles text[];
+-- BEGIN
+--     IF NOT EXISTS (SELECT 1 FROM app_config WHERE key = 'migration.sector_menu_grants_v1') THEN
+--         RETURN;  -- 未应用，整段 no-op
+--     END IF;
+--
+--     SELECT coalesce(array_agg(inserted.role_id), ARRAY[]::text[]) INTO v_inserted_roles
+--     FROM app_config cfg
+--     CROSS JOIN LATERAL jsonb_array_elements_text(
+--         coalesce(cfg.value::jsonb->'inserted_roles', '[]'::jsonb)
+--     ) AS inserted(role_id)
+--     WHERE cfg.key = 'migration.sector_menu_grants_v1';
+--
+--     IF NOT EXISTS (
+--         SELECT 1 FROM app_config
+--         WHERE key = 'migration.sector_menu_grants_v1'
+--           AND value::jsonb ? 'inserted_roles'
+--     ) THEN
+--         RAISE WARNING 'marker 缺少 inserted_roles，拒绝破坏性回滚；请使用迁移前快照';
+--         RETURN;
+--     END IF;
+--
+--     DELETE FROM sys_role_menu
+--     WHERE role_id = ANY(v_inserted_roles) AND menu_id = '/sectors';
+--     GET DIAGNOSTICS v_n = ROW_COUNT; v_changed := v_changed + v_n;
+--
+--     IF v_changed > 0 THEN
+--         UPDATE sys_user u SET perm_ver = perm_ver + 1
+--         WHERE EXISTS (
+--             SELECT 1 FROM sys_user_role ur
+--             WHERE ur.user_id = u.id AND ur.role_id IN ('normal', 'tenant_admin')
+--         );
+--     END IF;
+--
+--     -- tombstone：留 marker 但标记已回滚，使正向迁移重启后 no-op、权限不被自动复活
+--     UPDATE app_config SET value = '{"applied":false,"rolled_back":true}', updated_at = now()
+--     WHERE key = 'migration.sector_menu_grants_v1';
+-- END $$;
+--
+-- COMMIT;

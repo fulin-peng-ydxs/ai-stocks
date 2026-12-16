@@ -543,6 +543,6 @@
 | 5 | 完成全局快捷入口 | R12、R13、R28（应用外壳承载层） | 依赖摘要和快捷打卡接口 | 用户中心摘要、快捷提交、权限态和页面跳转通过 | 已完成并由 T9、T11、T13 验证 |
 | 6 | 完成发布回归 | 全部必须实现及 R16、R17（集成验收层） | 前五阶段完成 | build、后端测试、路由/布局契约及 1100×620、1366×768、1440×900 E2E 全部通过 | 本地开发验收已完成；生产部署、生产 PG 备份和 RBAC 回滚演练未执行 |
 
-开发任务、逐项验证和未执行边界见 [plan.md](plan.md)；当前模块架构见 [../architecture/trade-discipline.md](../../architecture/trade-discipline.md)；人工 SQL 复核工件见 [trading-discipline-schema.sql](../../trading-discipline-checkin/trading-discipline-schema.sql)。
+开发任务、逐项验证和未执行边界见 [plan.md](plan.md)；当前模块架构见 [../architecture/trade-discipline.md](../../architecture/trade-discipline.md)；人工 SQL 复核工件见 `trading-discipline-schema.sql`。
 
 本需求完成后，如继续建设复杂能力，建议分别为“自动履约判断与 AI 分析”和“账户收益与交易可视化”生成独立需求文档，不能直接把 R19-R23 扩入本期开发计划。

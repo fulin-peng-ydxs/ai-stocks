@@ -357,7 +357,7 @@ P2 `sectors-detail`（detail，`responsiveProfile: 'single-column'`）：
 
 - 状态：**已完成（2026-08-09 T8 同批交付）**
 - 依赖：T10a（常量 + seed 已就位）、T8（接口就位后 403 断言才可测）
-- 涉及文件/模块：`agent-works/concept-industry-board/sectors-view-grant.sql`（既有库一次性回填授权 + bump perm_ver，marker 幂等）、`backend/tests/`（路由扫描/权限测试）
+- 涉及文件/模块：`agent-works/development-process/concept-industry-board/sectors-view-grant.sql`（既有库一次性回填授权 + bump perm_ver，marker 幂等）、`backend/tests/`（路由扫描/权限测试）
 - 目标：R22 后端回填与权限测试——既有库回填 `sectors:view` 授予 normal/tenant_admin；回填与 `perm_ver` 自增同一 PG 事务；接口 `require_perm` 守卫；无授权用户菜单不可见 + 路由守卫 fail-closed + 接口 403。
 - 操作：沿用 `asset-publish-open` 迁移模式（确定性基线恢复，不依赖 marker 内容，marker 仅作幂等标记；见 pg_ddl.py:934）；路由扫描测试同步新增端点断言；权限测试覆盖有/无 `sectors:view`、有/无 `stocks:view`。
 - 产出：回填/回滚 SQL + 权限测试。
@@ -365,7 +365,7 @@ P2 `sectors-detail`（detail，`responsiveProfile: 'single-column'`）：
 - 边界与异常：回填 SQL 幂等可重复执行；正向执行前把实际新增角色写入 marker 的 `inserted_roles`，回滚只删除这些角色的 `sectors:view` 授权并 bump perm_ver，迁移前已有授权不受影响。旧 marker 缺少该字段时拒绝猜测删除，必须依据迁移前快照人工恢复；新格式空数组表示本次未新增授权，可安全写入回滚 tombstone。受影响用户 token 因 `perm_ver` 变化失效属预期。
 - 验证方式：权限测试（有/无 `sectors:view`、有/无 `stocks:view`）+ 回填 SQL 幂等重跑 + 路由扫描测试。
 - 完成标准：R22 验收标准中后端部分通过。
-- 实际落地情况：已实施（2026-08-09 T8 同批）——`agent-works/concept-industry-board/sectors-view-grant.sql` 落地（既有库回填 `sectors:view` 授予 normal/tenant_admin + bump perm_ver，marker 幂等 + advisory lock + 确定性基线回滚，对齐 asset-publish-open）；`backend/tests/test_rbac_deps.py` 补 `sectors:view` 权限测试（有授权过/无授权 403）。本地库已执行回填（granted=2），normal 用户接口 403→200。
+- 实际落地情况：已实施（2026-08-09 T8 同批）——`agent-works/development-process/concept-industry-board/sectors-view-grant.sql` 落地（既有库回填 `sectors:view` 授予 normal/tenant_admin + bump perm_ver，marker 幂等 + advisory lock + 确定性基线回滚，对齐 asset-publish-open）；`backend/tests/test_rbac_deps.py` 补 `sectors:view` 权限测试（有授权过/无授权 403）。本地库已执行回填（granted=2），normal 用户接口 403→200。
 
 ### 6.11 任务 T11：板块行情列表页 `/sectors`
 
@@ -465,7 +465,7 @@ P2 `sectors-detail`（detail，`responsiveProfile: 'single-column'`）：
 
 ### 7.3 PG 既有库回填 SQL
 
-- SQL 文件路径：`agent-works/concept-industry-board/sectors-view-grant.sql`（回填 + 内嵌回滚段）。
+- SQL 文件路径：`agent-works/development-process/concept-industry-board/sectors-view-grant.sql`（回填 + 内嵌回滚段）。
 - 用途：既有库为 normal/tenant_admin 角色一次性补授 `sectors:view`，同一 PG 事务 bump `perm_ver`；marker 幂等（沿用 asset-publish-open 模式，确定性基线恢复，不依赖 marker 内容）。
 - **产物状态（2026-08-09 T10b 已落地）**：`sectors-view-grant.sql` 已交付（正向授予 + 注释内嵌回滚段，对齐 asset-publish-open 同文件双段结构）；本节描述已固化。
 - 执行时机：T10a 代码部署后、T14 权限验收前，一次性执行；重复执行幂等。

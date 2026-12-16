@@ -1,0 +1,22 @@
+-- 独立用途：专项回滚
+-- 执行条件：PG 板块自选已停用，已核对角色授权、备份并批准永久撤销，以下仅为历史回滚注释。
+-- ROLLBACK（需明确接受板块自选数据不可恢复后单独执行）：
+-- BEGIN;
+-- WITH removed AS (
+--     DELETE FROM sys_role_resource
+--     WHERE role_id IN ('normal', 'tenant_admin')
+--       AND resource_id IN ('sector-watchlist:view', 'sector-watchlist:update')
+--     RETURNING role_id
+-- ), affected_roles AS (
+--     SELECT DISTINCT role_id FROM removed
+-- )
+-- UPDATE sys_user u SET perm_ver = perm_ver + 1
+-- WHERE EXISTS (
+--     SELECT 1 FROM sys_user_role ur
+--     JOIN affected_roles ar ON ar.role_id = ur.role_id
+--     WHERE ur.user_id = u.id
+-- );
+-- DELETE FROM app_config WHERE key = 'migration.sector_watchlist_grants_v1';
+-- DROP TABLE IF EXISTS board_watchlist;
+-- DELETE FROM sys_resource WHERE id IN ('sector-watchlist:view', 'sector-watchlist:update');
+-- COMMIT;

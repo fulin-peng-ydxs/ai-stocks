@@ -208,7 +208,7 @@
 > 顺序按依赖：T1 数据层 → T2 安全原语 → T3 Redis 短状态 → T4 认证服务+接口 → T5 鉴权中间件+上下文+角色守卫 → T6 安全加固 → T7 前端登录态 → T8 登录页 → T9 顶栏 → T10 测试+文档。
 
 ### 6.1 任务 T1：数据层 — sys_user/sys_tenant 扩展 + seed 密码
-- 状态：**已完成**（commit 待提交）。落地：`backend/auth/{__init__,constants,security}.py` 新增；`pg_ddl.py` DDL_SYS_USER 加 role_code/perm_ver/last_login_at、`init_pg_db` 幂等 ALTER + email 部分唯一索引、`seed_default_tenant` 提升 admin 为 system 并补初始密码（env `AI_STOCKS_ADMIN_PASSWORD` 或随机+告警，幂等不覆盖已设密码）；`requirements.txt`/`pyproject.toml` 加 bcrypt/PyJWT；SQL 留痕 [auth-schema.sql](../../../multi-tenant-rbac/stage2-auth-kernel/auth-schema.sql)。验证：init_pg_db 冒烟（列/索引/admin=system/密码往返均 OK）+ 全量 **215 passed** 无回归。
+- 状态：**已完成**（commit 待提交）。落地：`backend/auth/{__init__,constants,security}.py` 新增；`pg_ddl.py` DDL_SYS_USER 加 role_code/perm_ver/last_login_at、`init_pg_db` 幂等 ALTER + email 部分唯一索引、`seed_default_tenant` 提升 admin 为 system 并补初始密码（env `AI_STOCKS_ADMIN_PASSWORD` 或随机+告警，幂等不覆盖已设密码）；`requirements.txt`/`pyproject.toml` 加 bcrypt/PyJWT；SQL 留痕 `auth-schema.sql`。验证：init_pg_db 冒烟（列/索引/admin=system/密码往返均 OK）+ 全量 **215 passed** 无回归。
 - 依赖：阶段一（PG 已就绪）
 - 涉及文件/模块：[backend/storage/pg_ddl.py](../../../../backend/storage/pg_ddl.py)、`backend/auth/constants.py`(新)、迁移 SQL（§7）
 - 目标：`sys_user` 具备认证所需字段并能 seed 可登录的管理员。

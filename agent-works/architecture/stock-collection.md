@@ -229,7 +229,7 @@ ST 刷新先建立批次状态，按每只股票的有效行情区间采集权�
 - `stock_basic.total_share/float_share` 仅为最新行情日的兼容投影，分别有 `*_share_date`；历史区间补采不能倒灌。指标引擎、筛选/评分/回测与个股详情统一读取对应日股本事实并说明来源，缺失显示空值。股本/市值实际变更与修订日志同事务提交；榜单读取通过输入指纹按需重算。历史回测报告保留原运行事实，新回测去重签名纳入区间内股本修订版本。
 - 采集时拒绝非正/非有限股本和流通大于总股本；数据体检检查全历史（含退市）股本覆盖、生效日期边界与合法性。目录登记鲜活度与全历史质量策略，台账和体检共用股本市值契约。
 - 采集入口复用统一方案选择器与参数组件；行情摘要通过 `StockQuoteSummary`、`buildHeaderSummary` 和 `aggregateKlineBars` 传递指定行情日股本，不另设事后展示股本。
-- 结构以 `backend/storage/ddl.py` 为准，审计副本为 `agent-works/stock-data-ingestion/daily-share-capital/schema.sql`。
+- 结构与兼容升级见 [DuckDB DDL](../../backend/storage/ddl.py)。
 
 ### 股本缺口收敛与日常闭环
 

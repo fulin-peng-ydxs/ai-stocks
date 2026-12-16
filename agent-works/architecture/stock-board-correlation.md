@@ -138,15 +138,9 @@ board_neutral_t = board_return_t - benchmark_return_t
 
 每只成功处理的股票在每个交易日一行，即使行业和概念都没有冠军也会写入。主键为 `(code, as_of_date)`；`has_industry_champion/has_concept_champion` 表示两种冠军是否存在，支撑合法空结果、日期保护和版本重算判断。`industry/concept_empty_reason` 保存 `no_candidates | insufficient_samples | invalid_correlation`，对应的 `*_max_sample_20/60` 保存该类型候选共同有效样本的最高值；有冠军时这些字段为空。
 
-两张表都是可重算派生的每日快照，保存各交易日冠军；状态表同时保存无冠军时的结构化原因和候选最高共同样本数，但不保存全部候选相关性。正向与回滚 SQL 位于：
+两张表都是可重算派生的每日快照，保存各交易日冠军；状态表同时保存无冠军时的结构化原因和候选最高共同样本数，但不保存全部候选相关性。[正式初始化](../../backend/storage/ddl.py) 在事务内将旧主键迁至按日主键，幂等补齐 `board_member.first_seen_date` 和空结果诊断字段。
 
-- `agent-works/stock-board-correlation/create-stock-board-correlation.sql`
-- `agent-works/stock-board-correlation/migrate-as-of-snapshot-pk.sql`
-- `agent-works/stock-board-correlation/migrate-board-member-first-seen-date.sql`
-- `agent-works/stock-board-correlation/add-empty-result-reasons.sql`
-- `agent-works/stock-board-correlation/rollback-stock-board-correlation.sql`
-
-应用初始化会检测旧版冠军表和状态表主键，并在一个事务内迁移为按日主键；`board_member.first_seen_date` 通过幂等迁移补列。单独 SQL 保留给受控发布、演练和人工核验。
+仅在停止使用相应功能并完成备份后，按需复核[诊断字段回滚模板](../development-process/stock-board-correlation/rollback-empty-result-reasons.sql)或[派生表撤销脚本](../development-process/stock-board-correlation/rollback-stock-board-correlation.sql)。
 
 ## 页面、API 与权限
 

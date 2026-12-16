@@ -146,14 +146,11 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 
 本模块没有新增环境变量或外部服务。YAML 启动基线 `limit_ladder.queue_timeout_sec` 默认 900 秒（15 分钟），范围 30～86400 秒；共享写门禁与日期协调器统一消费该值。修改后按环境配置入口 reload 或重启生效，已有等待请求仍以原始创建时间计算期限，不从配置变更时重新计时；不新增 Web 配置覆盖项。`limit_ladder_invalidate` 是面向用户的可调度结果维护任务；`limit_ladder_recompute` 仍是查询按需物化的内部任务类型，不出现在调度任务类型中。
 
-结构以双库 DDL 为准；审计副本为 [行情结构](../limit-up-ladder/limit-ladder-schema.sql)、[协调与审计](../limit-up-ladder/limit-ladder-audit-ledger.sql) 和 [权限补缺](../limit-up-ladder/limit-ladder-rbac.sql)。升级前核对目标状态和幂等条件：
+常规部署按[数据库升级流程](database-lifecycle.md#接入扩展与变更影响)核对目标、停服并备份两库，使用正式初始化入口完成结构和 seed 更新。发布后端与 `frontend/dist` 后重新登录，使用 system 首算完整交易日，再用普通角色验证只读页面。
 
-1. 停止后端并备份 DuckDB、PostgreSQL。
-2. 执行 `limit-ladder-schema.sql`、`limit-ladder-audit-ledger.sql`、`limit-ladder-rbac.sql`。
-3. 发布后端与 `frontend/dist`，重新登录刷新权限版本。
-4. system 首算完整交易日，再用普通角色验证只读页面。
+仅当旧 PG 库需记录本次实际创建的对象及授权以支持精确撤销时，启用前按授权依次核对[协调与审计迁移](../development-process/limit-up-ladder/limit-ladder-audit-ledger.sql)和[权限迁移](../development-process/limit-up-ladder/limit-ladder-rbac.sql)。这两份专项账本无法事后推断。
 
-代码回退默认保留 DuckDB 事实。永久撤销 PG 对象时使用 `rollback-limit-ladder.sql`；pending 审计、外部授权引用或共享字段复用会触发 fail-closed。
+代码回退默认保留 DuckDB 事实。永久撤销 PG 对象需具备两份账本并满足[专项回滚](../development-process/limit-up-ladder/rollback-limit-ladder.sql)的确认条件。存在未完成审计、账本外授权或共享字段复用时停止。
 
 ## 验证入口
 
@@ -163,7 +160,7 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 | 代表性规模 | `python -m backend.devtools.benchmark_limit_ladder_pipeline` |
 | 页面组件与状态 | `frontend/src/views/limit-ladder/__tests__/` |
 | 页面交互 | `frontend/e2e/limit-ladder*.spec.ts` |
-| SQL 结构与回滚边界 | 双库 DDL、上述审计副本及 `rollback-limit-ladder.sql` |
+| SQL 结构与回滚边界 | 双库 DDL 与[专项迁移和回滚](#配置部署与回滚) |
 | 设计契约 | `cd frontend && AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design` |
 
 验证入口不代表已执行；具体结果、环境与未验证范围由当次交付说明，不以开发阶段报告作为当前运行事实。
@@ -197,5 +194,5 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 
 更正用相同代码/日期提交正确来源和说明；撤销提交 `active:false` 并填写撤销原因，再重算受影响日期。
 任务参数/日志保存维护请求，表中保留最近任务与公告来源。参考表非每日连续数据，鲜活度和现有质量问题统计显式不适用；输入合法性由维护服务强校验。
-DDL 由 `backend/storage/ddl.py` 初始化，SQL 归档为 `agent-works/limit-up-ladder/stock-special-trading-day.sql`。
+特殊交易日结构由 [DuckDB DDL](../../backend/storage/ddl.py) 初始化。
 此入口复用系统级 `data-task:manage` 守卫与任务审计，无新增业务端点或页面；天梯重算仍用 `limit-ladder:recompute`。

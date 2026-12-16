@@ -451,6 +451,7 @@ def test_config_split_startup_only_records_legacy_menu_without_overwrite(pg, mon
 def test_manual_menu_resource_sql_requires_explicit_gate_for_existing_row_overwrite():
     root = Path(__file__).resolve().parents[2]
     sql_paths = tuple((root / "agent-works").rglob("*.sql"))
+    assert any(path.name == "visual-preset-menu-rename.sql" for path in sql_paths)
     for path in sql_paths:
         sql = path.read_text(encoding="utf-8")
         explicit_gate = "AI_STOCKS_MENU_OVERWRITE: EXPLICIT_CONFIRMATION_REQUIRED" in sql
@@ -475,14 +476,6 @@ def test_manual_menu_resource_sql_requires_explicit_gate_for_existing_row_overwr
             assert "current_setting('ai_stocks.confirm_menu_overwrite', true)" in uncommented, path
             assert "BEGIN;" in sql and "COMMIT;" in sql, path
             assert "app_config" in uncommented, path
-
-    for relative in (
-        "agent-works/multi-tenant-rbac/stage4-public-profile-visibility/resource-codes.sql",
-        "agent-works/multi-tenant-rbac/stage5-platform-capabilities/resource-codes.sql",
-    ):
-        sql = (root / relative).read_text(encoding="utf-8")
-        assert sql.count("ON CONFLICT (id) DO NOTHING") >= 2
-        assert "BEGIN;" in sql and "COMMIT;" in sql
 
 
 def test_seed_resource_codes_are_unique():

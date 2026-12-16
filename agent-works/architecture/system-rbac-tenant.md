@@ -74,7 +74,7 @@ system-only 边界在数据层还有一道防线：`role_repository` 的 `system
 
 筛选、评分、买卖方案收窄公开范围或删除时固定方案引用，确认后复核可见性和可编辑状态。历史回测按发起时的记录引用回写，切换记录后不清空新选择。
 
-- **发布授权**：8 个 `*:publish-tenant` / `*:publish-public` 发布码属于 normal / tenant_admin 的默认业务授权（`backend/auth/constants.py`）；存量库通过 marker `migration.asset_publish_open_v2` 一次性补齐，并在同一事务内递增受影响用户的 `perm_ver`，使其重新登录。可见性接口仍为 owner-only，发布权限不能用于修改他人资产。回滚走确定性基线恢复 + tombstone（见 [发布授权迁移与回滚 SQL](../asset-ownership-refactor/asset-publish-open.sql)），不保留迁移后经角色页的人工增删。
+- **发布授权**：8 个 `*:publish-tenant` / `*:publish-public` 发布码属于 normal / tenant_admin 的默认业务授权（`backend/auth/constants.py`）；存量库通过 marker `migration.asset_publish_open_v2` 一次性补齐，并在同一事务内递增受影响用户的 `perm_ver`，使其重新登录。可见性接口仍为 owner-only，发布权限不能用于修改他人资产。回滚走确定性基线恢复 + tombstone（见 [正式回滚函数](../../backend/storage/pg_ddl.py) 和[应急回滚模板](../development-process/asset-ownership-refactor/rollback-asset-publish-open.sql)），不保留迁移后经角色页的人工增删。
 - **来源分段取数**：各资产下拉固定 `source=mine`（纯 owner，排除平台槽全部预设）；搜索抽屉按 `preset / tenant / public` 三来源互斥浏览——`preset` 严格 `is_preset AND visibility=public AND 平台槽 PUBLIC_BOARD_OWNER`（只读、永不泄露 private），`tenant / public` 排除自己且 `public` 强制补集排除平台槽公开预设。取数在 `visible_sql` 之上叠加来源条件，全程归属键 + opaque ref，owner 脱敏不回显真实 user_id。
 - **收回逃生口**：已发布资产的 owner 即使后来失去 publish 权限，仍可凭 view 基线把自己的资产收回为 private；发布到 tenant/public 继续要求对应 publish 权限。前端已发布标签保留收回入口，后端 `require_visibility_perm` 对 private 目标按 view 资源码守卫。
 - 平台预设的归属和初始化以 `pg_ddl.PUBLIC_BOARD_OWNER`、`services/asset_visibility.py::publish_platform_presets` 及当前 PG 资产表为准，不从开发阶段材料推导线上归属或迁移完成状态。
@@ -262,17 +262,15 @@ flowchart LR
 - `test_no_unguarded_api_route` 核对非公开端点是否有守卫。`test_stage4_business_routes_have_precise_code` 另对业务与数据路径强制检查精确资源码，包括 `/api/data` 下的系统专属接口。前缀范围和平台管理边界以测试中的 `_STAGE4_PREFIXES`、`_MANAGE_PREFIXES` 为准。
 - 动态范围接口按请求内容分流授权。仅 `_DYNAMIC_SCOPE_ROUTES` 已登记的路径适用扫描例外，仍须在接口内执行权限检查，见 [layout/reset](../../backend/api/layout.py)。
 
-| 变更场景 | 守卫与授权 | seed 与 SQL 留痕 |
+| 变更场景 | 守卫与授权 | 正式 seed 与旧库升级 |
 | --- | --- | --- |
-| 复用已有业务功能点 | 核对动作和授权范围，端点用 `require_perm(code)`，按钮使用同一码 | 引用现有 seed 和 SQL，不重复插入或补授。示例见[交易纪律记账权限](trade-discipline.md#菜单授权与回滚) |
-| 新增可授权功能点 | 定义唯一资源码、所属菜单及默认角色策略，端点挂 `require_perm(code)` | 同步 `_SEED_RESOURCES` 和涉及的菜单 seed。在 `agent-works/` 所属模块维护对应 SQL，注明适用对象、执行时机和回退边界 |
-| 必须标注资源码的系统专属功能 | 使用 `require_system_perm(code)`，单独使用 `require_system()` 无法通过精确码扫描 | 按资源码是否已有，分别复用登记或新增 seed 和 SQL |
+| 复用已有业务功能点 | 核对动作和授权范围，端点用 `require_perm(code)`，按钮使用同一码 | 核对现有 seed 与守卫，不重复插入或补授。示例见[交易纪律记账权限](trade-discipline.md#菜单授权与回滚) |
+| 新增可授权功能点 | 定义唯一资源码、所属菜单及默认角色策略，端点挂 `require_perm(code)` | 同步 `_SEED_RESOURCES` 和涉及的菜单 seed。明确旧库是否补授及其权限版本更新策略 |
+| 必须标注资源码的系统专属功能 | 使用 `require_system_perm(code)`，单独使用 `require_system()` 无法通过精确码扫描 | 按资源码是否已有，分别复用登记或新增 seed |
 | 仅需校验系统身份的平台管理功能 | 在允许身份守卫且无需资源码的路径使用 `require_system()`，例如[租户管理](../../backend/api/tenants.py) | 不为单纯身份检查新增资源 |
 | 覆盖既有菜单、功能点或授权 | 不得把新增接口视为覆盖授权 | 遵守[初始化数据策略](database-lifecycle.md#机制初始化数据范围与覆盖策略)，专项迁移保留确认、审计与回退依据 |
 
-复用权限且数据库内容不变时，若缺少历史 SQL，注明缺口并引用可核实的 seed 和守卫，不补造历史操作。涉及权限数据变化时仍须同步相应 SQL。
-
-SQL 用于追溯权限数据的变化，不能取代[数据库接入与验收](database-lifecycle.md#接入扩展与变更影响)。新增用户资产从请求上下文取 `tenant_id + owner_user_id`，贯穿表结构和查询。
+权限数据变化遵循[数据库接入与验收](database-lifecycle.md#接入扩展与变更影响)。需要额外授权或人工回滚时，先核对[独立 SQL 的使用条件](database-lifecycle.md#独立-sql-的使用条件)。新增用户资产从请求上下文取 `tenant_id + owner_user_id`，贯穿表结构和查询。
 
 同一 visibility 路由同时承载“收回/租户公开/全体公开”时，路由依赖使用 `require_visibility_perm(view, publish-tenant, publish-public)`：运行时先对请求体 `visibility` 做统一 `strip/lower` 规范化，再按规范化后的值写入实际 `request.state.resource_code`，函数体继续做 owner-only 与 publish 权限校验；API body 与仓库落库也使用同一规范化 helper，非法值在请求校验阶段拒绝。路由元数据暴露三类资源码，供扫描测试和 API 横切审计追踪，不把发布请求误记为普通 view。
 

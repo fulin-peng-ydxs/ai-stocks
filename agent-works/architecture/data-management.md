@@ -136,7 +136,7 @@ L2 的三类股本市值问题由 `services/capital_quality.py` 统一判定，�
 | `data_gap` | `history_data_gap`（显示“行情·日线缺口”） | 全历史规则包含近端日期，日常自动收口仍是近端范围，不因此每天重拉全历史 |
 | `stale`、ST 三类、板块资金流三类 | 保持独立 | 时效、事实缺失/非权威/投影错误、未映射/源未收录/滞后的修复动作不同 |
 
-旧 open 台账归档时保留原详情和 `merged_into`，明确“类型合并，不是数据已修复”；已解决、人工忽略、fixing 的身份与任务归属不抢占。旧忽略规则仍按原字段、在市股、近端/整段/内部缺口边界作用，不扩大为全部历史股本豁免；旧单次规则在原问题消失后失效。新规则使用统一类型的正常忽略机制。迁移随正式扫描/股本同步执行；SQL 留痕见 [类型合并](../stock-data-ingestion/daily-share-capital/quality-type-consolidation.sql)。
+旧 open 台账归档时保留原详情和 `merged_into`，明确“类型合并，不是数据已修复”；已解决、人工忽略、fixing 的身份与任务归属不抢占。旧忽略规则仍按原字段、在市股、近端/整段/内部缺口边界作用，不扩大为全部历史股本豁免；旧单次规则在原问题消失后失效。新规则使用统一类型的正常忽略机制。迁移随正式扫描/股本同步执行；按需[只读核验合并结果](../development-process/stock-data-ingestion/daily-share-capital/quality-type-consolidation.sql)。
 
 旧的仅来源异常台账可按分类调整为 resolved，但须保留原因和原详情，明确来源尚未修正；不得覆盖人工忽略或抢占 fixing。
 
@@ -144,7 +144,7 @@ L2 的三类股本市值问题由 `services/capital_quality.py` 统一判定，�
 
 质量页面的退市操作要求正式退市日期和依据，显示当前日期、接口日期、最后行情日期；不能使用问题发生日或最后交易日默认代填。已解决的历史缺口记录仍提供修正入口。提交后等待互斥修复任务完成，支持撤销人工覆盖并恢复接口值；人工标记退市后仍须检查退市前历史缺口，仅真正通过复检的问题关闭。
 
-停牌证据复查使用现有 `fix` 任务，参考价核验使用现有 `rebuild_price_factors`，不新增质量类型。源端失败与数据缺失分别通过任务结果和现有质量台账表达；停牌复查的 `unverified/errors` 非零或参考价 `unmatched/errors` 非零均不能表述为全部修复成功。证据字段及升级留痕见 [collection-evidence-migration.sql](../stock-data-ingestion/ten-year-history/collection-evidence-migration.sql)，实际结构以 `storage/ddl.py` 为准。
+停牌证据复查使用现有 `fix` 任务，参考价核验使用现有 `rebuild_price_factors`，不新增质量类型。源端失败与数据缺失分别通过任务结果和现有质量台账表达；停牌复查的 `unverified/errors` 非零或参考价 `unmatched/errors` 非零均不能表述为全部修复成功。证据字段和兼容升级见 [DuckDB DDL](../../backend/storage/ddl.py)。
 
 ### 分时归档与质量闭环
 

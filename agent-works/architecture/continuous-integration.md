@@ -457,6 +457,8 @@
 
 `scripts/run-ci.sh check`、开发预检及远端计划通过 [document_references.py](../../backend/devtools/document_references.py) 扫描 Git 工作区内已跟踪和未忽略的新文件。按独立的「归档状态：已归档」行识别历史 Markdown，开发过程资料可互引。检查 `agent-works/` 下的归档文档和常用过程文件名是否归入[开发过程目录](../development-process/)，检查现行入口是否还在引用过程文档。现行文档、源码、配置和 SQL 中的归档路径、可识别的旧章节引用、指向 DESIGN 不存在的数字章节都会报告文件和行号。改为引用现行专题或直接说明规则，保留历史原文。
 
+同一入口检查[独立 SQL 的使用条件](database-lifecycle.md#独立-sql-的使用条件)。除数据库冻结夹具外，SQL 文件必须位于开发过程的模块目录，文件头声明专项用途和执行条件。检查会报告只读脚本中的常见写入关键字及现行 Markdown 中失效的本地 SQL 链接。是否与正式初始化重复、执行条件是否真实和操作是否获准仍需人工核对。
+
 该检查在轻量文档流程同样执行，无需前端依赖。动态拼接路径、引用的语义与章节内容仍需人工核对。正反例见 `backend/tests/test_ci_markdown.py`。
 
 ## 接入、扩展与变更影响

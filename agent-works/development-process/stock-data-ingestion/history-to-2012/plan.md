@@ -6,7 +6,7 @@
 
 目标与范围：补齐完整 2012 年及之后可获取的沪深 A 股 EOD 数据，包括期间存续而后来退市的证券、真实交易日历、市场基准指数、准确逐日 ST、复权、股本和市值。
 
-用途与归属：本文承载需求映射、任务实施结果和验收；长期契约以[采集架构](../../../architecture/stock-collection.md)、[ST 架构](../../../architecture/st-status.md)、[回测架构](../../../architecture/backtest.md)为准。复核 SQL 归档在同目录 [verify.sql](../../../stock-data-ingestion/history-to-2012/verify.sql)，不再另建平行总结或阶段流水。
+用途与归属：本文承载需求映射、任务实施结果和验收；长期契约以[采集架构](../../../architecture/stock-collection.md)、[ST 架构](../../../architecture/st-status.md)、[回测架构](../../../architecture/backtest.md)为准。复核 SQL 归档在同目录 [verify.sql](verify.sql)，不再另建平行总结或阶段流水。
 
 **当前结论（2026-11-01）：数据补采已执行，2012 年数据可供研究；质量与性能验收尚未全部通过。** 全库 13,331,471 条日线，净增 2,861,214 条；2012 年 566,389 条、覆盖 243 个开市日。T1/T2/T5 及追加的价格消费一致性 T6 已完成，T3/T4 因必要性能验证及复权精度决策缺口保持进行中。R1 价量异常、R2 转股重复响应已按用户追加要求修复，个股未处理台账为 0；台账为 0 不代表追加抽查的复权问题 R7 已解决。基础实现提交为 `fa58e0b9`、文档重构为 `3c37aa4f`、定向修复为 `74908b2d`。因子精度离线验证见 [V3-07 对照结果](#factor-validation)，T6 只治理消费入口和展示精度，未改变库内因子或采集算法。
 
@@ -194,7 +194,7 @@ L1～L5 来自原会话及落实目标必需的项目约束，L6 为历史更码
 **开发步骤与产出**
 
 1. 全量数据结果：13,331,471 行、5,490 个有行情物理代码，2011-10-31～2026-10-30；2012 年 566,389 行、2,459 个物理代码、243 个开市日。物理代码包含图表连续历史，不能当点时去重后的证券数。
-2. 本轮新增 [verify.sql](../../../stock-data-ingestion/history-to-2012/verify.sql)：仅 SELECT、读取 DuckDB，不建表、不更新台账、不跨库 JOIN。对应年度、ST/因子、股本市值、日期/停牌边界、指数、open 台账和 R1 原始字段；共享服务负责完整缺日与股本质量，不另抄一套规则。可重复执行，无需数据回退；前置和执行命令见 §3.2。
+2. 本轮新增 [verify.sql](verify.sql)：仅 SELECT、读取 DuckDB，不建表、不更新台账、不跨库 JOIN。对应年度、ST/因子、股本市值、日期/停牌边界、指数、open 台账和 R1 原始字段；共享服务负责完整缺日与股本质量，不另抄一套规则。可重复执行，无需数据回退；前置和执行命令见 §3.2。
 3. 2026-11-01 本轮只读复核：准确 ST 缺失/非准确及投影不一致 0；总/流通股本和市值缺失 0、同日公式绝对偏差 >1 元 0；存续期外/非开市/确认停牌重叠 0；共享历史缺日和股本业务异常均空。**R1 曾有 1 行 clean 缺失，现经原始价格恢复及全股因子收尾，clean 缺失为 0，有效因子异常为 0；该结论已有本轮全库只读证据。**
 4. 与原备份对账：原 10,470,257 行情和 13,848 指数行丢失均 0，指数 OHLC 变化 0。个股开/高/低变化 0；close 18 行、volume 141 行、amount 89,799 行、源因子 116,159 行变化。close 涉及 001872、600066、600340、600468、600710、600817、601005、601226。来源精度/修正及因子基准变化已分类，不宣称所有新源值更准确；原值当时留在备份，该 DuckDB 快照现已删除。
 5. 重叠区收益差 >1bp 共 66 代码/126 日期：101 条有直接参考价证据，其余 25 条独立 BaoStock 核验，24 条在 0.011 元容差内，1 条由官方公告纠正。000089.SZ / 2019-07-26 的[权益分派公告](https://epaper.stcn.com/paper/zqsb/page/1/2019-07/18/B072/20190718B072_pdf.pdf)载明每股除息扣减 0.0816，登记日原价 8.94，对应参考价 8.86；正式任务 `task_stock_ingest_20261101171347122169` 校准后，主源证明任务 `task_stock_ingest_20261101172258133059` 再写 1 行仍为 8.86，原始 close=9.01。未把 clean 写回源因子。
@@ -304,7 +304,7 @@ from backend.services.history_quality import HistoryQualityService
 from backend.services.capital_quality import CapitalQualityService
 
 with DuckDBClient(read_only=True) as client:
-    sql = Path("agent-works/stock-data-ingestion/history-to-2012/verify.sql").read_text()
+    sql = Path("agent-works/development-process/stock-data-ingestion/history-to-2012/verify.sql").read_text()
     for stmt in duckdb.extract_statements(sql):
         assert stmt.type == duckdb.StatementType.SELECT
         print(client.conn.execute(stmt).fetchdf().to_string(index=False))

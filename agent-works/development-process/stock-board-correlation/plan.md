@@ -291,7 +291,7 @@ index_bar + stock_basic ───┘       │ 版本化相关性算法（当前
 - 状态：已完成
 - 依赖：无
 - 需求：R3、R10
-- 涉及：`backend/storage/ddl.py`、`backend/storage/catalog.py`、`agent-works/stock-board-correlation/create-stock-board-correlation.sql`、`agent-works/stock-board-correlation/rollback-stock-board-correlation.sql`、存储测试。
+- 涉及：`backend/storage/ddl.py`、`backend/storage/catalog.py`、`agent-works/stock-board-correlation/create-stock-board-correlation.sql`、`agent-works/development-process/stock-board-correlation/rollback-stock-board-correlation.sql`、存储测试。
 - 操作：定义冠军表和每股状态表、主键及必要约束；纳入 `init_db` 幂等初始化；登记数据目录、用途、关系和新鲜度；编写带前置、影响和回滚注释的 SQL。
 - 产出：两张 DuckDB 快照关系、幂等 DDL、正向/回滚 SQL、数据目录登记和存储测试。
 - 影响：旧库启动只补缺失表，不改现有业务数据；无初始化冠军数据。
@@ -456,7 +456,7 @@ index_bar + stock_basic ───┘       │ 版本化相关性算法（当前
 | --- | --- | --- | --- | --- | --- |
 | DuckDB DDL | `backend/storage/ddl.py` | 幂等创建快照表、补成员首次观察日、迁移旧主键 | 应用启动 `init_db`；部署后、任务启用前 | 旧冠军与状态行事务迁移并保留；成员旧行日期默认空 | 回滚代码前先确认新旧结构兼容；派生快照可按配套 SQL 重建 |
 | 正向 SQL | `agent-works/stock-board-correlation/create-stock-board-correlation.sql` | 运维审阅/手工升级备用，内容与 DDL 一致 | 自动初始化不可用时，停写任务后执行一次 | 同上 | 使用配套回滚 SQL |
-| 回滚 SQL | `agent-works/stock-board-correlation/rollback-stock-board-correlation.sql` | 删除两张派生表 | 停用相关调度、确认无需保留当前结果后 | 仅丢失可重算冠军和状态 | 重新执行正向 SQL 并全量重算；不承诺恢复旧冠军 |
+| 回滚 SQL | `agent-works/development-process/stock-board-correlation/rollback-stock-board-correlation.sql` | 删除两张派生表 | 停用相关调度、确认无需保留当前结果后 | 仅丢失可重算冠军和状态 | 重新执行正向 SQL 并全量重算；不承诺恢复旧冠军 |
 | DuckDB 调度表 | 现有 `scheduled_job.params` | 保存 `codes`、`force` 和通用频率/依赖/重试 | 管理员创建/编辑时 | 不改表结构；不 seed 默认任务；与任务状态/行情共享 DuckDB 串行访问 | 停用或删除对应 job；冠军快照保留 |
 | 菜单/资源 seed | `backend/storage/pg_ddl.py` | 复用现有 `stocks:view`、`board:view`、`screen:run`、`sectors:view`、`data-task:manage`、`data-schedule:manage` | 无新增 seed 执行 | 不改变角色、菜单或租户权限 | 不适用；通过路由扫描确认复用正确 |
 | 页面列配置 | `frontend/src/layout/pageRegistry.ts` | 登记四个业务表的两列候选 | 前端发布即生效 | 旧用户配置缺新 key 时按现有默认回退为可见 | 回滚前端登记和列消费；旧配置中的未知 key 由现有兼容机制忽略 |

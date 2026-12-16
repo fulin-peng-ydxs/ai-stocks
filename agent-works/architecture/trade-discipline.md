@@ -34,7 +34,7 @@ PG 与 DuckDB 不跨库 JOIN。服务层分别读取私人业务资产与只读�
 - 每笔成交只保存一次，可额外关联其他规则核对；附加核对不复制数量、资金或费用。实际操作的选股、买卖规则不符及持仓超限自动归集；仅漏买漏卖由用户补充股票和有效规则。
 - 全部事实核对完成后，无违规/遗漏为已履约；至少一笔合规实际操作且有违规/遗漏为部分履约；只有违规/遗漏而无合规操作为未履约。一笔违规交易的其他通过项不能凑成部分履约。必要数据缺失时显示待核对，保留成交、不计正式履约率。
 - 快捷“今日无操作”复用完整账户日结服务，不手填峰值、不预设已履约。有持仓超限、待核对、遗漏或已有其他记录时转正式入口；多套规则共用同一无操作日结。
-- 增量SQL：[选股条件迁移](../trading-discipline-checkin/selection-conditions-migration.sql)。后端 `init_pg_db` 执行相同幂等增量，先升级数据库/后端再发布前端；回退应用保留字段和已采集事实，不自动删列。
+- [正式 PG 初始化](../../backend/storage/pg_ddl.py) 幂等升级选股条件，先升级数据库/后端再发布前端；回退应用保留字段和已采集事实，不自动删列。
 
 ### 财报月份交易限制
 
@@ -43,7 +43,7 @@ PG 与 DuckDB 不跨库 JOIN。服务层分别读取私人业务资产与只读�
 - 上述月份最后一个真实交易日结束后必须清仓；账本服务复用规则生命周期的下一开市日查询，下一交易日进入4、8、10月时核对最终持仓，缺失或越月异常的日历拒绝提交并提示补齐。4、8、10月期初及新增持仓按数量直接判违规，不依赖成本或行情，卖出清仓不另计禁买违规。1月预告不在本规则限制范围内，不按个股披露日提前解除限制。
 - 限制只消费主记账归属该纪律的持仓，附加规则核对不复制资金。预览、提交、最新日修正、快捷无操作共用 `calculate_day`；真实成交及调整仍可保存，违规/待核对进入既有履约评价，快捷无操作遇到违规或待核对转正式入口。
 - 规则编辑器复用现有 `AppForm`、`el-checkbox`、`AppFormHelp`；日结预览、历史详情和规则快照抽屉消费快照中的开关及同一说明文本。旧规则/旧快照缺字段按关闭展示，不依据当前草稿修改历史。
-- 增量SQL：[财报月份限制迁移](../trading-discipline-checkin/financial-report-month-restriction-migration.sql)。`init_pg_db` 幂等执行同一升级，包含中文字段说明和目录字段名；先升级数据库/后端再发布前端。回退保留字段及历史事实，旧应用无法识别此限制，回退期间暂停规则和打卡写入。
+- `init_pg_db` 幂等升级财报月份限制，包含中文字段说明和目录字段名；先升级数据库/后端再发布前端。回退保留字段及历史事实，旧应用无法识别此限制，回退期间暂停规则和打卡写入。
 
 ### 分类检查项与人工核对
 
@@ -53,14 +53,14 @@ PG 与 DuckDB 不跨库 JOIN。服务层分别读取私人业务资产与只读�
 - 人工“不符合”与系统明确违规均进入自动评价；自由文本补充选股条件、买卖动作保留人工符合/不符合核对，默认符合并明确标为用户确认。服务端拒绝检查项重复、遗漏及越界引用；填报不提供未知选项，必要来源缺失单独标识核验不完整。
 - 规则管理、今日核对和历史条件共用系统配置的 `ConfigPanelSection` 紧凑子分区，字典分类与补充说明默认独立收起；标题保留范围、检查项数量及今日待核对/不符合/未知数量。收起不卸载字段，按规则/操作隔离展开状态且不保存为用户偏好；新增、改分类与校验失败会展开目标并定位字段。历史分类映射不改写正式快照，保存新草稿时规范为技术形态。
 - 核对结果随操作修订不可变保存；当日表单和历史详情通过共用分类条件组件展示版本内容与结果，旧记录未采集显示未记录，不回填。补充说明可展开完整阅读，分类与条件内容仍属于业务资产；展示默认值复用 `trade-discipline.stockConditions` 的 `config-panel.defaultCollapsed`，三个入口共用分类编码及 `notes` 分区 key，代码默认全部收起；页面属性抽屉与页面布局工作台的分类候选动态读取同一字典，既有默认折叠覆盖继续兼容。属性抽屉通过现有布局用户层持久化与恢复默认；页面临时开合按规则/操作隔离，不写回默认。远端默认晚到不覆盖已操作或错误定位的分区；显式修改默认或恢复默认会重置开合，不清除草稿和核对结果。
-- 增量 SQL：[分类检查项迁移](../trading-discipline-checkin/selection-checklist-migration.sql)。初始化幂等执行同一升级；先升级数据库和后端，再发布前端。回退须保留字段和已采集快照，旧客户端不支持新项，回退期间暂停规则与打卡写入。
+- `init_pg_db` 幂等升级分类检查项；先升级数据库和后端，再发布前端。回退须保留字段和已采集快照，旧客户端不支持新项，回退期间暂停规则与打卡写入。
 
 ### 买卖类型与字典边界
 
 - 买入类型消费 `trade_discipline_buy_type`，卖出类型消费 `trade_discipline_sell_type`；初始提供建仓、加仓和清仓、减仓。编码在各字典内唯一，两种方向可以使用相同编码。规则页只选择类型，新增、排序及停用统一在系统数据字典维护，沿用系统字典管理权限；普通业务账号只读消费，不因拥有交易规则维护权限而获得公共字典写权限。
 - 新增引用必须来自所属字典的启用项；保存/复制时服务端生成 `action_subtype_label` 和 `category_label`，忽略客户端伪造标签。原明细保留同一类型或分类时沿用原名称，停用/删除不会阻断无关修改；新明细不能借用旧引用绕过启用校验。正式版本和操作修订不批量回写，历史展示版本名称快照，旧版本无名称时按内置旧编码或原值兼容。
 - 原个人类型表只保留旧数据及兼容删除接口；新保存不再登记个人类型，不把个人数据自动提升为全局字典项。既有规则的旧类型仍可保存、发布及复制。字典读取失败有重试反馈；停用整个字典返回空候选，完整候选读取不受字典管理表格分页上限限制。
-- 数据库与后端先升级，再发布前端；幂等迁移见[字典接入迁移](../trading-discipline-checkin/dictionary-integration-migration.sql)。迁移补列和缺失初始字典，不重写已存在的字典设置、个人类型或正式历史。
+- 数据库与后端先升级，再发布前端；`init_pg_db` 补列和缺失初始字典，不重写已存在的字典设置、个人类型或正式历史。
 
 ## 系统架构
 
@@ -200,11 +200,11 @@ flowchart LR
 
 菜单和四项资源由 `migration.trade_discipline_default_grants_v1` 管理，使用事务级 advisory lock `8410010005`。通用 seed 跳过这些登记项。
 
-**复用示例**　[本人账户重置](#本人账户重置)在 [`ledger_reset`](../../backend/api/trade_discipline.py) 使用 `require_perm(CHECKIN_SUBMIT)`。对应的 `trade-discipline:checkin-submit` 见 [`_SEED_RESOURCES`](../../backend/storage/pg_ddl.py) 和[交易纪律授权 SQL](../trading-discipline-checkin/trading-discipline-schema.sql)。两处登记沿用 `POST /api/trade-discipline/checkins`，注释列明重置也使用该记账权限。新增重置接口不改变资源登记或角色授权。
+**复用示例**　[本人账户重置](#本人账户重置)在 [`ledger_reset`](../../backend/api/trade_discipline.py) 使用 `require_perm(CHECKIN_SUBMIT)`。对应的 `trade-discipline:checkin-submit` 见 [`_SEED_RESOURCES`](../../backend/storage/pg_ddl.py)。登记沿用 `POST /api/trade-discipline/checkins`，注释列明重置也使用该记账权限。新增重置接口不改变资源登记或角色授权。
 
 - **首次迁移**　标记缺失且菜单、资源身份无冲突时，原子创建并给 system、normal、tenant_admin 初始授权。
 - **再次启动**　已应用时只核对菜单和功能点的稳定 `id/code`，保留管理员维护的其他配置。normal、tenant_admin 被撤销的授权不补回，也不导致启动失败。
-- **执行回滚前**　按[独立 CLI](../../AGENTS.md#独立-cli)核实目标库。以下命令撤回权限数据，与账户重置无关。
+- **执行回滚前**　按[独立 CLI](../../AGENTS.md#独立-cli)核实目标库。仅在 CLI 不可用时复核[应急回滚模板](../development-process/trading-discipline-checkin/rollback-trading-discipline-rbac.sql)。以下命令撤回权限数据，与账户重置无关。
 
 ```bash
 python -m backend.cli trade-discipline-rbac rollback \
@@ -252,7 +252,7 @@ python -m backend.cli trade-discipline-rbac rollback \
 
 ### 全用户历史迁移与恢复
 
-- 新账本结构归档：[ledger-schema-migration.sql](../trading-discipline-checkin/position-ledger-auto-assessment/ledger-schema-migration.sql)。普通启动只幂等建表，不自动清空数据。
+- 账本结构见[正式定义](../../backend/storage/trade_ledger_schema.py)。普通启动只幂等建表，不自动清空数据。
 - 全用户重置入口 `python -m backend.cli trade-discipline-reset` 默认只读预检；实际执行需 `--apply`、已核实PG指纹、真实生效交易日和备份路径，并受本地环境白名单约束。执行前停服，先校验备份再事务内按归属清理；一次性 marker `trade_discipline.ledger_reset_v1` 阻止重复清空新周期。
 - 保留每套规则最新已发布内容（含待生效）重建为v1，保留主体归属、草稿及归档状态；清理全部旧打卡/修订/操作/激活历史和账户测试流水。账号、公共字典、菜单、角色、行情及其他资产不在清理范围。
 - 恢复须先冻结写入，将备份在隔离目标完整还原并核对，再协调旧数据、一次性marker和代码版本；新周期已写数据时禁止直接覆盖或只回退应用。
