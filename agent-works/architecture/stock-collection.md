@@ -94,7 +94,11 @@ flowchart LR
 
 批次采集的收尾检查通过 `backend/services/collection_quality.py` 统一承接，合并嵌套阶段后按实际对象复用既有质检规则；范围隔离、任务失败与主动全量质检的契约以 [数据管理](data-management.md) 为准。
 
-独立运行先核对[CLI 前提](../../AGENTS.md#独立-cli)和[服务保护要求](../testing/guide.md#环境数据与服务保护)，初始化顺序见[首次准备行情](../../README.md#首次准备行情)。`update` 仅做个股日常增量，`daily` 默认还包括板块和质量扫描。`refetch-daily` 联网重采区间日线，`valuation --fill-gaps` 按库内缺口补采，`rebuild-price-factors` 从已有事实重建清洗因子与标记，不得改写原始因子。具体参数见 [CLI 定义](../../backend/cli.py)。
+独立运行先核对[CLI 前提](../../AGENTS.md#独立-cli)和[服务保护要求](../testing/guide.md#环境数据与服务保护)，新库单股验证见[首次准备行情](../../README.md#首次准备行情)，全量写入顺序见[历史数据准备](../../README.md#扩大到历史数据)。`update` 仅做个股日常增量，`daily` 默认还包括板块和质量扫描。`refetch-daily` 联网重采区间日线，`valuation --fill-gaps` 按库内缺口补采，`rebuild-price-factors` 从已有事实重建清洗因子与标记，不得改写原始因子。具体参数见 [CLI 定义](../../backend/cli.py)。
+
+个股独立采集命令、异步采集和日常流程共用[失败判断](../../backend/services/collection_quality.py)。布尔 `ok=false`、非零 `fail` 或非空 `stage_failures` 表示失败或部分完成。成功数量为 0 且全部跳过时要结合跳过原因判断。增量与区间重采将复权收尾错误放入 `stage_failures.price_factors`，已落库行情保留，须复核失败范围。独立采集命令报告失败时返回非零，来源未就绪导致跳过时不应据此推断数据已更新。
+
+显式指定 `--codes` 不能为空，`--limit` 和年数必须为正数。指定范围不影响日历、指数等公共前置数据。并发只增加同时等待来源响应的请求数，来源限额仍由同一来源共享。
 
 ## 核心流程与状态变化
 

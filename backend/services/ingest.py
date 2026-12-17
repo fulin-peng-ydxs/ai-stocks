@@ -2321,10 +2321,11 @@ class IngestionService:
             log.warning("缺口收口阶段异常（不影响增量结果）: %s", e)
 
         updated.update(self._dirty_daily_codes(basic))
+        factor_result = {}
         if updated:
             if ctx:
                 ctx.log(f"↻ 增量刷新干净复权因子（{len(updated)} 只有新行）…")
-            self._refresh_clean_factors(sorted(updated), ctx=ctx)
+            factor_result = self._refresh_clean_factors(sorted(updated), ctx=ctx)
         result = {"end": end.isoformat(), "target": n, "ok": ok, "fail": fail,
                   "rows": total_rows, "concurrency": concurrency,
                   "reconcile": recon}
@@ -2389,11 +2390,14 @@ class IngestionService:
                 run_id=str(getattr(ctx, "tid", None) or f"manual-update-{end.isoformat()}"),
             )
         stage_failures = {}
+        if factor_result:
+            result["price_factors"] = factor_result
         for key in ("valuation_latest_error", "valuation_error", "capital_review_error"):
             if result.get(key):
                 stage_failures[key] = result[key]
         valuation = result.get("valuation", {})
-        for name, stage in (("valuation", valuation), ("valuation_latest", valuation.get("latest", {})),
+        for name, stage in (("price_factors", factor_result or {}), ("valuation", valuation),
+                            ("valuation_latest", valuation.get("latest", {})),
                             ("capital_review", result.get("capital_review", {}))):
             if stage.get("fail"):
                 stage_failures[name] = {"failed": int(stage["fail"])}
@@ -3644,10 +3648,11 @@ class IngestionService:
                 on_complete=_complete, limits=limit_lut,
             )
         updated.update(self._dirty_daily_codes(live["code"].tolist()))
+        factor_result = {}
         if updated:
             if ctx:
                 ctx.log(f"↻ 增量刷新干净复权因子（{len(updated)} 只有新行）…")
-            self._refresh_clean_factors(sorted(updated), ctx=ctx)
+            factor_result = self._refresh_clean_factors(sorted(updated), ctx=ctx)
         # 受影响交易日 = 区间内开市日
         days = self.repo.c.query_df(
             "SELECT trade_date FROM trade_calendar WHERE is_open AND trade_date BETWEEN ? AND ?",
@@ -3655,6 +3660,10 @@ class IngestionService:
         dates = [str(pd.Timestamp(d).date()) for d in days]
         result = {"target": n, "ok": ok, "fail": fail, "rows": total_rows,
                   "range": [str(start), str(end)], "dates": dates}
+        if factor_result:
+            result["price_factors"] = factor_result
+            if factor_result.get("fail"):
+                result["stage_failures"] = {"price_factors": {"failed": int(factor_result["fail"])}}
         if ctx:
             ctx.log(f"■ 指定日期采集完成：成功 {ok}、失败 {fail}，共写入 {total_rows} 行（{start}~{end}）")
         log.info("指定日期采集完成: %s", {k: v for k, v in result.items() if k != "dates"})

@@ -95,7 +95,7 @@
   `plan` 的成功只代表预检通过，不能当作初始化完成。检查失败时保留报告中的对象路径，核对 DDL、迁移、seed 和目标实例；不先刷新基线让检查“变绿”。实例操作的成功判据是退出码 0、`ok=true`、完成摘要匹配及预期实际路由，不能只看进程启动。
 
 - 失败与资源边界：失败时保持停服，不发起业务写入。PG 事务失败保留此前完成标记，不推进版本；修复原因后重跑同一初始化/升级入口。DuckDB 的部分升级可能已提交，必须检查实际结构后前向恢复。涉及删表、不可逆数据转换或跨库复制时先备份并使用领域专项迁移；不提供无条件通用降级或靠删除 marker 回滚。
-- 局部风险与复核：旧资产、任务运行态和旧平台配置的搬迁分别复用 `migrate-rbac`、`task-runtime-storage`、`migrate-config-storage`。它们的领域转换及回退协议见[权限与租户](system-rbac-tenant.md#旧版用户资产的一次性迁移)、[任务运行态](task-runtime.md#一次性升级与受控回滚)、[环境配置](environment-configuration.md#3-生效配置与数据库覆盖层)。专项迁移不是每次启动都执行的默认操作，结构完成 marker 不替代其数据验收。
+- 局部风险与复核：旧资产、任务运行态和旧平台配置的搬迁分别复用 `migrate-rbac`、`task-runtime-storage`、`migrate-config-storage`。它们的领域转换及回退协议见[权限与租户](system-rbac-tenant.md#旧版用户资产的一次性迁移)、[任务运行态](task-runtime.md#一次性升级与受控回滚)、[平台配置迁移](environment-configuration.md#旧版平台配置迁移)。专项迁移不是每次启动都执行的默认操作，结构完成 marker 不替代其数据验收。
 
 ## 独立 SQL 的使用条件
 

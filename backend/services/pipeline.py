@@ -24,7 +24,7 @@ import pandas as pd
 from backend.common.logging import get_logger
 from backend.services import eod_dates
 from backend.services.async_task import TaskCancelled
-from backend.services.collection_quality import collection_summary
+from backend.services.collection_quality import collection_failed, collection_summary
 from backend.services.task_progress import TaskProgressScope
 from backend.storage.duckdb_client import get_client
 
@@ -71,8 +71,7 @@ class DailyPipeline:
                 ) if ctx else None
                 detail = fn(stage_ctx)
                 secs = round(time.time() - t0, 1)
-                if isinstance(detail, dict) and (detail.get("ok") is False
-                                                 or detail.get("stage_failures") or detail.get("fail")):
+                if isinstance(detail, dict) and collection_failed(detail):
                     reason = detail.get("failed") or detail.get("message") or "步骤部分失败"
                     steps.append({"step": name, "status": "failed", "secs": secs,
                                   "detail": detail})

@@ -1,16 +1,4 @@
-"""命令行入口（便于手动跑与初始化）。
-
-用法：
-    python -m backend.cli serve          启动 Web 服务
-    python -m backend.cli health         本地自检（配置 + DuckDB 连通）
-    python -m backend.cli backfill       全量回填数据（M1 实现）
-    python -m backend.cli update         增量更新数据（M1 实现）
-    python -m backend.cli daily          一键日常流程（M7 实现）
-    python -m backend.cli public-board   生产公共预设榜单快照
-    python -m backend.cli backtest       运行回测（M5 实现）
-
-M0 阶段仅 serve / health 可用，其余为占位（后续里程碑补全）。
-"""
+"""命令行入口。参数见 python -m backend.cli --help，服务和独立 CLI 的运行条件见 AGENTS.md。"""
 
 from __future__ import annotations
 
@@ -211,24 +199,48 @@ def cmd_task_runtime_storage(args: argparse.Namespace) -> int:
     return 0
 
 
-def _todo(name: str):
-    def _run(_: argparse.Namespace) -> int:
-        log.warning("命令 '%s' 尚未实现（见任务清单对应里程碑）", name)
-        print(f"[占位] '{name}' 将在后续里程碑实现")
-        return 0
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("必须是正整数")
+    return number
 
-    return _run
+
+def _code_list(value: str) -> list[str]:
+    # 省略范围才表示默认范围，不能因变量为空而将定向操作扩大到全市场。
+    codes = [code.strip() for code in value.split(",") if code.strip()]
+    if not codes:
+        raise argparse.ArgumentTypeError("指定 --codes 时至少需要一个代码")
+    return codes
+
+
+def _stock_codes(value: str) -> list[str]:
+    return [code.upper() for code in _code_list(value)]
+
+
+def _print_ingest_result(label: str, result: dict) -> int:
+    from backend.services.collection_quality import collection_failed
+
+    failed = collection_failed(result)
+    status = "已跳过" if result.get("skipped") else "完成"
+    if failed:
+        status = "存在失败项"
+    print(f"{label}{status}: {result}")
+    return 1 if failed else 0
 
 
 def _resolve_codes(args: argparse.Namespace) -> list[str] | None:
     """从 --codes / --limit 解析目标股票子集（用于小批量验证）。"""
-    if getattr(args, "codes", None):
-        return [c.strip() for c in args.codes.split(",") if c.strip()]
+    if args.codes is not None:
+        return args.codes
     if getattr(args, "limit", None):
         from backend.datasource.akshare_source import AKShareSource
 
         listing = AKShareSource().get_stock_list()
-        return listing["code"].head(args.limit).tolist()
+        codes = listing["code"].head(args.limit).tolist()
+        if not codes:
+            raise ValueError("股票名册为空，无法按 --limit 确定采集范围")
+        return codes
     return None
 
 
@@ -239,8 +251,7 @@ def cmd_backfill(args: argparse.Namespace) -> int:
     result = IngestionService().backfill(
         codes=codes, years=args.years, concurrency=getattr(args, "concurrency", None),
         ctx=CliTaskContext())
-    print(f"回填完成: {result}")
-    return 0
+    return _print_ingest_result("回填", result)
 
 
 def cmd_update(args: argparse.Namespace) -> int:
@@ -248,8 +259,7 @@ def cmd_update(args: argparse.Namespace) -> int:
 
     codes = _resolve_codes(args)
     result = IngestionService().update(codes=codes, concurrency=args.concurrency, ctx=CliTaskContext())
-    print(f"增量更新完成: {result}")
-    return 0
+    return _print_ingest_result("增量更新", result)
 
 
 def cmd_valuation(args: argparse.Namespace) -> int:
@@ -261,11 +271,9 @@ def cmd_valuation(args: argparse.Namespace) -> int:
     if getattr(args, "fill_gaps", False):
         # 一次性历史回补（WS2）：补在市股 total_mv 缺口（逐缺口驱动，不受整股断点跳过限制）
         result = svc.ingest_valuation_gaps(codes=codes, concurrency=conc)
-        print(f"市值缺口回补完成: {result}")
-        return 0
+        return _print_ingest_result("市值缺口回补", result)
     result = svc.ingest_valuation(codes=codes, years=args.years, concurrency=conc)
-    print(f"估值入库完成: {result}")
-    return 0
+    return _print_ingest_result("估值入库", result)
 
 
 def cmd_rebuild_price_factors(args: argparse.Namespace) -> int:
@@ -273,8 +281,7 @@ def cmd_rebuild_price_factors(args: argparse.Namespace) -> int:
 
     codes = _resolve_codes(args)
     result = IngestionService().rebuild_price_factors(codes=codes)
-    print(f"干净复权因子/前收盘重算完成: {result}")
-    return 0
+    return _print_ingest_result("干净复权因子/前收盘重算", result)
 
 
 def cmd_refetch_daily(args: argparse.Namespace) -> int:
@@ -304,8 +311,7 @@ def cmd_refetch_daily(args: argparse.Namespace) -> int:
     result = IngestionService().ingest_date(
         start=start, end=end, codes=codes, ctx=CliTaskContext(),
         concurrency=getattr(args, "concurrency", None))
-    print(f"日线重拉完成: {result}")
-    return 0
+    return _print_ingest_result("日线重拉", result)
 
 
 def cmd_seed_presets(args: argparse.Namespace) -> int:
@@ -381,7 +387,7 @@ def cmd_migrate_rbac(args: argparse.Namespace) -> int:
     dry = not getattr(args, "apply", False)
     report = migrate_rbac(dry_run=dry, recreate=getattr(args, "recreate", False))
     glob = report.pop("_global", {}).get("problems", [])   # 全局问题(主键失配/外键孤儿)单列
-    print(f"=== 存量迁移 {'DRY-RUN（仅预演，未写入）' if dry else 'APPLY（已写入 PG）'} ===")
+    print(f"=== 存量迁移 {'DRY-RUN（已调用 PG 初始化，未迁移用户资产）' if dry else 'APPLY（已写入 PG）'} ===")
     print(f"{'表':<24}{'DuckDB源':>10}{'已迁':>8}{'PG(default)后':>14}")
     ok = not glob
     all_problems: list[str] = list(glob)
@@ -401,7 +407,7 @@ def cmd_migrate_rbac(args: argparse.Namespace) -> int:
         for p in all_problems:
             print(f"  - {p}")
     if dry:
-        print(f"\n预演{'通过，可加 --apply 实际迁移。' if ok else '发现问题（见上），修复后再迁。'}")
+        print(f"\n预演{'通过。--apply 会重载 default 租户资产，须先核对目标和备份。' if ok else '发现问题（见上），修复后再迁。'}")
     else:
         print(f"\n迁移{'完成，字段映射/行数/归属非空/外键完整 全部核对一致 ✅' if ok else '完成但存在问题 ⚠ 请核查'}")
     return 0 if ok else 1
@@ -415,7 +421,8 @@ def cmd_migrate_config_storage(args: argparse.Namespace) -> int:
     force = bool(getattr(args, "force", False))
     report = migrate_config_storage(dry_run=dry, force=force)
     glob = report.get("_global", {})
-    print(f"=== 配置存储迁移 {'DRY-RUN（未写入）' if dry else 'APPLY（写入 PG）'} ===")
+    mode = "DRY-RUN（可能补建 PG 表，未迁移配置数据）" if dry else "APPLY（按迁移标记执行）"
+    print(f"=== 配置存储迁移 {mode} ===")
     print(
         f"marker={glob.get('marker')} "
         f"exists_before={glob.get('marker_exists')} "
@@ -443,9 +450,9 @@ def cmd_migrate_config_storage(args: argparse.Namespace) -> int:
         for problem in problems:
             print(f"  - {problem}")
     if glob.get("skipped"):
-        print("\n已跳过：PG marker 已存在；如需重跑请加 --force。")
+        print("\n已跳过：PG 迁移标记已存在。--force 会重跑并可能覆盖同键布局。")
     elif dry:
-        print("\n预演完成；不加 --dry-run 将执行实际迁移。")
+        print("\n预演完成。省略 --dry-run 会实迁并更新同键布局，请先核对冲突与备份。")
     else:
         print("\n迁移完成。")
     return 1 if problems else 0
@@ -566,7 +573,7 @@ def cmd_board(args: argparse.Namespace) -> int:
             (("dict", args.only_dict), ("members", args.only_members),
              ("bar", args.only_bar), ("fund", args.only_fund)) if flag]
     only = only or None
-    codes = [x.strip() for x in args.codes.split(",") if x.strip()] if args.codes else None
+    codes = args.codes
     svc = IngestionService()
     ingest_kwargs: dict = {
         "ctx": CliTaskContext(), "board_type": args.board_type,
@@ -663,8 +670,7 @@ def cmd_delisted(args: argparse.Namespace) -> int:
         n = svc.enrich_basic_dates()
         print(f"baostock 补全上市/退市日: {n} 只")
     result = svc.ingest_delisted(years=args.years, limit=args.limit)
-    print(f"退市股灌入完成: {result}")
-    return 0
+    return _print_ingest_result("退市股灌入", result)
 
 
 def cmd_purge_suspension_bars(args: argparse.Namespace) -> int:
@@ -732,8 +738,7 @@ def cmd_dev_users(args: argparse.Namespace) -> int:
         expected_pg_fingerprint=getattr(args, "expected_pg_fingerprint", None),
     )
     print(f"RBAC 调试用户已创建/校准：tenant={res['tenant_id']}")
-    print(f"密码来源：{res['password_source']}"
-          f"{'，本次统一密码=' + res['password'] if res['password_source'] == 'local-default' else ''}")
+    print(f"密码来源：{res['password_source']}（见 agent-works/testing/test-users.md）")
     print("账号：")
     for account in res["users"]:
         print(f"  - {account}")
@@ -755,69 +760,69 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_database = sub.add_parser("database", help="数据库计划、初始化、升级、只读验收与隔离门禁")
     p_database.add_argument("action", choices=("plan", "init", "upgrade", "check", "gate"))
-    p_database.add_argument("--apply", action="store_true", help="init/upgrade 显式写入目标库")
-    p_database.add_argument("--expected-target-fingerprint", help="database plan 返回的双库目标指纹")
+    p_database.add_argument("--apply", action="store_true", help="init/upgrade 写入目标库，须同时提供 --expected-target-fingerprint")
+    p_database.add_argument("--expected-target-fingerprint", help="写入时必填，取自 database plan 的 target_fingerprint")
     p_database.add_argument("--refresh-contract", action="store_true",
                             help="仅 gate：从独立声明式空库重新生成结构契约并执行门禁")
     p_database.set_defaults(func=cmd_database)
 
-    p_bf = sub.add_parser("backfill", help="全量回填数据（M1）")
-    p_bf.add_argument("--codes", help="逗号分隔的代码子集（如 600000.SH,000001.SZ）")
-    p_bf.add_argument("--limit", type=int, help="只取列表前 N 只（小批量验证）")
-    p_bf.add_argument("--years", type=int, default=None, help="历史年数（默认按生效配置）")
-    p_bf.add_argument("--concurrency", type=int, default=None, help="并发线程数（默认 1 串行；>1 提速但总速率≈N×限流）")
+    p_bf = sub.add_parser("backfill", help="全量回填数据")
+    p_bf.add_argument("--codes", type=_stock_codes, help="逗号分隔的代码子集（如 600000.SH,000001.SZ）")
+    p_bf.add_argument("--limit", type=_positive_int, help="只取列表前 N 只（小批量验证）")
+    p_bf.add_argument("--years", type=_positive_int, default=None, help="历史年数（默认按生效配置）")
+    p_bf.add_argument("--concurrency", type=_positive_int, default=None, help="并发线程数，多个线程共享来源限流")
     p_bf.set_defaults(func=cmd_backfill)
 
-    p_up = sub.add_parser("update", help="增量更新数据（M1）")
-    p_up.add_argument("--codes", help="逗号分隔的代码子集")
-    p_up.add_argument("--limit", type=int, help="只取列表前 N 只")
-    p_up.add_argument("--concurrency", type=int, default=None, help="并发线程数（提速；默认按配置；注意源封禁风险）")
+    p_up = sub.add_parser("update", help="增量更新数据")
+    p_up.add_argument("--codes", type=_stock_codes, help="逗号分隔的代码子集")
+    p_up.add_argument("--limit", type=_positive_int, help="只取列表前 N 只")
+    p_up.add_argument("--concurrency", type=_positive_int, default=None, help="并发线程数，默认按配置，多个线程共享来源限流")
     p_up.set_defaults(func=cmd_update)
 
     p_dl = sub.add_parser("delisted", help="灌入退市股历史（baostock，防幸存者偏差）")
     p_dl.add_argument("--enrich", action="store_true", help="同时用 baostock 补全全市场上市/退市日")
-    p_dl.add_argument("--limit", type=int, help="只灌前 N 只退市股（小批量验证）")
-    p_dl.add_argument("--years", type=int, default=None, help="历史年数（默认按生效配置）")
+    p_dl.add_argument("--limit", type=_positive_int, help="只灌前 N 只退市股（小批量验证）")
+    p_dl.add_argument("--years", type=_positive_int, default=None, help="历史年数（默认按生效配置）")
     p_dl.set_defaults(func=cmd_delisted)
 
-    p_val = sub.add_parser("valuation", help="补每日总市值/总股本（stock_value_em）")
-    p_val.add_argument("--codes", help="逗号分隔代码子集")
-    p_val.add_argument("--limit", type=int, help="只取前 N 只")
-    p_val.add_argument("--years", type=int, default=None, help="历史年数（默认按生效配置）")
-    p_val.add_argument("--concurrency", type=int, default=None, help="并发线程数（默认 1 串行；>1 提速但总速率≈N×限流）")
+    p_val = sub.add_parser("valuation", help="补采历史估值与股本数据")
+    p_val.add_argument("--codes", type=_stock_codes, help="逗号分隔代码子集")
+    p_val.add_argument("--limit", type=_positive_int, help="只取前 N 只")
+    p_val.add_argument("--years", type=_positive_int, default=None, help="历史年数（默认按生效配置）")
+    p_val.add_argument("--concurrency", type=_positive_int, default=None, help="并发线程数，多个线程共享来源限流")
     p_val.add_argument("--fill-gaps", action="store_true", dest="fill_gaps",
                        help="一次性历史回补：补在市股 total_mv 缺口（逐缺口驱动，不受整股断点跳过限制）")
     p_val.set_defaults(func=cmd_valuation)
 
     p_pf = sub.add_parser("rebuild-price-factors", help="全序列重算 adj_factor_clean/pre_close/涨跌停标记（不联网，不改源 adj_factor）")
-    p_pf.add_argument("--codes", help="逗号分隔代码子集")
-    p_pf.add_argument("--limit", type=int, help="只取列表前 N 只")
+    p_pf.add_argument("--codes", type=_stock_codes, help="逗号分隔代码子集")
+    p_pf.add_argument("--limit", type=_positive_int, help="只取列表前 N 只")
     p_pf.set_defaults(func=cmd_rebuild_price_factors)
 
     p_rf = sub.add_parser("refetch-daily", help="重新联网拉取日线并覆盖入库（恢复源 adj_factor）")
-    p_rf.add_argument("--codes", help="逗号分隔代码子集")
-    p_rf.add_argument("--limit", type=int, help="只取列表前 N 只")
+    p_rf.add_argument("--codes", type=_stock_codes, help="逗号分隔代码子集")
+    p_rf.add_argument("--limit", type=_positive_int, help="只取列表前 N 只")
     p_rf.add_argument("--start", help="开始日 YYYY-MM-DD（默认取目标股票已入库最早日）")
     p_rf.add_argument("--end", help="结束日 YYYY-MM-DD（默认今天）")
-    p_rf.add_argument("--concurrency", type=int, help="并发线程数（默认 1 串行；>1 提速但总请求速率≈N×限流）")
+    p_rf.add_argument("--concurrency", type=_positive_int, help="并发线程数，多个线程共享来源限流")
     p_rf.set_defaults(func=cmd_refetch_daily)
 
-    p_ind = sub.add_parser("indicators", help="计算全市场指标（M2）")
+    p_ind = sub.add_parser("indicators", help="兼容入口，指标已动态计算，不写库")
     p_ind.add_argument("--codes", help="逗号分隔代码子集")
     p_ind.add_argument("--limit", type=int, help="只取前 N 只")
-    p_ind.add_argument("--incremental", action="store_true", help="增量：只算新增交易日（params 不变时用，省时）")
+    p_ind.add_argument("--incremental", action="store_true", help="兼容参数，不触发预计算")
     p_ind.set_defaults(func=cmd_indicators)
 
     sub.add_parser(
         "seed-presets", help="三类系统内置方案幂等入库并校准为公开"
     ).set_defaults(func=cmd_seed_presets)
 
-    p_scr = sub.add_parser("screen", help="对某交易日运行筛选方案（M3）")
+    p_scr = sub.add_parser("screen", help="对某交易日运行筛选方案")
     p_scr.add_argument("profile", help="方案 id，如 preset_trend_leader")
     p_scr.add_argument("--date", help="交易日 YYYY-MM-DD（默认最新）")
     p_scr.set_defaults(func=cmd_screen)
 
-    p_rk = sub.add_parser("rank", help="打分排序出每日 Top N 榜单（M3）")
+    p_rk = sub.add_parser("rank", help="打分排序出每日 Top N 榜单")
     p_rk.add_argument("--date", help="交易日 YYYY-MM-DD（默认最新）")
     p_rk.add_argument("--top", type=int, default=20, help="Top N")
     p_rk.set_defaults(func=cmd_rank)
@@ -827,7 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pb.add_argument("--profile-ids", help="逗号分隔公共预设方案 id（默认全部公共预设）")
     p_pb.set_defaults(func=cmd_public_board)
 
-    p_rb = sub.add_parser("robust", help="稳健性测试（M7）：参数敏感性 / 样本内外")
+    p_rb = sub.add_parser("robust", help="稳健性测试：参数敏感性 / 样本内外")
     p_rb.add_argument("--start", required=True, help="开始日 YYYY-MM-DD")
     p_rb.add_argument("--end", required=True, help="结束日 YYYY-MM-DD")
     p_rb.add_argument("--profile", help="选股方案 id")
@@ -837,9 +842,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_rb.add_argument("--split", help="样本内外切分日 YYYY-MM-DD")
     p_rb.set_defaults(func=cmd_robust)
 
-    sub.add_parser("check-data", help="数据完整性体检报告（M1）").set_defaults(func=cmd_check_data)
+    sub.add_parser("check-data", help="数据完整性体检报告").set_defaults(func=cmd_check_data)
 
-    p_vf = sub.add_parser("verify-data", help="数据正确性+完整性系统性核查（M1）")
+    p_vf = sub.add_parser("verify-data", help="数据正确性+完整性系统性核查")
     p_vf.add_argument("--no-cross", action="store_true", help="跳过独立数据源交叉验证（不联网）")
     p_vf.set_defaults(func=cmd_verify_data)
     sub.add_parser(
@@ -865,11 +870,11 @@ def build_parser() -> argparse.ArgumentParser:
                          help="只采板块指数（board_bar）")
     p_board.add_argument("--fund", action="store_true", dest="only_fund",
                          help="只采板块资金流（board_fund_flow）")
-    p_board.add_argument("--codes", help="逗号分隔板块代码子集（如 309121,881121）")
+    p_board.add_argument("--codes", type=_code_list, help="逗号分隔板块代码子集（如 309121,881121）")
     p_board.add_argument("--type", dest="board_type", choices=("concept", "industry"),
                          help="只采概念或行业板块")
-    p_board.add_argument("--limit", type=int, help="只取字典前 N 个板块（小批量验证）")
-    p_board.add_argument("--concurrency", type=int, choices=range(1, 17),
+    p_board.add_argument("--limit", type=_positive_int, help="只取字典前 N 个板块（小批量验证）")
+    p_board.add_argument("--concurrency", type=_positive_int, choices=range(1, 17),
                          help="成分/指数工作并发数，默认读取各阶段专属配置；不改变来源总频率")
     p_board.add_argument("--start", help="指数采集开始日 YYYY-MM-DD（仅增量模式；留空按最新水位）")
     p_board.add_argument("--end", help="指数采集结束日 YYYY-MM-DD（留空=开始日）")
@@ -877,7 +882,7 @@ def build_parser() -> argparse.ArgumentParser:
                          help="绕过成分周频跳过，强制全量拉成分快照（质量修复/手动补采用）")
     p_board.set_defaults(func=cmd_board)
 
-    p_bt = sub.add_parser("backtest", help="运行回测（M5）：信号质量分析 / 完整策略回测")
+    p_bt = sub.add_parser("backtest", help="运行回测：信号质量分析 / 完整策略回测")
     p_bt.add_argument("--kind", choices=["signal", "strategy"], default="strategy", help="回测类型")
     p_bt.add_argument("--start", required=True, help="开始日 YYYY-MM-DD")
     p_bt.add_argument("--end", required=True, help="结束日 YYYY-MM-DD")
@@ -893,12 +898,12 @@ def build_parser() -> argparse.ArgumentParser:
                          help="确认执行（默认仅 dry-run 预览，不改数据）")
     p_purge.set_defaults(func=cmd_purge_suspension_bars)
 
-    p_dev = sub.add_parser("dev-users", help="创建/查看本地 RBAC 调试用户（仅开发/测试库）")
+    p_dev = sub.add_parser("dev-users", help="本地或测试库调试账号，默认校准并重置密码，--list 单独使用只查询")
     p_dev.add_argument("--ensure", action="store_true",
-                       help="创建/校准调试用户（默认动作；可与 --list 组合）")
+                       help="创建或校准调试用户，默认重置调试密码，可与 --list 组合")
     p_dev.add_argument("--list", action="store_true", help="列出当前调试用户")
     p_dev.add_argument("--keep-password", action="store_true",
-                       help="保留已有密码；仅为缺密码用户填充默认密码")
+                       help="保留已有密码，缺少密码时按本地调试密码来源补齐")
     p_dev.add_argument(
         "--expected-pg-fingerprint",
         help="写入前必须匹配的 64 位 PostgreSQL 指纹（E2E 物理写入口使用）",
@@ -953,9 +958,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mig = sub.add_parser(
         "migrate-rbac",
-        help="存量资产 DuckDB→PG 迁移（多租户 stage1·T3）：默认 dry-run 预演，--apply 实迁")
+        help="用户资产迁移，默认预演会初始化 PG 结构和基础数据，--apply 实迁")
     p_mig.add_argument("--apply", action="store_true",
-                       help="确认执行实际迁移（默认仅预演，不写入 PG）")
+                       help="重载 default 租户资产，执行前先备份。默认预演会调用 PG 初始化")
     p_mig.add_argument("--recreate", action="store_true",
                        help="DROP+重建资产表后再迁（从旧单主键 schema 升级用；破坏性，配合 --apply）")
     p_mig.set_defaults(func=cmd_migrate_rbac)
@@ -964,7 +969,7 @@ def build_parser() -> argparse.ArgumentParser:
         "migrate-config-storage",
         help="配置存储 DuckDB→PG 迁移：默认执行，--dry-run 仅预演")
     p_cfg.add_argument("--dry-run", action="store_true", dest="dry_run",
-                       help="只输出迁移报告，不写入 PG")
+                       help="不搬迁配置数据，仍会在 PG 创建缺失表")
     p_cfg.add_argument("--force", action="store_true",
                        help="即使 migration.config_storage_pg_v1 marker 已存在也重新执行")
     p_cfg.set_defaults(func=cmd_migrate_config_storage)

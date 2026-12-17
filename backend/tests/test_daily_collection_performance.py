@@ -413,6 +413,26 @@ def test_cancel_after_commit_resume_skips_fetch_but_finishes_dirty_factors(servi
     assert sorted(ctx.checkpoint["done_codes"]) == codes
 
 
+@pytest.mark.parametrize("entry", ["update", "range"])
+def test_factor_failure_keeps_rows_but_fails_collection(service, monkeypatch, entry):
+    from backend.services.collection_quality import collection_failed
+
+    codes = ["600000.SH"]
+    service.c.execute("INSERT INTO stock_basic(code,list_date) VALUES ('600000.SH',DATE '2010-01-01')")
+    wire_sources(monkeypatch, service)
+    isolate_update_tail(monkeypatch, service)
+    monkeypatch.setattr(service, "_refresh_clean_factors", lambda *a, **kw: {"ok": 0, "fail": 1})
+    ctx = Context()
+    ctx.checkpoint.update(prep_done=True, target_end=DAY.isoformat())
+    if entry == "update":
+        result = service.update(codes=codes, concurrency=2, ctx=ctx)
+    else:
+        result = service.ingest_date(DAY, DAY, codes=codes, concurrency=2, ctx=ctx)
+    assert result["rows"] > 0 and result["fail"] == 0
+    assert result["stage_failures"]["price_factors"]["failed"] == 1
+    assert collection_failed(result)
+
+
 @pytest.mark.parametrize("entry", ["backfill", "range"])
 def test_history_and_range_share_batch_entry_and_keep_date_scope(service, monkeypatch, entry):
     codes = ["600000.SH", "600001.SH"]

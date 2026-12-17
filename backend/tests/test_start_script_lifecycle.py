@@ -14,12 +14,14 @@ def _run_main(
     *args: str,
     idle_exit: int = 0,
     running: bool = True,
+    ready: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     quoted_args = " ".join(f"'{arg}'" for arg in args)
     running_pid = "echo 12345" if running else ":"
     command = f"""
 source '{START_SCRIPT}'
 running_pid() {{ {running_pid}; }}
+backend_ready() {{ return {0 if ready else 1}; }}
 assert_idle() {{ echo assert-idle; return {idle_exit}; }}
 terminate_backend() {{ echo terminate-backend; }}
 start() {{ echo start-$1; }}
@@ -33,6 +35,16 @@ main {quoted_args}
         capture_output=True,
         check=False,
     )
+
+
+def test_status_requires_running_summary_not_just_zero_exit() -> None:
+    stopped = _run_main("status", running=False)
+    running = _run_main("status")
+    unhealthy = _run_main("status", ready=False)
+    assert stopped.returncode == 0 and "未运行" in stopped.stdout
+    assert running.returncode == 0 and "运行中" in running.stdout
+    assert "PID 12345" in running.stdout and "/api/health=200" in running.stdout
+    assert unhealthy.returncode != 0 and "异常" in unhealthy.stdout
 
 
 def test_stop_refuses_when_idle_guard_rejects() -> None:

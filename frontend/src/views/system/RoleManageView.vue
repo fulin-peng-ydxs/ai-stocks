@@ -99,7 +99,7 @@ function buildTree(menus: MenuNode[], resources: Resource[]) {
         sysLocked: locked || !!res.system_locked,
         baselineLocked,
       })
-      // baseline 恒勾选、不可反选：排除出可勾选/全选原子叶子集（后端强制注入+保存并入，前端不当作授权项）
+      // baseline 恒勾选、不可反选：排除出可勾选/全选原子叶子集（后端解析权限时注入，不写入角色授权）
       if (!locked && !res.system_locked && !baselineLocked) leaves.push(key)
     }
     const key = `m:${m.id}`
@@ -362,7 +362,7 @@ const menuPageTitle = useMenuPageTitle()
                 </HelpTipItem>
                 <HelpTipItem question="基线权限是什么">
                   <ul>
-                    <li>登录后的共享读权限由后端自动授予、不可取消，也不作为角色授权保存。</li>
+                    <li>有角色的用户自动获得共享读取和个人偏好读写权限，不能取消，也不单独保存到角色。</li>
                   </ul>
                 </HelpTipItem>
                 <HelpTipItem question="系统管理员如何授权">

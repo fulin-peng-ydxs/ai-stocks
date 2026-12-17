@@ -258,7 +258,7 @@ describe('ConfigGroupForm', () => {
     const pwdInput = wrapper.find('input[type="password"]')
     expect(pwdInput.exists()).toBe(true)
     expect(pwdInput.attributes('value')).toBe('••••••已设置')
-    // 防浏览器自动填充（如把登录密码 Admin@12345 误填进同花顺 Cookie 输入框）：
+    // 防浏览器自动填充（如把登录密码 误填进同花顺 Cookie 输入框）：
     // 初始 readonly + autocomplete=new-password，聚焦后才移除 readonly 允许输入。
     expect(pwdInput.element.hasAttribute('readonly')).toBe(true)
     expect(pwdInput.attributes('autocomplete')).toBe('new-password')

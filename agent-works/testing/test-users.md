@@ -6,7 +6,7 @@
 
 - 先按[环境身份与运行模式](../platform/environment-configuration.md#环境身份与运行模式)确认运行档案及实际数据库归属，再执行 `./start.sh dev-users --list`。账号缺失、角色漂移或权限异常时按下方维护命令校准。
 - 按[菜单与权限](../platform/system-rbac-tenant.md#新页面接入菜单和权限)选择能覆盖场景的最小权限账号：系统页用 system，租户管理用 tenant_admin，普通业务链路用 normal，权限边界用 board_only、stocks_only、stocks_group、backtest_view、trade_discipline_view、trade_discipline_submit。
-- `admin` 是 README 中的本地开发系统管理员账号，归属 `default` 租户；密码来源和覆盖边界见 [environment-configuration.md](../platform/environment-configuration.md)。它不属于本清单的 `debug_*` 调试账号，不用于替代最小权限或无权限场景。
+- `admin` 是平台系统管理员账号，归属 `default` 租户；密码来源和覆盖边界见 [environment-configuration.md](../platform/environment-configuration.md)。它不属于本清单的 `debug_*` 调试账号，不用于替代最小权限或无权限场景。
 - 不把固定调试账号作为 pytest 依赖；自动化后端用例继续在用例内创建临时用户。
 - 不在生产、共享公网或不确定环境创建或使用这些账号，不把测试密码写入需求、计划、提交信息或测试结论。
 
@@ -19,17 +19,17 @@
 
 ## 维护命令
 
-```bash
-AI_STOCKS_ENV=dev ./start.sh dev-users                 # 创建/校准全部调试用户
-AI_STOCKS_ENV=dev ./start.sh dev-users --list          # 查看当前调试用户
-AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password
-# 仅供已取得被测后端指纹的 E2E 自动入口；普通人工维护无需传入
-AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password --expected-pg-fingerprint <64位十六进制>
-```
+在仓库根目录执行。先按[环境识别](../../AGENTS.md#环境识别)确认数据库归属和本地或测试环境标记，不能靠临时改标记放行未知实例。以下命令按目的选择，不连续运行。
 
-密码来源、默认回落见[环境配置](../platform/environment-configuration.md)。程序拒绝空值、未知及生产环境标记。人工校准未传指纹时不会自动比对数据库，必须先确认目标。
+| 目的 | 命令与影响 |
+|---|---|
+| 查现状 | `./start.sh dev-users --list` 只查询调试用户，核对租户、状态和角色 |
+| 保留密码校准 | `./start.sh dev-users --keep-password` 创建缺失账号、校准角色并补缺失密码，保留已有密码 |
+| 统一重置 | `./start.sh dev-users` 默认还会重置全部固定调试账号的密码，确认确需重置后再用 |
 
-传入 `--expected-pg-fingerprint` 后，格式或目标不匹配会在 `init_pg_db()` 和账号写入前拒绝执行。[E2E 自动校准](e2e-automation.md#调试账号)必须先取得被测后端实时指纹并传入。
+两种校准都会调用 PG 初始化，更新权限版本并清理缓存。执行后用 `--list` 复核，按场景重新登录。命令只报告密码来源。人工登录和 Playwright 使用同一份 `AI_STOCKS_TEST_USER_PASSWORD`，本地未设置时取[调试账号工具](../../backend/devtools/rbac_test_users.py)的 `DEFAULT_PASSWORD`。保留旧密码时，不能从当前配置推断其值。
+
+人工维护未传指纹时不会自动比对目标库。[E2E 自动校准](e2e-automation.md#调试账号)须先取得被测后端实时 PG 指纹，给保留密码的命令追加 `--expected-pg-fingerprint` 及该指纹。格式或目标不匹配时，在 `init_pg_db()` 和账号写入前拒绝执行。
 
 ## 固定租户
 

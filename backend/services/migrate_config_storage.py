@@ -186,7 +186,7 @@ def migrate_config_storage(
     duck: DuckDBClient | None = None,
     pg: PostgresClient | None = None,
 ) -> dict:
-    """迁移配置存储。默认实迁；dry_run=True 只返回报告不写 PG。"""
+    """迁移配置存储。默认实迁。预演仍会创建缺失的 PG 表，但不搬迁数据或写入标记。"""
     duck = duck or get_client()
     pg = pg or get_pg_client()
     _ensure_pg_tables(pg)

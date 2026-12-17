@@ -373,8 +373,8 @@ def test_scoped_scan_representative_history_volume(market):
     assert set(ledger(market).code) == {"600000.SH"}
 
 
-def test_backfill_real_collection_to_ledger_with_batch_scale(market, monkeypatch):
-    """真实批次入口，96股×100日只替换源响应；清洗、ST、因子、股本及台账均实际执行。"""
+def _backfill_service(market, monkeypatch):
+    """清空行情，提供固定的 96 股 × 100 日来源，保留真实清洗、ST、因子和台账。"""
     from backend.services import ingest as module
 
     market.execute("DELETE FROM daily_bar")
@@ -421,6 +421,31 @@ def test_backfill_real_collection_to_ledger_with_batch_scale(market, monkeypatch
     service._bao = None
     monkeypatch.setattr(service, "_history_window", lambda *args: (days[0], days[-1]))
     monkeypatch.setattr(module, "get_source", lambda name: Transport())
+    return service, codes, calls, ctx
+
+
+def test_first_stock_from_cli_backfill_to_market_query(market, monkeypatch):
+    from backend import cli
+    from backend.api import stocks
+
+    service, _, calls, _ = _backfill_service(market, monkeypatch)
+    monkeypatch.setattr("backend.services.IngestionService", lambda: service)
+    monkeypatch.setattr(stocks, "get_client", lambda: market)
+    monkeypatch.setattr(stocks, "get_current_context", lambda: None)
+    # 单独验证行情读取，隔离异步走势相关快照首算。
+    monkeypatch.setattr(stocks.StockBoardCorrelationService, "attach_related_boards", lambda *_: None)
+    assert cli.main(["backfill", "--codes", "600000.SH", "--years", "1"]) == 0
+    assert calls == ["600000.SH"]
+    response = stocks.list_stocks(q="600000").data
+    assert response["total"] == 1
+    row = response["list"][0]
+    assert (row["code"], row["close"], row["is_st"]) == ("600000.SH", 10, False)
+    assert response["trade_date"] == row["st_as_of_date"]
+    assert market.query_df("SELECT count(*) FROM stock_basic").iloc[0, 0] == 1
+
+
+def test_backfill_real_collection_to_ledger_with_batch_scale(market, monkeypatch):
+    service, codes, calls, ctx = _backfill_service(market, monkeypatch)
     result = service.backfill(codes=codes, concurrency=4, ctx=ctx)
     assert result["ok"] == 96 and result["fail"] == 0 and result["rows"] == 9600
     assert sorted(calls) == codes

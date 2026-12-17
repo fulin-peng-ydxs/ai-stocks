@@ -1,22 +1,14 @@
 # 复盘啦 · A 股趋势龙头研究系统
 
-「复盘啦」面向收盘后的 A 股复盘、筛选、历史验证和持续跟踪，将行情质量、技术指标、评分与买卖方案串成可解释的研究流程。行情覆盖主板、创业板和科创板，不含北交所；公开免费数据源的默认历史回填目标为近 15 年，实际可用范围以源端覆盖和质量报告为准。
+「复盘啦」用于收盘后的 A 股复盘、筛选、历史验证和持续跟踪。覆盖主板、创业板和科创板，默认不含北交所。公开数据源的历史回填默认目标为近 15 年，实际可用范围以来源覆盖和质量报告为准。仅供个人研究，不构成投资建议。
 
-仅供个人研究，不构成投资建议。
-
-## 可以完成什么
-
-收盘后先检查数据质量，用每日榜单、连板天梯或策略筛选找候选，再结合个股和板块走势复盘。可以用历史回测验证方案，将股票加入分组跟踪，或通过盘感训练和交易纪律记录练习与实际成交。
-
-可用入口取决于账号的菜单和功能授权。各模块的依赖和技术文档见[系统架构](agent-works/platform/system-architecture.md#业务能力与模块依赖)。
+收盘后可以检查数据质量，用每日榜单、连板天梯或策略筛选找候选，结合个股和板块走势复盘，再用回测验证方案、用分组跟踪股票。盘感训练用于模拟练习，交易纪律用于记录实际持仓和成交。可用功能取决于账号授权。
 
 ## 从环境准备到首次访问
 
 ### 准备依赖和本机配置
 
-后端使用 Python ≥3.11、FastAPI、DuckDB、PostgreSQL ≥14 和 Redis ≥6；前端使用 Vue 3、TypeScript、Element Plus 和 Vite，Node.js 建议使用 22 LTS（≥22.12.0）。依赖版本以 [Python 清单](requirements.txt)、[项目配置](pyproject.toml) 和 [前端清单](frontend/package.json) 为准；Node.js 的完整兼容范围以其中的 `engines.node` 为准。
-
-先准备 PostgreSQL 数据库和角色并启动 PostgreSQL、Redis。在仓库根目录使用项目 Python 虚拟环境执行以下命令。已有 `.env.local` 时跳过复制，保留个人配置。
+以下示例在仓库根目录使用 Bash，先激活 Python ≥3.11 的虚拟环境。准备 PostgreSQL ≥14 的数据库和角色，启动 PostgreSQL 和 Redis ≥6。前端建议使用 Node.js 22 LTS（≥22.12.0），兼容范围见 [engines.node](frontend/package.json)。Python 依赖见 [requirements.txt](requirements.txt) 和 [pyproject.toml](pyproject.toml)。
 
 ```bash
 python -m pip install -r requirements.txt
@@ -24,11 +16,21 @@ python -m pip install -r requirements.txt
 cp -n .env.local.example .env.local
 ```
 
-按 [环境与配置加载](agent-works/platform/environment-configuration.md) 设置 JWT 密钥、PG/Redis 连接及管理员初始密码。本机变量文件不提交；已有 `.env.local` 时直接核对，不能用模板覆盖个人配置。前端安装会校验并应用依赖兼容补丁，不应跳过安装脚本。
+逐项确认安装成功，保留前端安装脚本以应用依赖补丁。已有 `.env.local` 时跳过复制。按[环境配置](agent-works/platform/environment-configuration.md)设置 JWT 密钥、PG 和 Redis 连接及管理员初始密码。仅对已确认的本地开发实例设置 `AI_STOCKS_ENV=dev`。配置文件只保存在本机。
 
-首次部署先执行 `./start.sh database plan`，核对目标后按 [数据库初始化与升级](agent-works/platform/database-lifecycle.md#机制新装升级验收与失败恢复) 完成 `init --apply` 和 `check`。已有数据库使用同一文档中的升级路径；服务启动也复用完整初始化与验收入口。
+### 初始化或升级数据库
+
+先执行 `./start.sh status`。已有服务时按[服务保护要求](agent-works/testing/guide.md#环境数据与服务保护)记录原运行方式并安全停服，释放 DuckDB 文件锁。以下步骤会创建或升级表结构并写入基础数据，行情需另行采集。
+
+1. 运行 `./start.sh database plan`，确认 `ok=true`，核对 PG 实例、DuckDB 路径和安装类型。预检不会写入目标库。
+2. 按[数据库操作步骤](agent-works/platform/database-lifecycle.md#机制新装升级验收与失败恢复)选择新库 `init` 或旧库 `upgrade`。写入时必须同时传 `--apply` 和 `--expected-target-fingerprint`，后者取本次计划的 `target_fingerprint`。换库或改路径后重新预检。
+3. 执行 `./start.sh database check`，确认退出码为 0、报告 `ok=true` 且结构和基础数据符合预期。失败时保持停服，按报告排查，勿继续写入。服务启动也会调用统一初始化与验收入口。
+
+旧版 DuckDB 部署升级前，先核对[用户资产](agent-works/platform/system-rbac-tenant.md#旧版用户资产的一次性迁移)、[任务运行态](agent-works/platform/task-runtime.md#一次性升级与受控回滚)和[平台配置](agent-works/platform/environment-configuration.md#旧版平台配置迁移)的迁移条件与备份要求。三类专项按需执行。
 
 ### 启动、访问和停止
+
+新装本地开发环境执行以下命令。维护已有服务时按原运行档案恢复，`restart` 固定启动开发模式。
 
 ```bash
 ./start.sh
@@ -36,158 +38,91 @@ cp -n .env.local.example .env.local
 ./start.sh status
 ```
 
-浏览器打开 `http://localhost:5173`。开发模式由 Vite 将 `/api` 代理到 `127.0.0.1:8000`，前后端分别热更新；生产模式由后端托管前端产物。模式和环境身份的区别见 [系统架构](agent-works/platform/system-architecture.md#运行装配与生命周期)。
+看到“运行中”、对应 PID 和 `/api/health=200` 后访问 [本机前端](http://localhost:5173)。Vite 将 `/api` 代理到 `127.0.0.1:8000`，前后端支持热更新。后端未运行时 `status` 也会返回 0。存储和活跃任务数由脚本在内部检查，查看明细见[健康接口](http://127.0.0.1:8000/api/health)。
 
-`status` 应显示当前进程、健康响应和存储/任务状态；页面能登录并加载授权菜单才形成首次访问路径。后端日志为 `logs/backend.log`，前端日志为 `logs/frontend.log`；通过脚本的 `logs` 动作跟踪，归档与保留策略见 [环境配置](agent-works/platform/environment-configuration.md#文件日志归档与清理)。
-
-停止对应服务使用：
-
-```bash
-./start-web.sh stop
-./start.sh stop
-```
-
-后端停止或重启遇到活跃任务、无法可信读取任务状态时会拒绝；先在数据管理查看任务，只有明确接受中断时才使用[项目命令](AGENTS.md#运行命令)中的强制选项。不要裸杀进程或同时运行争用 DuckDB 文件锁的 CLI 写入。
+结束本次开发时执行 `./start-web.sh stop` 和 `./start.sh stop`。活跃任务或任务状态不可信会阻止安全停服，先在数据管理检查任务，再按[服务命令](AGENTS.md#运行命令)处理。前后端日志分别在 `logs/frontend.log` 和 `logs/backend.log`，可用各自脚本的 `logs` 动作跟踪，[日志策略](agent-works/platform/environment-configuration.md#文件日志归档与清理)说明归档与保留期限。
 
 ### 登录账号与权限
 
-`default` 租户的 `admin` 是平台系统管理员，用于初始化和系统级管理。初始密码来源及已有密码不覆盖规则见 [环境配置](agent-works/platform/environment-configuration.md)；不要将其作为普通权限测试账号。
-
-本地权限验收使用按场景配置的 `debug_*`，维护方式和当前账号见 [测试用户清单](agent-works/testing/test-users.md)。评分、筛选、买卖方案和回测的共享范围受资产可见性与后端授权共同约束，非 owner 的公开资产只读。
-
-旧版 DuckDB 部署升级时，先按适用场景处理 [用户资产迁移](agent-works/platform/system-rbac-tenant.md#旧版用户资产的一次性迁移) 和 [任务运行态切换/回滚](agent-works/platform/task-runtime.md#一次性升级与受控回滚)，再恢复服务；两种迁移不能互相替代，也不是每次启动都要执行的初始化步骤。
+首次登录使用 `default` 租户的系统管理员 `admin` 完成初始化和授权，密码按[管理员初始密码配置](agent-works/platform/environment-configuration.md#2-环境变量总表)获取。已有密码不会被环境变量覆盖。登录后检查授权菜单。日常查询使用获授权的业务账号，本地权限测试按[测试用户指南](agent-works/testing/test-users.md)选最小权限账号。
 
 ## 数据准备与日常研究
 
 ### 首次准备行情
 
-首次进入数据管理，先查看覆盖范围与缺口，再选择所需采集方案。全历史建库可能耗时较长。CLI 与 Web 共用采集服务，执行独立 CLI 前按[命令前提](AGENTS.md#独立-cli)核对环境、数据库目标并安全停服。
+在**已验收的新建本机库**上先试一只股票。空库还没有供页面搜索的股票名册。下面的命令会联网更新交易日历、指数、指定股票的基础资料、近一年日线及相关 ST 事实和复权因子。需要可用的数据源，不能用它判断全市场、估值或分时数据是否齐全。
 
-仓库根目录的首次数据准备顺序为：
+1. 确认有权写入该库，记录当前开发后端运行方式，执行 `./start.sh stop`。按[独立 CLI 前提](AGENTS.md#独立-cli)确认服务已停、锁已释放。核对当前进程与服务使用同一份可信本机配置。
+2. 在仓库根目录执行以下示例。子 Shell 加载项目变量，退出后不改变当前终端的环境。
 
 ```bash
-python -m backend.cli backfill
-python -m backend.cli delisted --enrich
-python -m backend.cli valuation
-python -m backend.cli rebuild-price-factors
-python -m backend.cli verify-data
+(
+  set -e
+  source scripts/load-local-env.sh
+  load_project_local_env
+  python -m backend.cli backfill --codes 600000.SH --years 1
+)
 ```
 
-依次准备日线及前置数据、退市股历史、估值、干净复权因子及正确性体检；完成后恢复原服务状态。成功不能仅看命令结束，还要看质量报告是否仍有关键缺口。历史股本使用页面的逐日股本补采能力，详细方案、来源覆盖与断点边界见 [个股采集](agent-works/architecture/stock-collection.md)；ST、板块和分钟分别见 [ST 事实](agent-works/architecture/st-status.md)、[板块采集](agent-works/architecture/board-collection.md)、[分时归档](agent-works/architecture/stock-intraday.md)。
+3. 首次成功应看到 `target=1`、`ok=1`、`fail=0` 且 `rows` 大于 0。已有完整行情时重跑可能跳过。若失败，先查看来源、代码和写入结果，勿直接扩大采集范围。完成、失败或中断后都要恢复原服务状态，示例中的开发后端用 `./start.sh` 启动，再用 `./start.sh status` 确认就绪。
+4. 用具备 `stocks:view` 和对应菜单权限的账号打开[个股行情](http://localhost:5173/stocks)，搜索 `600000`，核对代码、实际交易日和收盘价，并进入详情查看日 K 线。若提示 ST 数据未就绪，按[ST 发布与修复](agent-works/architecture/st-status.md)排查。
+
+### 扩大到历史数据
+
+按研究需要从数据管理选择[个股采集方案](agent-works/architecture/stock-collection.md#统一采集方案)。独立批处理也可按下表顺序执行。每行均在仓库根目录、已加载同一环境且安全停服后执行，结束或中断后恢复原状态。全市场操作可能耗时较长，执行前确认范围。
+
+| 命令 | 数据影响和继续条件 |
+|---|---|
+| `python -m backend.cli backfill` | 按配置回填全市场日线，检查目标、成功、跳过、失败和写入行数 |
+| `python -m backend.cli delisted --enrich` | 先更新全市场上市和退市日期，再补退市股历史，检查日期更新数和退市股覆盖 |
+| `python -m backend.cli valuation` | 补采历史估值和股本数据，核对市值写入行数。已有行情的市值缺口按需用 `--fill-gaps` 修复 |
+| `python -m backend.cli rebuild-price-factors` | 离线重算清洗因子、前收盘和涨跌停标记，保留原始因子。日常已自动维护，历史清洗或规则变化时再执行 |
+| `python -m backend.cli verify-data` | 检查结构、数据覆盖和正确性，默认进行跨源核验。查看通过、提醒和未通过项 |
+
+退出码非零或报告含失败项时，先核对已落库范围，修复后重试，避免把部分结果用于研究。即使退出码为 0，也须核实目标范围和质量报告。[逐日股本](agent-works/architecture/stock-collection.md)、[板块](agent-works/architecture/board-collection.md)和[分时](agent-works/architecture/stock-intraday.md)按专题补采。
 
 ### 每日收盘后
 
 1. 数据管理 → 数据采集 → 个股采集 → 日常同步，查看冻结的目标日期、进度和任务汇总；需要自动化时配置定时调度。
 2. 数据质量中定位待处理问题，修复后复检；来源不可得或请求成功都不能当作问题已解决。
 3. 打开每日榜单或策略筛选，选择方案并查看分项及候选；需要验证时进入回测。
-4. 将重点股票加入分组跟踪，或在交易纪律记录真实持仓和成交。
+4. 将重点股票加入分组跟踪，或在交易纪律记录真实持仓和成交。评分、筛选、买卖方案和回测按[资产授权](agent-works/platform/system-rbac-tenant.md#5-多租户资产归属与公开能力)共享，他人公开的资产只读。
 
 应急批处理可在满足相同环境、文件锁和服务恢复要求后运行 `python -m backend.cli daily`。任务的互斥、取消、续跑、依赖和重试解释见 [任务运行态](agent-works/platform/task-runtime.md)，覆盖统计和质量口径见 [数据管理](agent-works/architecture/data-management.md)。
 
-榜单与天梯按各自版本协议读取或自愈，走势关联缺失快照时发起首次计算；采集不会自动批量重算所有研究结果。需要提前维护或指定范围重算时，使用数据管理的结果维护或显式调度，详见所属模块正文。
+榜单与天梯按各自版本协议读取或自愈，走势关联缺失快照时发起首次计算；采集不会自动批量重算所有研究结果。需要提前维护或指定范围重算时，使用数据管理的结果维护或显式调度，详见[榜单](agent-works/architecture/screening-and-board.md)、[天梯](agent-works/architecture/limit-ladder.md)和[走势关联](agent-works/architecture/stock-board-correlation.md)。
 
 ## 项目目录
 
-主要源码、配置、工具和文档入口如下。后端按技术分层与领域拆分；前端页面在 `views/`，跨页面能力在组件、组合逻辑和布局目录中维护。
-
-```text
-ai-stocks/
-├── backend/                        后端应用与领域实现
-│   ├── main.py                     FastAPI 应用装配与生命周期
-│   ├── cli.py                      数据准备、采集、修复和校验的 CLI 入口
-│   ├── api/                        REST 路由、请求校验与服务调用
-│   ├── services/                   业务编排、采集流程、后台任务和结果查询
-│   ├── auth/                       身份上下文、JWT、会话、权限解析与守卫
-│   ├── security/                   平台敏感配置加解密
-│   ├── config/                     配置模型、覆盖加载与来源请求配置
-│   ├── common/                     异常、日志、时间、请求和邮件等共用工具
-│   ├── datasource/                 AKShare、baostock 等来源适配与请求控制
-│   ├── dataquality/                质量检查、问题整合与忽略规则
-│   ├── storage/                    DuckDB / PostgreSQL / Redis 访问与 DDL
-│   ├── indicators/                 原子指标定义、注册、计算与周期处理
-│   ├── screening/                  选股条件、表达式、方案与筛选引擎
-│   ├── scoring/                    评分模型、方案与结果快照
-│   ├── signals/                    买卖方案、买点信号与风险规则
-│   ├── backtest/                   回测引擎、撮合、收益与稳健性评估
-│   ├── groups/                     股票分组与板块自选
-│   ├── limit_ladder/               连板天梯使用的点时 ST 状态规则
-│   ├── scheduler/                  定时调度与任务触发
-│   ├── market_identity.py          证券更码与历史身份映射
-│   ├── market_rules.py             交易板块、ST 与涨跌停规则
-│   ├── price_adjustment.py         价格复权共用计算
-│   ├── devtools/                   本地调试账号、测试夹具与性能诊断工具
-│   └── tests/                      后端领域、服务、API 与存储测试及夹具
-├── frontend/                       Vue 3 + TypeScript 前端
-│   ├── src/
-│   │   ├── main.ts / App.vue       应用挂载与根组件
-│   │   ├── views/                  业务页面、数据管理与系统管理页面
-│   │   ├── components/             图表、表格、指标、方案等共享组件
-│   │   ├── composables/            查询、偏好、任务轮询与交互等组合逻辑
-│   │   ├── layout/                 配置布局引擎、容器组件与布局契约
-│   │   ├── api/                    API 客户端与按业务划分的请求封装
-│   │   ├── router/                 路由注册、页面跳转与访问控制
-│   │   ├── stores/                 Pinia 全局状态
-│   │   ├── directives/             权限、键盘操作等自定义指令
-│   │   ├── styles/                 全局样式与共用视觉规则
-│   │   ├── constants/              分页等共享常量
-│   │   ├── types/                  TypeScript 类型定义
-│   │   └── utils/                  通用工具与数据处理辅助
-│   ├── e2e/                       Playwright 场景、辅助方法与夹具
-│   ├── scripts/                   静态规范检查、契约门禁与页面脚手架
-│   ├── patches/                   前端依赖补丁
-│   ├── public/                    直接发布的静态资源
-│   └── package.json               前端依赖与 npm 命令入口
-├── config/settings.yaml           非敏感配置基线
-├── scripts/                       环境加载、日志及专项验证运行脚本
-├── .github/workflows/             GitHub CI 检查定义
-├── agent-works/
-│   ├── architecture/               业务模块规则与机制
-│   ├── platform/                   系统架构、运行环境、存储、权限与部署
-│   ├── configurable-layout-system/ 前端布局实现与清单
-│   ├── testing/                    验证、CI、浏览器自动化与测试账号
-│   ├── development-process/        开发过程资料与历史归档
-│   └── stock-data-ingestion/       已核验股本事实的导入样例
-├── AGENTS.md / CLAUDE.md           项目 AI 协作规范与 Claude 薄入口
-├── DESIGN.md                      前端设计规范
-├── pyproject.toml                 Python 依赖、工具与测试配置
-├── .env.local.example             本机环境变量示例
-├── start.sh                       后端启动、停止、状态和日志入口
-├── start-web.sh                   前端开发服务入口
-├── data/                          本地行情库与导出等运行数据（不提交）
-└── logs/                          运行日志与运行档案（不提交）
-```
-
-前端单元与契约测试就近放在 `src/` 各目录的 `__tests__/` 中，浏览器场景位于 `frontend/e2e/`。盘感训练、交易纪律、板块关联等功能的编排可从 `backend/services/` 和对应 `backend/api/` 入口定位，并非每项业务都对应独立的后端顶层目录。
-
-代码分层、模块依赖与数据所有权见 [系统架构](agent-works/platform/system-architecture.md)，具体机制从该文档进入所属模块正文；服务/CLI 入口见 [AGENTS](AGENTS.md)，验证选择与测试命令见 [开发验证规范](agent-works/testing/guide.md)。
+| 入口 | 主要用途 |
+|---|---|
+| [backend](backend/) | FastAPI 服务装配、[接口](backend/api/)、[业务编排](backend/services/)、[存储](backend/storage/)和[后端测试](backend/tests/)。研究模块和数据依赖按[系统架构](agent-works/platform/system-architecture.md#业务能力与模块依赖)定位 |
+| [frontend](frontend/) | Vue 3、TypeScript 和 Element Plus。页面、共享组件、布局和就近的单元测试在 [src](frontend/src/)，浏览器用例在 [e2e](frontend/e2e/) |
+| [config](config/) 与 [scripts](scripts/) | 配置基线、CI 登记和运行脚本。服务和 CLI 的使用条件见[项目命令](AGENTS.md#运行命令) |
+| [agent-works](agent-works/) | [业务模块](agent-works/architecture/)、[平台与部署](agent-works/platform/)、[前端专题](agent-works/configurable-layout-system/)、[测试](agent-works/testing/)和[开发过程](agent-works/development-process/) |
+| `data/`、`logs/` | 本地行情库、导出、日志和运行档案。和个人配置一样不提交 |
 
 ## 开发、验证与生产访问
 
-前端开发按 [DESIGN](DESIGN.md) 和[页面实施流程](agent-works/configurable-layout-system/page-template.md)选型。以下检查在仓库根目录执行。
+前端变更先按[设计规范](DESIGN.md)和[页面实施流程](agent-works/configurable-layout-system/page-template.md)选型。安装依赖后在仓库根目录验证相应范围。
 
 ```bash
 (cd frontend && npm run check)
 python -m pytest backend/tests/test_ci_markdown.py -q
 ```
 
-前端快检无需后端，不代表全部前端或后端测试。后端示例只覆盖 CI 文档分流与引用检查。其他变更按[开发验证规范](agent-works/testing/guide.md#总维护清单)选择用例并核对数据库隔离与服务锁。增加测试时查[CI 接入](agent-works/testing/continuous-integration.md#接入扩展与变更影响)，浏览器脚本另查 [E2E 准入](agent-works/testing/e2e-automation.md#playwright-准入条件)。
+前端快检无需后端，以上命令应正常退出且无失败项。后端示例只覆盖 CI 文档分流与引用检查。其他变更按[开发验证规范](agent-works/testing/guide.md#总维护清单)选择用例并核对数据库隔离与服务锁。增加测试时查[CI 接入](agent-works/testing/continuous-integration.md#接入扩展与变更影响)，浏览器脚本另查 [E2E 准入](agent-works/testing/e2e-automation.md#playwright-准入条件)。
 
-需要生产产物或发布门禁时执行：
+生产构建在仓库根目录运行 `(cd frontend && npm run build)`。确认静态检查、类型检查和构建通过并生成 `frontend/dist`。启动前按[环境配置](agent-works/platform/environment-configuration.md)准备密钥、邮件和连接配置。生产模式监听 `0.0.0.0:8000` 并托管前端产物，公网部署还需反向代理、TLS、限流和运维访问控制，按[反向代理模板](agent-works/platform/deploy-reverse-proxy.md)配置。
 
-```bash
-(cd frontend && npm run build)
-```
-
-启动生产模式时，先按 [项目命令](AGENTS.md) 检查当前服务并安全停服；已有服务运行时，`prod` 动作只提示已运行，不会切换模式。停服成功后再启动生产服务，停服被活跃任务或状态异常阻止时先处理阻塞原因。
+确认目标服务允许切换到生产模式。已有进程时 `prod` 只提示正在运行，须先安全停服，遇到阻塞先处理原因。
 
 ```bash
 ./start.sh status
 ./start.sh stop && ./start.sh prod && ./start.sh status
 ```
 
-启动后核对 `logs/backend-runtime.json` 的 `pid` 与当前服务 PID 一致，确认 `mode=prod`、`safeEnv.AI_STOCKS_ENV=production`；完整核查步骤见 [环境身份与运行模式](agent-works/platform/environment-configuration.md#环境身份与运行模式)。
-
-浏览器访问 `http://localhost:8000` 或部署地址。生产启动方式监听 `0.0.0.0:8000` 并托管 `frontend/dist`，公网部署还需反向代理、TLS、限流和运维访问控制，按[反向代理模板](agent-works/platform/deploy-reverse-proxy.md)配置并完成[部署后验收](agent-works/platform/deploy-reverse-proxy.md#部署后验收)。密钥、真实 SMTP 与连接配置按[环境配置](agent-works/platform/environment-configuration.md)准备。停止、健康检查和活跃任务保护沿用启动脚本。
+核对 `logs/backend-runtime.json` 的 PID 与运行进程一致、`mode=prod` 且 `safeEnv.AI_STOCKS_ENV=production`。按[环境核查步骤](agent-works/platform/environment-configuration.md#环境身份与运行模式)确认目标，访问 [本机生产端口](http://localhost:8000) 或部署地址，完成[部署后验收](agent-works/platform/deploy-reverse-proxy.md#部署后验收)。
 
 ## 常见问题
 
@@ -198,6 +133,6 @@ python -m pytest backend/tests/test_ci_markdown.py -q
 | 创建任务返回 409 | 已有 DuckDB 写任务；到任务列表查看，完成后再提交 |
 | 读取返回 503 | 区分鉴权依赖故障与 DuckDB 读池繁忙，按日志定位 |
 | 榜单日期或结果异常 | 先核对行情、ST 发布、质量台账和方案版本，再按所属模块判断是否维护结果 |
-| 历史市值／股本仍缺失 | 查看逐股缺口与来源证据，按个股采集选择补采方案，不能按当前股本倒填 |
+| 历史市值／股本仍缺失 | 查看逐股缺口与来源证据，按[个股采集](agent-works/architecture/stock-collection.md)选择补采方案，不能按当前股本倒填 |
 | 分时无数据 | 查询只读取已归档事实；在数据管理查看监控范围、采集和质量问题，不从查询页临时取源 |
-| 回测耗时长 | 按范围、候选规模和表达式定位；当前回测 API 的同步执行边界见回测正文 |
+| 回测耗时长 | 按范围、候选规模和表达式定位；当前回测 API 的同步执行边界见[回测机制](agent-works/architecture/backtest.md) |

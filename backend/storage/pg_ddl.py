@@ -2404,7 +2404,7 @@ def _upgrade_dict_item_color(client: PostgresClient) -> None:
 
 
 def _resolve_admin_password() -> tuple[str, bool]:
-    """取管理员初始密码：优先环境变量 AI_STOCKS_ADMIN_PASSWORD，缺失则随机生成。
+    """管理员初始密码优先取 AI_STOCKS_ADMIN_PASSWORD，仅 dev/test/local 可回退到随机密码。
 
     返回 (密码明文, 是否随机生成)。密钥不入码——只读环境变量；随机值仅首次 seed 时落哈希。
     """
@@ -2466,7 +2466,7 @@ def _warn_generated_admin_pwd(pwd: str, generated: bool) -> None:
     if generated:
         log.warning(
             "未设置 AI_STOCKS_ADMIN_PASSWORD，已为管理员 admin 生成随机初始密码：%s "
-            "（仅本次显示，请尽快登录改密或改用环境变量；生产部署务必显式设置）", pwd)
+            "（仅本次显示，请尽快登录改密。修改环境变量不会覆盖已有密码）", pwd)
 
 
 def _flatten_menu_tree(tree: list, parent_code: str | None = None) -> list[dict]:

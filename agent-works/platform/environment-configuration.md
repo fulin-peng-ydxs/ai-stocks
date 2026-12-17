@@ -118,7 +118,7 @@ flowchart TD
 
 在仓库根目录按以下顺序核查：
 
-1. 执行 `./start.sh status`，确认当前 PID 与服务就绪；脚本核对 `/api/health` 的 `status=up`、DuckDB/PG/Redis 状态及可信任务数，不能仅凭 HTTP 200 判断正常。DuckDB 健康探测实际读取 `stock_basic`，避免数据库失效时 `version()` 仍可执行造成误报。存储降级但 PG 任务数可信时，安全停服仍可执行。
+1. 执行 `./start.sh status`，确认当前 PID 与服务就绪；未运行时脚本也返回 0，运行中只显示汇总。脚本内部核对 [健康接口](../../backend/api/health.py) 的 `status=up`、DuckDB/PG/Redis 状态及可信任务数，不能仅凭 HTTP 200 判断正常。DuckDB 健康探测实际读取 `stock_basic`，避免数据库失效时 `version()` 仍可执行造成误报。存储降级但 PG 任务数可信时，安全停服仍可执行。
 2. 读取 `logs/backend-runtime.json` 的 `pid`、`mode`、`safeEnv.AI_STOCKS_ENV`（兼容 `safeEnv.ENV`）与 `envFile`；PID 必须匹配。档案不存在或 PID 不匹配时标记为未知，不能将历史档案当作当前进程状态。
 3. `.env.local` 是后续命令与启动的配置，不会更新已运行进程；改动会让旧档案的变量文件摘要失配。需要生效时先通过脚本检查并停止空闲服务，再按原启动模式启动，禁止伪造或手工改写运行档案绕过校验；随后重新确认健康、PID 和环境标记。
 4. 需要固定调试账号时，按[测试用户指南](../testing/test-users.md#ai-使用指引)检查账号。遇到 `<unset>`，先核对变量文件加载情况。已确认本地用途且目标无冲突时按上文补齐标记、重试，不能直接跳过页面验收。
@@ -189,6 +189,14 @@ PostgreSQL `app_config` 是当前系统设置覆盖层的权威表：
 | 非布局用户偏好 | PostgreSQL `user_preference` | 明暗模式、导航、界面比例、K 线和页面业务默认偏好；回测日期、方案选择及当次运行现场不属于持久偏好 |
 | 设置抽屉跨页面偏好 | PostgreSQL `user_preference` | `scope='global'`、`pref_key='settings-drawer'`；`size`、全局一级 `collapsedSections`、按页面隔离的 `collapsedGroups`，旧 `defaultCollapsed` 仅兼容读取 |
 
+#### 旧版平台配置迁移
+
+旧库的布局预设、页面默认值、字段策略和旧 `app_config` 由[配置迁移器](../../backend/services/migrate_config_storage.py)处理。先按[独立 CLI 前提](../../AGENTS.md#独立-cli)确认两库、环境和授权，停服备份。涉及敏感配置时须先准备可用的加密密钥。
+
+- `migrate-config-storage` 默认执行实迁。`--dry-run` 只预演数据搬迁，仍会执行 PG 建表语句，可能创建缺失表。先核对源行数、待新增、冲突键和迁移标记。
+- 实迁遇到同键布局会更新，`app_config` 仅补缺。迁移标记 `migration.config_storage_pg_v1` 与数据在同一事务提交，已有标记时跳过。`--force` 会重跑，使用前必须确认布局覆盖风险。
+- 核对退出码、迁移后行数、标记和实际布局读取来源，再按原运行方式恢复。失败先核对表结构和事务结果，保留旧库与备份，勿直接强制重跑。
+
 #### 行情请求参数与来源能力
 
 系统配置「数据治理」是采集请求参数、访问凭据和数据源能力/健康的统一管理入口；调度页只管理任务。`backend/config/source_registry.py` 登记实际来源额度组，`backend/datasource/request_policy.py` 维护生效请求策略与真实 HTTP 发送，`backend/datasource/request_runtime.py` 原子控制共享频率、网络并发和冷却，`backend/services/data_sources.py` 的能力清单供界面列示和显式测试。AKShare 是接入器，不是单一网站；主备选择仅控制支持切换的行情能力，股本、分时与板块仍按各自接入契约取源。
@@ -238,7 +246,7 @@ Cookie校验记录与实际生效凭据的指纹绑定；登录墙只对当前�
 | 明暗模式、导航模式、界面比例、工作页签折叠、页面业务默认偏好、K 线偏好 | `/api/user-preferences` / `/api/user-preferences/bulk` |
 | 评分方案、买卖方案、筛选方案 | 对应 profile/version 表，不走环境变量 |
 | 定时任务定义 | `scheduled_job` 表，不再用 `scheduler.*` 作为运行态配置 |
-| 调试账号密码 | `AI_STOCKS_TEST_USER_PASSWORD` 只在 dev-users 命令运行时读取 |
+| 调试账号密码 | [测试账号](../testing/test-users.md)校准及 Playwright 登录读取 `AI_STOCKS_TEST_USER_PASSWORD`，不影响已有会话 |
 
 新增配置项时先判断它是敏感启动变量、非敏感 YAML 基线、Web 可改运行期参数、平台布局配置、用户自有偏好，还是业务资产配置。敏感值只放环境变量；可由系统管理员在线修改的运行期参数必须进入 `CONFIG_GROUPS` 白名单并落 PostgreSQL `app_config`；布局配置使用 PG 布局配置表；登录用户自有 UI/页面偏好使用 `user_preference`；方案类配置应进入对应业务表并保留版本/归属规则。
 

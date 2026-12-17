@@ -26,7 +26,7 @@ from typing import ClassVar
 from backend.common.exceptions import ConflictError
 from backend.common.logging import get_logger
 from backend.common.timeutil import shanghai_now_naive
-from backend.services.collection_quality import collection_summary
+from backend.services.collection_quality import collection_failed, collection_summary
 from backend.services.quality_repair_feedback import (
     ensure_repair_collection,
     readable_repair_reason,
@@ -881,8 +881,8 @@ def _h_update(params: dict, ctx: TaskContext) -> dict:
     res = IngestionService().update(codes=params.get("codes"), concurrency=_concurrency(params), ctx=ctx)
     if res.get("skipped"):
         return {"message": "主源当日数据未就绪，本次增量未执行", "ingest": res}
-    return {"message": f"更新{'部分完成' if res.get('stage_failures') or res.get('fail') else '完成'}：{collection_summary(res)}",
-            "ok": not (res.get("stage_failures") or res.get("fail")), "ingest": res}
+    return {"message": f"更新{'部分完成' if collection_failed(res) else '完成'}：{collection_summary(res)}",
+            "ok": not collection_failed(res), "ingest": res}
 
 
 def _h_backfill(params: dict, ctx: TaskContext) -> dict:
@@ -891,7 +891,7 @@ def _h_backfill(params: dict, ctx: TaskContext) -> dict:
     ctx.progress(0.1, "历史补数中（可能较久）…")
     res = IngestionService().backfill(codes=params.get("codes"), years=params.get("years"),
                                       concurrency=_concurrency(params), ctx=ctx)
-    failed = bool(res.get("fail") or res.get("stage_failures"))
+    failed = collection_failed(res)
     return {"message": f"补数{'部分完成' if failed else '完成'}：{collection_summary(res)}",
             "ok": not failed, "ingest": res}
 
@@ -911,7 +911,7 @@ def _h_ingest_date(params: dict, ctx: TaskContext) -> dict:
     ctx.progress(0.1, f"采集 {start}~{end} 行情…")
     res = IngestionService().ingest_date(start, end, codes=params.get("codes"),
                                          concurrency=_concurrency(params), ctx=ctx)
-    failed = bool(res.get("fail") or res.get("stage_failures"))
+    failed = collection_failed(res)
     return {"message": f"指定采集{'部分完成' if failed else '完成'}：{collection_summary(res)}",
             "ok": not failed, "ingest": res}
 
@@ -931,7 +931,7 @@ def _h_ingest_codes(params: dict, ctx: TaskContext) -> dict:
             "ingest": res,
         }
     return {"message": f"指定股票采集结果：{collection_summary(res)}",
-            "ok": not (res.get("stage_failures") or res.get("fail")), "ingest": res}
+            "ok": not collection_failed(res), "ingest": res}
 
 
 class _RepairCollectionContext:
@@ -1186,7 +1186,7 @@ def _h_stock_ingest(params: dict, ctx: TaskContext) -> dict:
     summary = collection_summary(result)
     message = f"{label}完成：{summary}"
     payload = {"message": message, "recipe": recipe, "ingest": result}
-    if fail or result.get("stage_failures"):
+    if collection_failed(result):
         payload["message"] = f"{label}部分完成（行情失败 {fail} 项，子阶段失败 {len(result.get('stage_failures', {}))} 项，可重试未完成项）"
         payload["ok"] = False
         ctx.log(payload["message"], "warn")

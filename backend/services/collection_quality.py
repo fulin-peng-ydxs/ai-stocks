@@ -149,6 +149,11 @@ def collection_phases(method, arguments):
     return None
 
 
+def collection_failed(result: dict) -> bool:
+    """ok 既可能是状态也可能是成功数量，全部跳过时计数为 0 仍可成功。"""
+    return result.get("ok") is False or bool(result.get("fail") or result.get("stage_failures"))
+
+
 def collection_summary(result: dict) -> dict:
     """任务提示保留计数，完整对象及逐股诊断留在结构化结果中，避免刷屏。"""
     return {key: value for key, value in result.items()

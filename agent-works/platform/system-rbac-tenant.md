@@ -30,7 +30,7 @@ RBAC 主数据落 PostgreSQL，核心表由 `backend/storage/pg_ddl.py` 创建�
 空白并转小写后全局唯一。服务层负责友好校验，PostgreSQL 表达式唯一索引负责并发和
 旁路写入兜底。软删除用户仍保留账号与邮箱占用，避免历史审计身份被新用户接管。
 
-`perm_resolver.resolve(user_id)` 是有效权限解析入口：system 角色拥有全量菜单和功能点；非 system 用户取所有角色菜单与功能点并集；无角色用户返回空权限。登录基线共享读码由后端在解析时强制并入，角色页不持久化这类基线授权。
+`perm_resolver.resolve(user_id)` 是有效权限解析入口：system 角色拥有全量菜单和功能点；非 system 用户取所有角色菜单与功能点并集；无角色用户返回空权限。[登录基线资源](../../backend/auth/constants.py)以 `SHARED_RESOURCE_CODES` 为准，包括布局、交易日、指标和字典的共享读取，以及当前用户自己的布局和偏好读写。[权限解析](../../backend/auth/perm_resolver.py)只向有角色的非 system 用户强制并入基线，无角色不注入，角色页不持久化基线授权。
 
 **system 判定认结构标记而非具体账号**：解析时以 `sys_role.code='system' OR sys_role.kind='system'` 识别系统角色（`backend/auth/constants.py` 的 `ROLE_SYSTEM` 是唯一角色常量），命中即短路返回全量菜单 + 全量功能点，不查 `sys_role_menu` / `sys_role_resource`。也就是说「系统角色」是一种结构化语义——把任一角色 `kind` 置为 `system` 即获得该特权，而非写死某个角色 ID 或账号；这是设计上唯一的固定特权边界，全系统没有其他按角色名 / 角色 ID 写死放行的分支。
 
@@ -64,7 +64,7 @@ system-only 边界在数据层还有一道防线：`role_repository` 的 `system
 
 - 用户方案、分组、回测、训练、快照、布局用户覆盖等表以 `(tenant_id, owner_user_id, 业务键)` 为复合归属键。
 - `AssetRepository` 和各业务服务默认从请求上下文取归属；CLI、初始化和公共榜单这类非请求链路显式使用系统上下文或平台预设归属。
-- 评分方案、筛选方案、买卖方案和回测记录支持 `private / tenant / public` 可见性。榜单、筛选运行和回测通过 opaque ref 解析可见资产，不因为公开能力绕过资产主键归属。
+- 评分方案、筛选方案、买卖方案和回测记录支持 `private / tenant / public` 可见性。前端只透传不透明的 `profile_ref` 或 `run_ref`。榜单、筛选、评分和回测服务解析可见资产的真实所有者，不能从前端参数推断归属。
 - 方案类公开资产对非 owner 只读，可复制当前版本或指定历史版本为 viewer 自己的 private；公开回测记录只读可见，可复用参数重跑，新的运行结果仍归当前执行者。方案从 `public` 收窄到 `tenant/private` 或从 `tenant` 收窄到 `private` 时，同一事务内同步收窄所有引用它且范围更大的回测，保留历史结果并返回 `affected_run_count` 供提示与审计；方案可见性变更与回测发布校验通过同一 advisory lock 串行化，避免并发产生公开回测引用已私有方案。公开回测记录发布前需校验引用方案不低于目标公开范围，并把历史 legacy id 依赖写回真实 owner 的 opaque ref。
 - 其他资产类型如需开放租户可见或全局公开，应复用“显式可见性 + 引用解析 + 权限码”的模型，不直接放宽所有权查询。
 
@@ -185,7 +185,7 @@ flowchart LR
 | 查询 | `GET /api/roles`，`require_system`；`GET /api/roles/assignable`，`require_perm("user:list")` | 角色管理页 system-only；用户页角色下拉按调用者分流，system 可取全部角色，租户管理员只取 `tenant_assignable=true` 的非 system 角色 | 无写联动 |
 | 新增 | `POST /api/roles`，`require_system` | 只能创建 custom 角色；新角色 ID 为 32 位小写无连字符 UUIDv4；角色码由平台必填，不根据名称自动生成，统一转小写，须符合稳定编码格式且不能撞内置或现有角色；默认不向租户开放，也可在创建时显式开启 | 写 `sys_role`；存量角色 ID 不迁移 |
 | 更新 | `PUT /api/roles/{id}`，`require_system` | system 超管锁定角色不可改；可改名称、描述和 `tenant_assignable`，不改 code/kind；system 始终不可下放 | 写 `sys_role`；关闭下放不撤销存量用户角色 |
-| 授权 | `PUT /api/roles/{id}/perms`，`require_system` | 锁定角色不可授权；菜单和功能点 id 必须存在；system-only 功能点不能授给非 system 角色；基线共享读码不持久化到角色授权 | 替换 `sys_role_menu` 和 `sys_role_resource`，并与该角色成员 `perm_ver` 自增同事务 |
+| 授权 | `PUT /api/roles/{id}/perms`，`require_system` | 锁定角色不可授权；菜单和功能点 id 必须存在；system-only 功能点不能授给非 system 角色；登录基线资源不持久化到角色授权 | 替换 `sys_role_menu` 和 `sys_role_resource`，并与该角色成员 `perm_ver` 自增同事务 |
 | 删除 | `DELETE /api/roles/{id}`，`require_system` | 内置角色不可删；仍有用户成员时不可删 | 删除 `sys_role`；`sys_role_menu` / `sys_role_resource` 由 FK cascade 清理；因无成员才允许删除，不需要踢用户 |
 
 #### 租户
