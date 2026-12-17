@@ -87,6 +87,33 @@ class _PreparedDaily:
     suspensions: tuple[DataSource, pd.DataFrame] | None = None
 
 
+def _freeze_codes(ctx, key: str, available: list[str]) -> list[str]:
+    """第一次解析后固定顺序。已保存的空集合也绝不能回退为全量。"""
+    if ctx is None:
+        return available
+    saved = ctx.checkpoint.get(key)
+    if saved is None:
+        ctx.set_checkpoint(**{key: available})
+        return available
+    missing = set(saved).difference(available)
+    if missing:
+        raise DataSourceError(f"原采集范围有 {len(missing)} 个对象已不可用，请核查：{sorted(missing)[:5]}")
+    return list(saved)
+
+
+def _report_stock_scope(result: dict, requested, matched) -> dict:
+    """按实际名册或行情判断是否匹配，已覆盖、无缺口和断点跳过仍属匹配。"""
+    if requested is not None:
+        available = set(matched)
+        missing = [code for code in requested if code not in available]
+        if missing:
+            result.setdefault("stage_failures", {})["stock_scope"] = {
+                "requested": len(requested), "matched": len(requested) - len(missing),
+                "failed": len(missing), "codes": missing,
+            }
+    return result
+
+
 class IngestionService:
     def __init__(self, source: DataSource | None = None):
         # 生效配置 = YAML ⊕ 前端 app_config 覆盖（限流/并发/超时改前端即生效）。
@@ -293,10 +320,7 @@ class IngestionService:
             try:
                 df = self.src.get_index_bar(idx, start, end)
                 df = eod_dates.bound_bars(df, start, end)
-                if (df is None or df.empty) and self.c.query_df(
-                    "SELECT 1 FROM trade_calendar WHERE is_open AND trade_date BETWEEN ? AND ? LIMIT 1",
-                    [start, end],
-                ).shape[0]:
+                if (df is None or df.empty) and eod_dates.has_open_days(self.c, start, end):
                     raise DataSourceError("已开市区间未返回有效指数日线")
                 total += self.repo.upsert_index_bar(df)
                 if ctx:
@@ -329,8 +353,16 @@ class IngestionService:
         if not pending:
             return
         ctx.log(f"续跑：按原区间重试 {len(pending)} 个失败指数")
+        checked = set()
         for code, (start, end) in pending.items():
-            self.ingest_indices(date.fromisoformat(start), date.fromisoformat(end), ctx=ctx, codes=[code])
+            lo, hi = date.fromisoformat(start), date.fromisoformat(end)
+            if (lo, hi) not in checked:
+                checked.add((lo, hi))
+                try:
+                    eod_dates.has_open_days(self.c, lo, hi)
+                except DataSourceError:
+                    self.ingest_calendar(lo, hi, ctx=ctx)
+            self.ingest_indices(lo, hi, ctx=ctx, codes=[code])
         self._save_index_checkpoint(ctx)
 
     @checked_collection
@@ -374,6 +406,8 @@ class IngestionService:
         if codes is not None:
             listing = listing[listing["code"].isin(codes)]
         if listing.empty:
+            if codes:
+                raise DataSourceError(f"股票名册为空或未匹配指定股票（共 {len(codes)} 只）：{codes[:5]}")
             raise DataSourceError("股票名册为空或未匹配指定股票")
         rows = []
         for _, r in listing.iterrows():
@@ -400,6 +434,14 @@ class IngestionService:
         if ctx:
             ctx.log(f"子任务：股票基础信息采集完成，目标板块 {len(basic)} 只，写入/更新 {n} 只")
         return basic
+
+    def _task_stock_basic(self, codes, end, ctx):
+        basic = self._stock_basic_from_db(codes, as_of=end)
+        if ctx is None:
+            return basic
+        targets = _freeze_codes(ctx, "stock_targets", basic["code"].tolist())
+        # 旧串行断点按位置跳过，必须沿用首次顺序。
+        return basic.set_index("code", drop=False).loc[targets].reset_index(drop=True)
 
     def _stock_basic_from_db(
         self, codes: list[str] | None = None, *, as_of: date | None = None,
@@ -1384,8 +1426,18 @@ class IngestionService:
         写入由 DuckDB 单写锁串行。默认 1（串行）。并发不放大来源请求频率。
         """
         years = years or self.s.datasource.history_years
-        start, end = self._history_window(years, ctx, **({"end": end} if end else {}))
-        live = self._stock_basic_from_db(codes, as_of=end)["code"].tolist()
+        checkpoint = getattr(ctx, "checkpoint", {}) or {}
+        if checkpoint.get("target_end") and not checkpoint.get("history_end"):
+            # 日常同步已完成日期收敛。跨日续跑不能再用当前日期选历史补采窗口。
+            end = date.fromisoformat(checkpoint["target_end"])
+            eod_dates.cap_end(end, strict=True)
+            start = years_before(end, years)
+            ctx.set_checkpoint(history_start=start.isoformat(), history_end=end.isoformat())
+        else:
+            start, end = self._history_window(years, ctx, **({"end": end} if end else {}))
+        live = _freeze_codes(
+            ctx, "valuation_targets", self._stock_basic_from_db(codes, as_of=end)["code"].tolist(),
+        )
         include_collection_scope(self, "stock", live)
         val_src = self._source_for("valuation")  # 校验能力可用（串行直接用，并发用线程局部源）
         # 断点续跑：跳过已同时具备 total_mv 与 float_mv 的票；只缺流通市值的旧数据也要补。
@@ -1470,7 +1522,7 @@ class IngestionService:
         log.info("估值入库完成: %s", result)
         if ctx:
             ctx.log(f"子任务：历史市值字段补采完成，成功{ok} 跳过{skip} 失败{fail}，写入 {rows} 行")
-        return result
+        return _report_stock_scope(result, codes, live)
 
     @checked_collection
     def ingest_valuation_latest(self, trade_date: date | None = None,
@@ -1665,6 +1717,21 @@ class IngestionService:
             ctx.log(f"子任务：最新日市值补采完成，成功{ok} 失败{fail}，写入 {rows} 行")
         return result
 
+    def _valuation_repair_scope(self, codes, ctx):
+        # 按在市名册区分未匹配与正常无缺口，不能只用实际缺口列表判断。
+        sql = (
+            "SELECT code FROM stock_basic WHERE (delist_date IS NULL OR delist_date>"
+            "(SELECT COALESCE(max(trade_date),current_date) FROM daily_bar))"
+        )
+        params = []
+        if codes is not None:
+            sql += " AND code IN (SELECT unnest(?::VARCHAR[]))"
+            params.append(codes)
+        available = self.c.query_df(sql + " ORDER BY code", params)["code"].tolist()
+        matched = _freeze_codes(ctx, "valuation_repair_targets", available)
+        include_collection_scope(self, "stock", matched)
+        return matched
+
     @checked_collection
     def ingest_valuation_gaps(self, codes: list[str] | None = None,
                               concurrency: int | None = None, ctx=None) -> dict:
@@ -1684,12 +1751,8 @@ class IngestionService:
             "AND (m.code IS NULL OR m.total_mv IS NULL OR m.float_mv IS NULL "
             "OR s.total_share IS NULL OR s.float_share IS NULL) "
             "GROUP BY b.code")
-        if codes is not None:
-            gap = gap[gap["code"].isin(set(codes))]
-        include_collection_scope(self, "stock", codes if codes is not None else self.c.query_df(
-            "SELECT code FROM stock_basic WHERE delist_date IS NULL OR delist_date>"
-            "(SELECT COALESCE(max(trade_date),current_date) FROM daily_bar)"
-        )["code"].tolist())
+        matched = self._valuation_repair_scope(codes, ctx)
+        gap = gap[gap["code"].isin(matched)]
         pending = [(r["code"], pd.Timestamp(r["lo"]).date(), pd.Timestamp(r["hi"]).date())
                    for _, r in gap.iterrows()]
         concurrency = concurrency if concurrency is not None else self.s.datasource.update_concurrency
@@ -1780,7 +1843,7 @@ class IngestionService:
         log.info("市值缺口回补完成: %s", result)
         if ctx:
             ctx.log(f"子任务：市值缺口回补完成，成功{ok} 失败{fail}，写入 {rows} 行")
-        return result
+        return _report_stock_scope(result, codes, matched)
 
     def _record_issues(self, code: str, trade_dates, issue_type: str, detail: str) -> None:
         """把一批问题行记入 data_quality_issue（入库即暴露、不静默）。
@@ -1893,12 +1956,12 @@ class IngestionService:
         if ctx and ctx.checkpoint.get("prep_done"):
             ctx.log("续跑：跳过已完成的前置步骤，从断点继续补数")
             self._retry_indices(ctx)
-            basic = self._stock_basic_from_db(codes)
+            basic = self._task_stock_basic(codes, end, ctx)
         else:
             self.ingest_calendar(start, end, ctx=ctx)
             self.ingest_indices(start, end, ctx=ctx)
             basic = self.ingest_stock_basic(codes, ctx=ctx) if ctx else self.ingest_stock_basic(codes)
-            self._save_index_checkpoint(ctx, prep_done=True)
+            self._save_index_checkpoint(ctx, prep_done=True, stock_targets=basic["code"].tolist())
         target_codes = basic["code"].tolist()
         include_collection_scope(self, "stock", target_codes)
         # 板块涨跌幅查找表；ST 状态由 ingest_one_daily 按行情日期读取 baostock 点时事实。
@@ -2020,7 +2083,7 @@ class IngestionService:
         # 入库后自动校验（全市场回填才跑契约检查，避免部分加载误报）
         if codes is None:
             self._post_ingest_validate()
-        return result
+        return _report_stock_scope(result, codes, target_codes)
 
     def _post_ingest_validate(self) -> None:
         """回填后自动跑结构+契约校验，FAIL 以告警暴露（不必人肉跑 verify-data）。"""
@@ -2188,7 +2251,7 @@ class IngestionService:
             )
         # 就绪门可能回退日期，续跑也可能沿用旧目标日；以最终目标重取点时名册。
         # 已登记未来退市日的停牌股票仍需每日同步 ST，不能按 delist_date 非空提前排除。
-        basic = self._stock_basic_from_db(codes, as_of=end)["code"].tolist()
+        basic = self._task_stock_basic(codes, end, ctx if pinned_end else None)["code"].tolist()
         include_collection_scope(self, "stock", basic)
         n_total = len(basic)
         completed_codes = (set(done_codes) | set(basic[:skip_done])) & set(basic)
@@ -2198,7 +2261,7 @@ class IngestionService:
             # 指数行情与日行情同口径：从 index_bar 已入库最新日 +1 增量补到 end（已收敛到最新交易日），
             # 不再每次固定拉「今天-30」窗口；已最新则跳过，不会"凭空一直更新"。
             self._ingest_indices_incremental(end, ctx=ctx)
-            self._save_index_checkpoint(ctx, target_end=end.isoformat())
+            self._save_index_checkpoint(ctx, target_end=end.isoformat(), stock_targets=basic)
         ok = fail = total_rows = 0
         updated: set[str] = set()  # 实际有新行的股票 → 收尾增量刷新干净因子
         n = len(pending)
@@ -2303,8 +2366,8 @@ class IngestionService:
         try:
             from backend.services.data_report import DataIntegrityReport
             gapped = DataIntegrityReport(self.repo.c).gapped_codes()
-            if codes is not None:
-                gapped = [c for c in gapped if c in codes]
+            scope = set(basic)
+            gapped = [c for c in gapped if c in scope]
             if gapped and ctx:
                 ctx.log(f"↻ 缺口收口：{len(gapped)} 只存在缺口/滞后，窄区间重采补回（兜底正确触发；不自动确认停牌）…")
             gtotal = len(gapped)
@@ -2365,9 +2428,9 @@ class IngestionService:
                 # 与本轮已收敛的目标日保持一致：若库内少数股票曾局部写入当天数据，
                 # 不得让市值补采又以全库 max(trade_date) 绕过本轮回退。
                 latest_val = self.ingest_valuation_latest(
-                    trade_date=end, codes=codes, concurrency=concurrency, ctx=ctx
+                    trade_date=end, codes=basic, concurrency=concurrency, ctx=ctx
                 ) if ctx else self.ingest_valuation_latest(
-                    trade_date=end, codes=codes, concurrency=concurrency
+                    trade_date=end, codes=basic, concurrency=concurrency
                 )
             except TaskCancelled:  # 终止穿透：勿与"市值源失败"混为一谈
                 raise
@@ -2377,8 +2440,8 @@ class IngestionService:
                 if ctx:
                     ctx.log(f"补最新日市值失败（不连累历史补采）：{se}", "warn")
             # 再跑历史补采：仅对从未采过估值的票（新上市/新入库）补全历史。
-            full_val = (self.ingest_valuation(codes=codes, concurrency=concurrency, ctx=ctx)
-                        if ctx else self.ingest_valuation(codes=codes, concurrency=concurrency))
+            full_val = (self.ingest_valuation(codes=basic, concurrency=concurrency, ctx=ctx)
+                        if ctx else self.ingest_valuation(codes=basic, concurrency=concurrency))
             result["valuation"] = {**full_val, "latest": latest_val}
             if ctx:
                 ctx.log(f"■ 补市值完成：最新交易日 {latest_val.get('total_mv_rows', 0)} 行"
@@ -2392,7 +2455,7 @@ class IngestionService:
             if ctx:
                 ctx.log(f"补市值估值失败（不影响行情更新）：{e}", "warn")
         try:
-            result["capital_review"] = self.review_capital_history(codes=codes, ctx=ctx, concurrency=concurrency)
+            result["capital_review"] = self.review_capital_history(codes=basic, ctx=ctx, concurrency=concurrency)
         except TaskCancelled:
             raise
         except Exception as error:  # noqa: BLE001 - 保留行情成果，但明确报告历史复查失败
@@ -2400,7 +2463,7 @@ class IngestionService:
             if ctx:
                 ctx.log(f"历史股本轮询失败，后续任务重试：{error}", "warn")
         from backend.services.capital_quality import CapitalQualityService
-        result["capital_quality"] = CapitalQualityService(self.c).sync(codes)
+        result["capital_quality"] = CapitalQualityService(self.c).sync(basic)
         if ctx:
             ctx.log(f"■ 增量更新完成：成功 {ok}、失败 {fail}，共写入 {total_rows} 行（{n} 只）")
             ctx.log("说明：最新日四字段已补采，历史缺口及股本/市值不一致按配置分批轮询；"
@@ -2429,7 +2492,7 @@ class IngestionService:
         if stage_failures and ctx:
             ctx.log(f"增量更新部分完成，失败子阶段：{'、'.join(stage_failures)}；后续可重试", "warn")
         log.info("个股增量更新结果: %s", result)
-        return result
+        return _report_stock_scope(result, codes, basic)
 
     @staticmethod
     def reconcile_note(r: dict) -> str:
@@ -2912,16 +2975,12 @@ class IngestionService:
             ORDER BY m.code, m.trade_date
             """
         )
-        if codes is not None:
-            invalid = invalid[invalid["code"].isin(set(codes))]
+        matched = self._valuation_repair_scope(codes, ctx)
+        invalid = invalid[invalid["code"].isin(matched)]
         target_map = {
             str(code): {pd.Timestamp(value).date() for value in rows["trade_date"].tolist()}
             for code, rows in invalid.groupby("code")
         }
-        include_collection_scope(self, "stock", codes if codes is not None else self.c.query_df(
-            "SELECT code FROM stock_basic WHERE delist_date IS NULL OR delist_date>"
-            "(SELECT COALESCE(max(trade_date),current_date) FROM daily_bar)"
-        )["code"].tolist())
         target_days = sum(len(dates) for dates in target_map.values())
         done_codes = set(
             ctx.checkpoint.get("valuation_invalid_done_codes") or []
@@ -3047,7 +3106,7 @@ class IngestionService:
                 f"子任务：全历史异常市值修复完成，成功{ok} 失败{fail}，"
                 f"写入 {rows} 行，剩余异常 {remaining} 行"
             )
-        return result
+        return _report_stock_scope(result, codes, matched)
 
     @checked_collection
     def review_capital_history(self, codes=None, ctx=None, concurrency=None):
@@ -3393,6 +3452,8 @@ class IngestionService:
         if codes is not None:
             selected = set(codes)
             stocks = [code for code in stocks if code in selected]
+        matched = _freeze_codes(ctx, "share_targets", stocks)
+        stocks = matched
         windows = {}
         if gaps_only:
             saved = (getattr(ctx, "checkpoint", {}) or {}).get("share_gap_ranges")
@@ -3476,7 +3537,7 @@ class IngestionService:
                 [start, end]).iloc[0]
             result["coverage"] = {key: int(value) for key, value in coverage.items()}
             result["historical_coverage"] = dict(result["coverage"])
-        return result
+        return _report_stock_scope(result, codes, matched)
 
     def _valuation_one(self, code: str, source, start: date, end: date,
                        overwrite_dates: set[date] | None = None) -> int:
@@ -3573,7 +3634,7 @@ class IngestionService:
             end = eod_dates.cap_range(start, end)
             if ctx:
                 ctx.set_checkpoint(range_start=start.isoformat(), range_end=end.isoformat())
-        live = self._stock_basic_from_db(codes, as_of=end)
+        live = self._task_stock_basic(codes, end, ctx)
         include_collection_scope(self, "stock", live["code"].tolist())
         # 确保区间内日历+指数存在（与 update/backfill 一致：补缺口时该区间指数也一并补，避免回测基准留缺口）。
         # 前置已完成时只重试失败的指数。
@@ -3692,7 +3753,7 @@ class IngestionService:
         if ctx:
             ctx.log(f"■ 指定日期采集完成：成功 {ok}、失败 {fail}，共写入 {total_rows} 行（{start}~{end}）")
         log.info("指定日期个股采集结果: %s", {k: v for k, v in result.items() if k != "dates"})
-        return result
+        return _report_stock_scope(result, codes, live["code"])
 
     def refresh_price_references(self, codes, ctx=None):
         """并行取得各股独立参考价，主线程按原同日收盘校验及事务写入。"""
@@ -3790,7 +3851,7 @@ class IngestionService:
         _refresh_clean_factors 锚定增量维护，无需手动。
         """
         self._validate_stock_scope(codes, limit)
-        target = codes
+        target = (getattr(ctx, "checkpoint", {}) or {}).get("factor_targets", codes)
         if target is None:
             sql = "SELECT DISTINCT code FROM daily_bar ORDER BY code"
             if limit is None:
@@ -3799,7 +3860,18 @@ class IngestionService:
                 target = self.repo.c.query_df(sql + " LIMIT ?", [limit])["code"].tolist()
                 if not target:
                     raise ValueError("本地日线为空，无法按 --limit 确定重算范围")
-        return self._recompute_clean(target, ctx=ctx, full=True, verb="重算价格因子")
+        target = _freeze_codes(ctx, "factor_targets", target)
+        if codes is not None:
+            # 旧断点可能将零行重算记作完成，按当前事实复核后再决定是否跳过。
+            matched = self.c.query_df(
+                "SELECT DISTINCT code FROM daily_bar WHERE code IN (SELECT unnest(?::VARCHAR[]))",
+                [target],
+            )["code"].tolist()
+            if ctx and ctx.checkpoint.get("factor_done_codes"):
+                done = set(ctx.checkpoint["factor_done_codes"]).intersection(matched)
+                ctx.set_checkpoint(factor_done_codes=sorted(done))
+        result = self._recompute_clean(target, ctx=ctx, full=True, verb="重算价格因子")
+        return _report_stock_scope(result, codes, matched) if codes is not None else result
 
     @checked_collection
     def refresh_st_status(
@@ -3813,6 +3885,8 @@ class IngestionService:
         st_service = StockSTStatusService(self.c)
         previous_state = st_service.refresh_state()
         market_hi, spans = self._st_refresh_spans(codes)
+        targets = _freeze_codes(ctx, "st_targets", spans["code"].tolist())
+        spans = spans[spans["code"].isin(targets)].reset_index(drop=True)
         include_collection_scope(self, "stock", spans["code"].tolist())
         target_count = len(spans)
         st_service.begin_refresh(
@@ -3865,7 +3939,7 @@ class IngestionService:
         )
         result["publication_status"] = "ready" if ready else "failed"
         result["coverage"] = st_service.coverage(start, end)
-        return result
+        return _report_stock_scope(result, codes, spans["code"])
 
     def _st_refresh_spans(
         self, codes: list[str] | None = None
@@ -4112,8 +4186,11 @@ class IngestionService:
                               phase_total=len(done_codes) + n, phase_done=len(done_codes),
                               current_item=code, factor_done_codes=sorted(done_codes))
             try:
-                rows += self._recompute_clean_one(
+                written = self._recompute_clean_one(
                     code, float(limit_lut.get(code) or 0.10), full=full)
+                if full and not written:
+                    raise DataSourceError(f"{code} 无本地日线，无法重算价格因子")
+                rows += written
                 ok += 1
                 done_codes.add(code)
                 if ctx:
@@ -4375,8 +4452,10 @@ class IngestionService:
         dl = dl[dl["code"].apply(lambda c: self._in_target_board(c.split(".")[0])[0])]
         if codes is not None:
             dl = dl[dl["code"].isin(codes)]
-        if limit:
+        if limit and not (ctx and "delisted_targets" in ctx.checkpoint):
             dl = dl.head(limit)
+        targets = _freeze_codes(ctx, "delisted_targets", dl["code"].tolist())
+        dl = dl.set_index("code", drop=False).loc[targets].reset_index(drop=True)
         include_collection_scope(self, "stock", dl["code"].tolist())
         log.info("待灌退市股 %d 只（退市日 >= %s）", len(dl), start)
         if ctx:
@@ -4483,7 +4562,7 @@ class IngestionService:
         log.info("退市股灌入完成: %s", result)
         if ctx:
             ctx.log(f"子任务：退市股历史灌入完成，成功{ok} 跳过{skip} 失败{fail}，写入 {total_rows} 行")
-        return result
+        return _report_stock_scope(result, codes, targets)
 
     # ── 板块概念采集（字典 / 完整成分快照 / 指数 / 资金流）─────────────────
     @checked_collection
@@ -4609,7 +4688,9 @@ class IngestionService:
             except Exception as e:  # noqa: BLE001
                 log.warning("板块字典采集失败: %s", e)
                 result["failed"].append(f"dict: {e}")
-        if limit is not None and not board_codes:
+        if limit is not None and "limited_boards" in checkpoint:
+            board_codes = checkpoint["limited_boards"]
+        elif limit is not None:
             limited = svc.c.query_df(
                 "SELECT board_code FROM board_dict "
                 "WHERE (has_members OR has_bar) "
@@ -4617,6 +4698,9 @@ class IngestionService:
                 + "ORDER BY board_type, board_code LIMIT ?",
                 [board_type, limit] if board_type else [limit])
             board_codes = [str(x) for x in limited["board_code"].tolist()]
+            if board_codes and ctx:
+                ctx.set_checkpoint(limited_boards=board_codes)
+        if limit is not None:
             result["scope_codes"] = board_codes
             include_collection_scope(self, "board", board_codes)
             if not board_codes:

@@ -597,10 +597,19 @@ def test_first_backfill_does_not_mask_index_failures(market, monkeypatch, capsys
 
 
 @pytest.mark.parametrize("entry", ["backfill", "range", "update"])
-def test_index_retry_only_replays_failed_window(market, monkeypatch, entry):
+@pytest.mark.parametrize("explicit", [False, True])
+def test_index_retry_only_replays_failed_window(market, monkeypatch, entry, explicit):
     from backend.services.collection_quality import collection_failed
 
-    service, _, _, ctx = _backfill_service(market, monkeypatch)
+    service, _, daily, ctx = _backfill_service(market, monkeypatch)
+    listing = service.src.get_stock_list().head(1)
+    monkeypatch.setattr(service.src, "get_stock_list", lambda: listing)
+    downstream = []
+
+    def capture(**kwargs):
+        downstream.append(kwargs["codes"])
+        return {}
+
     start, end = service._history_window(1)
     original = service.src.get_index_bar
     failed_code = "000300.SH"
@@ -617,12 +626,12 @@ def test_index_retry_only_replays_failed_window(market, monkeypatch, entry):
         service.ingest_stock_basic(["600000.SH"])
     if entry == "update":
         monkeypatch.setattr(service, "_resolve_update_end", lambda *a, **kw: end)
-        monkeypatch.setattr(service, "ingest_valuation_latest", lambda **kw: {})
-        monkeypatch.setattr(service, "ingest_valuation", lambda **kw: {})
-        monkeypatch.setattr(service, "review_capital_history", lambda **kw: {})
+        monkeypatch.setattr(service, "ingest_valuation_latest", capture)
+        monkeypatch.setattr(service, "ingest_valuation", capture)
+        monkeypatch.setattr(service, "review_capital_history", capture)
 
     def run():
-        kwargs = {"codes": ["600000.SH"], "ctx": ctx, "concurrency": 1}
+        kwargs = {"codes": ["600000.SH"] if explicit else None, "ctx": ctx, "concurrency": 1}
         if entry == "range":
             return service.ingest_date(start, end, **kwargs)
         if entry == "update":
@@ -636,8 +645,15 @@ def test_index_retry_only_replays_failed_window(market, monkeypatch, entry):
     failed = [c for c in calls if c[0] == failed_code]
     assert len(failed) == 1
     assert ctx.checkpoint["index_retry"] == {failed_code: [d.isoformat() for d in failed[0][1:]]}
+    assert ctx.checkpoint["stock_targets"] == ["600000.SH"]
+    market.execute("INSERT INTO stock_basic(code, name, board, price_limit_pct) "
+                   "VALUES ('600001.SH','新增','主板',0.1)")
     calls.clear()
+    daily.clear()
     assert not collection_failed(run())
+    assert daily == []
+    if entry == "update":
+        assert downstream == [["600000.SH"]] * 6
     assert calls == failed and ctx.checkpoint["index_retry"] == {}
     assert market.query_df("SELECT count(*) FROM index_bar WHERE index_code=?", [failed_code]).iloc[0, 0] > 0
 
@@ -680,3 +696,131 @@ def test_daily_explicit_verification_controls_exit_status(market, monkeypatch, p
     monkeypatch.setattr(pipeline, "get_client", lambda: market)
     monkeypatch.setattr(DataVerifier, "run", lambda self, cross: passed)
     assert cli.main(["daily", "--skip-update", "--skip-board", "--verify"]) == (0 if passed else 1)
+
+
+def test_missing_calendar_retries_before_exempting_empty_indices(market, monkeypatch):
+    from backend.services.collection_quality import collection_failed
+    from backend.services.market_benchmark import configured_benchmark_codes
+
+    service, _, _, ctx = _backfill_service(market, monkeypatch)
+    start, end = service._history_window(1)
+    service.ingest_stock_basic(["600000.SH"])
+    calendar = service.src.get_trade_calendar(start, end)
+    calls = []
+
+    def partial_calendar(*args):
+        calls.append(args)
+        return calendar.iloc[1:] if len(calls) == 1 else calendar
+
+    original = service.src.get_index_bar
+    monkeypatch.setattr(service.src, "get_trade_calendar", partial_calendar)
+    monkeypatch.setattr(service.src, "get_index_bar", lambda *a: pd.DataFrame())
+    first = service.ingest_date(start, start, ctx=ctx, concurrency=1)
+    assert collection_failed(first)
+    assert first["stage_failures"]["market_index"]["codes"] == sorted(configured_benchmark_codes())
+    assert set(ctx.checkpoint["index_retry"]) == set(configured_benchmark_codes())
+    monkeypatch.setattr(service.src, "get_index_bar", original)
+    assert not collection_failed(service.ingest_date(start, start, ctx=ctx, concurrency=1))
+    assert len(calls) == 2 and ctx.checkpoint["index_retry"] == {}
+
+
+def test_calendar_interval_requires_coverage_for_both_boundaries(market):
+    from backend.common.exceptions import DataSourceError
+    from backend.services.eod_dates import has_open_days
+
+    market.execute("DELETE FROM trade_calendar")
+    market.execute("INSERT INTO trade_calendar VALUES ('2024-01-05', true), ('2024-01-08', true)")
+    assert has_open_days(market, date(2024, 1, 5), date(2024, 1, 7))
+    assert not has_open_days(market, date(2024, 1, 6), date(2024, 1, 7))
+    assert not has_open_days(market, date(2024, 1, 6), date(2024, 1, 6))
+    with pytest.raises(DataSourceError, match="未覆盖"):
+        has_open_days(market, date(2024, 1, 9), date(2024, 1, 10))
+
+
+def test_explicit_partial_listing_preserves_rows_and_reports_missing(market, monkeypatch, capsys):
+    from backend import cli
+
+    service, _, daily, _ = _backfill_service(market, monkeypatch)
+    monkeypatch.setattr("backend.services.IngestionService", lambda: service)
+    rc = cli.main(["backfill", "--codes", "600000.SH,000001.SZ", "--concurrency", "1"])
+    output = capsys.readouterr().out
+    assert rc == 1 and daily == ["600000.SH"]
+    assert "stock_scope" in output and "000001.SZ" in output
+    start, end = service._history_window(1)
+    result = service.ingest_date(start, end, codes=["000001.SZ"])
+    assert result["stage_failures"]["stock_scope"] == {
+        "requested": 1, "matched": 0, "failed": 1, "codes": ["000001.SZ"],
+    }
+    assert result["ok"] == 0 and daily == ["600000.SH"]
+
+
+def test_factor_missing_bars_never_marked_done_and_can_retry(market, monkeypatch):
+    from backend import cli
+
+    service = IngestionService.__new__(IngestionService)
+    service.c, service.repo = market, MarketRepository(market)
+    monkeypatch.setattr("backend.services.IngestionService", lambda: service)
+    market.execute("UPDATE daily_bar SET adj_factor=1")
+    ctx = ProgressContext()
+    codes = ["600001.SH", "000001.SZ"]
+    first = service.rebuild_price_factors(codes, ctx=ctx)
+    assert first["fail"] == 1 and first["ok"] == 1
+    assert ctx.checkpoint["factor_done_codes"] == ["600001.SH"]
+    assert cli.main(["rebuild-price-factors", "--codes", "000001.SZ"]) == 1
+    market.execute("INSERT INTO daily_bar(code, trade_date, open, high, low, close, adj_factor) "
+                   "VALUES ('000001.SZ','2024-01-02',10,10,10,10,1)")
+    retry = service.rebuild_price_factors(codes, ctx=ctx)
+    assert retry["fail"] == 0 and retry["ok"] == 1 and retry["rows"] == 1
+    assert ctx.checkpoint["factor_done_codes"] == sorted(codes)
+
+
+def test_board_limit_resume_keeps_original_selection(market, monkeypatch):
+    from backend.services.board_ingest import BoardIngestService
+
+    market.execute("INSERT INTO board_dict(board_code,name,board_type,has_members) "
+                   "VALUES ('B2','板二','concept',true)")
+    seen = []
+
+    def collect(self, **kwargs):
+        seen.append(kwargs["board_codes"])
+        return {}
+
+    monkeypatch.setattr(BoardIngestService, "__init__", lambda self: setattr(self, "c", market))
+    monkeypatch.setattr(BoardIngestService, "ingest_board_members", collect)
+    service = IngestionService.__new__(IngestionService)
+    service.c = market
+    ctx = ProgressContext()
+    service.ingest_board(ctx=ctx, limit=1, only=["members"])
+    market.execute("INSERT INTO board_dict(board_code,name,board_type,has_members) "
+                   "VALUES ('B1','板一','concept',true)")
+    service.ingest_board(ctx=ctx, limit=1, only=["members"])
+    assert seen == [["B2"], ["B2"]]
+
+
+def test_missing_scope_reports_in_task_and_empty_checkpoint_stays_empty(market, monkeypatch):
+    from backend.services.async_task import _h_stock_ingest
+
+    service, _, calls, ctx = _backfill_service(market, monkeypatch)
+    monkeypatch.setattr("backend.services.ingest.IngestionService", lambda: service)
+    params = {"recipe": "range_refetch", "date_start": "2024-01-02",
+              "codes": ["600000.SH"], "concurrency": 1}
+    first = _h_stock_ingest(params, ctx)
+    assert first["ok"] is False and "未匹配 1 只" in first["message"]
+    assert ctx.checkpoint["stock_targets"] == []
+    service.ingest_stock_basic(["600000.SH"])
+    assert _h_stock_ingest(params, ctx)["ok"] is False
+    assert calls == []
+    assert _h_stock_ingest(params, ProgressContext())["ingest"]["ok"] == 1
+
+
+def test_valuation_repair_distinguishes_no_issue_from_unknown_stock(market, monkeypatch):
+    service = IngestionService.__new__(IngestionService)
+    service.c, service.repo = market, MarketRepository(market)
+    service.s = get_settings()
+    monkeypatch.setattr(service, "_source_for", lambda _: SimpleNamespace(name="fake"))
+    result = service.repair_invalid_valuation_history(
+        codes=["600001.SH", "000001.SZ"], ctx=ProgressContext(), concurrency=1,
+    )
+    assert result["target"] == 0
+    assert result["stage_failures"]["stock_scope"]["codes"] == ["000001.SZ"]
+    assert result["quality_scopes"]["stock"] == ["600001.SH"]

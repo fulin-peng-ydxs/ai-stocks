@@ -344,6 +344,8 @@
         "frontend/src/composables/useCommandGuard.ts",
         "frontend/src/composables/useScopedConfirmation.ts",
         "frontend/src/views/data/ScheduleView.vue",
+        "frontend/src/utils/scheduleParams.ts",
+        "frontend/src/utils/__tests__/scheduleParams.spec.ts",
         "backend/api/data_admin.py",
         "backend/scheduler/*",
         "frontend/e2e/quality-repair-schedule.spec.ts",
@@ -670,7 +672,7 @@
     },
     "frontend/e2e/schedule-dependency.spec.ts": {
       "suite": "e2e-schedule",
-      "reason": "真实调度依赖保存及停用确认；复用外壳runner及正式初始化的独立PG"
+      "reason": "定向调度编辑回读、依赖保存及停用确认；复用外壳runner及正式初始化的独立PG"
     },
     "frontend/e2e/schedule-frequency-sort.spec.ts": {
       "suite": "e2e-schedule",

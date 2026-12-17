@@ -265,3 +265,17 @@ def test_new_primary_confirmation_blocks_older_fallback_with_different_float(mar
     history.record_events("000004.SZ", fallback, "sina_events")
     history.rebuild("000004.SZ", apply_events=True)
     assert market.query_df("SELECT DISTINCT float_share FROM stock_share_capital_daily").float_share.tolist() == [80]
+
+
+def test_empty_stock_scope_never_replays_all_events_or_polls_all_gaps(market):
+    from backend.services.share_capital import ShareCapitalService
+
+    service = ShareCapitalHistoryService(market)
+    service.record_events("000004.SZ", events(), "eastmoney_events")
+    start, end = date(2016, 12, 29), date(2017, 1, 6)
+    capital = ShareCapitalService(market)
+    assert not capital.issue_ranges(start, end).empty
+    assert capital.issue_ranges(start, end, codes=[]).empty
+    assert capital.review_candidates(start, end, codes=[]).empty
+    assert service.rebuild_all(codes=[])["target"] == 0
+    assert market.query_df("SELECT * FROM stock_share_capital_daily").empty

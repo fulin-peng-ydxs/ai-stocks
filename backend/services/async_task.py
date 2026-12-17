@@ -33,7 +33,11 @@ from backend.services.quality_repair_feedback import (
     repair_failure_reason,
 )
 from backend.services.quality_repair_sources import repair_source_scope
-from backend.services.stock_ingest import normalize_ingest_concurrency, normalize_stock_task_params
+from backend.services.stock_ingest import (
+    normalize_ingest_concurrency,
+    normalize_stock_task_params,
+    stored_collection_params,
+)
 from backend.services.task_progress import TaskProgressScope
 from backend.storage.duckdb_client import get_client
 from backend.storage.task_runtime import (
@@ -494,7 +498,9 @@ class AsyncTaskService:
             if isinstance(t.get("result"), dict) else None
         if t["status"] == "failed" and not checkpoint:
             raise ValueError("失败任务没有可用 checkpoint，请重新创建任务")
-        params = normalize_stock_task_params(task_type, t.get("params") or {})
+        params = normalize_stock_task_params(
+            task_type, stored_collection_params(task_type, t.get("params") or {}),
+        )
         pending_message = "重试未完成项排队…" if t["status"] == "failed" else "继续任务排队…"
         storage_lock = (
             self.c.task_create_transaction()
@@ -1183,6 +1189,13 @@ def _h_stock_ingest(params: dict, ctx: TaskContext) -> dict:
     payload = {"message": message, "recipe": recipe, "ingest": result}
     if collection_failed(result):
         payload["message"] = f"{label}部分完成（行情失败 {fail} 项，子阶段失败 {len(result.get('stage_failures', {}))} 项，可重试未完成项）"
+        missing = result.get("stage_failures", {}).get("stock_scope")
+        if missing:
+            examples = "、".join(missing["codes"][:5])
+            payload["message"] = (
+                f"{label}指定 {missing['requested']} 只，匹配 {missing['matched']} 只，"
+                f"未匹配 {missing['failed']} 只（{examples}）。请核对范围后重新创建任务"
+            )
         payload["ok"] = False
         ctx.log(payload["message"], "warn")
         return payload
@@ -1224,7 +1237,9 @@ def _h_rebuild_price_factors(params: dict, ctx: TaskContext) -> dict:
     if references and (references["errors"] or references["unmatched"]):
         return {"message": f"参考价核验未完成，保留原因子待重试：{references}", "ok": False, "references": references}
     res = ing.rebuild_price_factors(codes=codes, ctx=ctx)
-    return {"message": f"价格因子重算完成：{res}", "ok": not res.get("fail"), "rebuild": res, "references": references}
+    failed = collection_failed(res)
+    return {"message": f"价格因子重算{'存在失败项' if failed else '完成'}：{res}",
+            "ok": not failed, "rebuild": res, "references": references}
 
 
 def _h_verify(params: dict, ctx: TaskContext) -> dict:

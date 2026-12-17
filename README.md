@@ -64,7 +64,7 @@ cp -n .env.local.example .env.local
 )
 ```
 
-3. 新库首次回填须正常退出，个股结果应为 `target=1`、`ok=1`、`fail=0` 且 `rows` 大于 0。另查 `stage_failures`，应缺省或为空。若 `market_index` 有失败项，个股可能已入库，按失败代码核查指数后重试。已有完整行情时重跑可能跳过。若失败，先查看来源、代码和写入结果，勿直接扩大采集范围。完成、失败或中断后都要恢复原服务状态，示例中的开发后端用 `./start.sh` 启动，再用 `./start.sh status` 确认就绪。
+3. 新库首次回填须正常退出，个股结果应为 `target=1`、`ok=1`、`fail=0` 且 `rows` 大于 0。另查 `stage_failures`，应缺省或为空。若 `market_index` 有失败项，个股可能已入库，按失败代码核查指数和日历后重试。若出现 `stock_scope`，核对未匹配代码及所需的名册或本地行情。已有完整行情时重跑可能跳过。若失败，先查看来源、代码和写入结果，勿直接扩大采集范围。完成、失败或中断后都要恢复原服务状态，示例中的开发后端用 `./start.sh` 启动，再用 `./start.sh status` 确认就绪。
 4. 用具备 `stocks:view` 和对应菜单权限的账号打开[个股行情](http://localhost:5173/stocks)，搜索 `600000`，核对代码、实际交易日和收盘价，并进入详情查看日 K 线。若提示 ST 数据未就绪，按[ST 发布与修复](agent-works/architecture/st-status.md)排查。
 
 ### 扩大到历史数据

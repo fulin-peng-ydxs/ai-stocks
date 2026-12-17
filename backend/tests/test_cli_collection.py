@@ -94,6 +94,7 @@ def test_stock_cli_validates_entire_list_before_starting():
 @pytest.mark.parametrize(("kind", "params"), [
     ("backfill", {"years": 31}), ("update", {"codes": []}),
     ("ingest_date", {"codes": ["600000.SH", "bad"]}), ("update", {"concurrency": 17}),
+    ("update", {"concurrency": 0}), ("board", {"concurrency": 0}),
     ("update", {"limit": 1}), ("board", {"codes": " , "}),
     ("board", {"limit": 1, "codes": ["309121"]}), ("board", {"limit": -1}),
     ("board", {"concurrency": 17}),

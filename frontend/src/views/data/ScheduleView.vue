@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scheduleParams, type ScheduleEdit } from '@/utils/scheduleParams'
 import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
 import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/utils/permission'
@@ -179,6 +180,7 @@ function fmtTime(value?: string | null): string {
 // ── 新建/编辑对话框 ──
 const dlg = ref(false)
 const editingId = ref('')
+let editingParams: ScheduleEdit | null = null
 const saving = ref(false)
 const form = reactive({
   name: '', task_type: 'stock_ingest' as TaskType,
@@ -246,6 +248,7 @@ function openCreate() {
   dependencyOptionsRequest.invalidate()
   dependencyOptionsLoading.value = false
   editingId.value = ''
+  editingParams = null
   Object.assign(form, {
     name: '', task_type: 'stock_ingest', stock: createStockIngestForm(), intraday: createIntradayIngestForm(),
     resultMaintenance: createResultMaintenanceTaskForm(),
@@ -310,6 +313,12 @@ function openEdit(j: ScheduledJob) {
     max_retries: j.retry_config?.max_retries ?? 1,
     trading_day_only: j.trading_day_only, enabled: j.enabled,
   })
+  // 旧原子任务编辑时转换为统一方案，不能把旧参数带入新契约。
+  editingParams = j.task_type === form.task_type ? {
+    type: form.task_type,
+    stored: j.params ?? {},
+    initial: JSON.parse(JSON.stringify(buildTaskParams(false) ?? {})),
+  } : null
   dependencyOptions.value = j.dependency_jobs?.length ? [...j.dependency_jobs] : j.dependency_job_id
     ? [{
         id: j.dependency_job_id,
@@ -322,26 +331,29 @@ function openEdit(j: ScheduledJob) {
   dlg.value = true
 }
 
-function buildPayload(): ScheduledJobInput | null {
-  if (!form.name.trim()) { ElMessage.warning('请填写任务名称'); return null }
+function buildTaskParams(notify: boolean): Record<string, unknown> | null {
+  function invalid(message: string) {
+    if (notify) ElMessage.warning(message)
+    return null
+  }
   const params: Record<string, unknown> = {}
   if (form.task_type === 'stock_ingest') {
     const built = buildStockIngestParams(form.stock)
-    if (built.error) { ElMessage.warning(built.error); return null }
+    if (built.error) return invalid(built.error)
     Object.assign(params, built.params)
   } else if (form.task_type === 'intraday_ingest') {
     const built = buildIntradayIngestParams(form.intraday)
-    if (built.error) { ElMessage.warning(built.error); return null }
+    if (built.error) return invalid(built.error)
     Object.assign(params, built.params)
   } else if (isResultMaintenanceTask(form.task_type)) {
     const built = buildResultMaintenanceTaskParams(form.task_type, form.resultMaintenance)
-    if (built.error) { ElMessage.warning(built.error); return null }
+    if (built.error) return invalid(built.error)
     Object.assign(params, built.params)
   } else if (form.task_type === 'fix') {
-    if (!form.issue_type) { ElMessage.warning('质检问题恢复需选择问题类型'); return null }
+    if (!form.issue_type) return invalid('质检问题恢复需选择问题类型')
     params.issue_type = form.issue_type
   } else if (form.task_type === 'board') {
-    if (!form.board_stages.length) { ElMessage.warning('请至少选择一项板块采集内容'); return null }
+    if (!form.board_stages.length) return invalid('请至少选择一项板块采集内容')
     params.mode = form.board_mode
     params.only = form.board_stages
     if (form.board_type) params.board_type = form.board_type
@@ -352,6 +364,14 @@ function buildPayload(): ScheduledJobInput | null {
       && (form.board_stages.includes('bar') || form.board_stages.includes('fund'))
     ) params.force_current_day = true
   }
+  return params
+}
+
+function buildPayload(): ScheduledJobInput | null {
+  if (!form.name.trim()) { ElMessage.warning('请填写任务名称'); return null }
+  const current = buildTaskParams(true)
+  if (!current) return null
+  const params = scheduleParams(editingParams, form.task_type, current)
   if (form.trigger_mode === 'dependency' && !form.dependency_job_ids.length) {
     ElMessage.warning('请选择上游任务'); return null
   }

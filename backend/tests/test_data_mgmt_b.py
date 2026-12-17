@@ -230,7 +230,8 @@ def test_reconcile_marks_interrupted(client):
     assert svc.get("task_x")["status"] == "interrupted"
 
 
-def test_resume_interrupted(client, monkeypatch):
+@pytest.mark.parametrize("params", ['{}', '{"concurrency":0}'])
+def test_resume_interrupted(client, monkeypatch, params):
     svc = AsyncTaskService(client)
     from backend.services import ingest
     monkeypatch.setattr(ingest.IngestionService, "__init__", lambda self, source=None: None, raising=True)
@@ -240,8 +241,8 @@ def test_resume_interrupted(client, monkeypatch):
     now = datetime.now(SHANGHAI).replace(tzinfo=None)
     client.execute(
         "INSERT INTO async_task (id, task_type, params, status, progress, message, result, created_at, updated_at) "
-        "VALUES ('task_r','update','{}','interrupted',0.5,'中断',?, ?, ?)",
-        ['{"checkpoint": {"done": 10, "total": 100}}', now, now])
+        "VALUES ('task_r','update',?,'interrupted',0.5,'中断',?, ?, ?)",
+        [params, '{"checkpoint": {"done": 10, "total": 100}}', now, now])
     svc.resume("task_r")
     t = _wait(svc, "task_r")
     assert t["status"] == "done"
@@ -380,6 +381,9 @@ def test_ohl_repaired_fix_reingests_before_resolve(client, monkeypatch):
 
     def restore_daily(self, code, start, end, *args, **kwargs):
         called.append((code, start, end))
+        client.execute(
+            "INSERT INTO daily_bar(code,trade_date,open,high,low,close,adj_factor) "
+            "VALUES (?,?,10,10,10,10,1)", [code, start])
         return 1
 
     monkeypatch.setattr(ingest.IngestionService, "ingest_one_daily", restore_daily, raising=True)
@@ -394,6 +398,7 @@ def test_ohl_repaired_fix_reingests_before_resolve(client, monkeypatch):
     task = _wait(svc, svc.create("fix", {"issue_type": "ohl_repaired"}))
     assert task["result"]["ok"] is True, task
     assert called == [("A.SH", date(2024, 1, 3), date(2024, 1, 3))]
+    assert client.query_df("SELECT adj_factor_clean FROM daily_bar WHERE code='A.SH'").iloc[0, 0] == 1
 
 
 def test_ohl_repaired_fix_stays_open_without_duplicate_when_source_is_still_bad(

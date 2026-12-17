@@ -20,6 +20,7 @@ from decimal import Decimal, InvalidOperation
 from backend.common.exceptions import ConflictError, NotFoundError, ValidationError
 from backend.common.logging import get_logger
 from backend.common.timeutil import SHANGHAI, shanghai_now_naive
+from backend.services.stock_ingest import stored_collection_params
 from backend.storage.duckdb_client import get_client
 from backend.storage.task_runtime import (
     get_task_runtime_client,
@@ -455,6 +456,7 @@ class ScheduledJobService:
                     d[k] = json.loads(d[k])
                 except (ValueError, TypeError):
                     pass
+        d["params"] = stored_collection_params(d["task_type"], d.get("params") or {})
         d["trigger_mode"] = d.get("trigger_mode") or "time"
         d["dependency_delay"] = d.get("dependency_delay") or {"value": 0, "unit": "minute"}
         d["retry_config"] = d.get("retry_config") or _normalize_retry(None)
@@ -1219,9 +1221,9 @@ def dispatch_due_events() -> int:
                     [shanghai_now_naive(), event_id])
             snapshot = _json_value(event.get("job_snapshot"), {})
             try:
+                task_type = str(snapshot.get("task_type") or target["task_type"])
                 tid = AsyncTaskService(svc.c).create(
-                    str(snapshot.get("task_type") or target["task_type"]),
-                    snapshot.get("params") or {},
+                    task_type, stored_collection_params(task_type, snapshot.get("params") or {}),
                     trigger_source="retry" if event["trigger_kind"] == "retry" else "dependency",
                     job_id=target["id"],
                     job_name=str(snapshot.get("name") or target["name"]),

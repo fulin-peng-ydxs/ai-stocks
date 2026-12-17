@@ -82,6 +82,16 @@ def normalize_ingest_codes(codes) -> list[str]:
     return normalize_stock_codes(codes, allow_bse=has_bse and get_settings().universe.include_bse)
 
 
+def stored_collection_params(task_type: str, params: dict) -> dict:
+    """旧原子任务用数字 0 表示默认并发。仅读取存量任务、调度及事件快照时转换。"""
+    workers = params.get("concurrency")
+    if task_type in {"update", "backfill", "ingest_date", "ingest_codes", "board"} and (
+        type(workers) in (int, float) and workers == 0
+    ):
+        return {key: value for key, value in params.items() if key != "concurrency"}
+    return params
+
+
 def normalize_stock_task_params(task_type: str, params: dict) -> dict:
     """新方案与保留的原子任务共用范围和数值校验，避免无效子集执行成全量。"""
     if task_type == "stock_ingest":

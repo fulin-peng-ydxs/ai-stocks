@@ -28,8 +28,8 @@ class ShareCapitalService:
 
     def _issue_ranges_sql(self, start, end, codes=None):
         """缺失、业务不一致与来源疑点共用区间，不把已有字段等同于来源已核实。"""
-        condition = "AND b.code IN (SELECT unnest(?::VARCHAR[]))" if codes else ""
-        params = [start, end] + ([codes] if codes else [])
+        condition = "AND b.code IN (SELECT unnest(?::VARCHAR[]))" if codes is not None else ""
+        params = [start, end] + ([codes] if codes is not None else [])
         sql = (
             "SELECT b.code,count(*) issue_rows,min(b.trade_date) issue_start,"
             "max(b.trade_date) issue_end FROM daily_bar b "
