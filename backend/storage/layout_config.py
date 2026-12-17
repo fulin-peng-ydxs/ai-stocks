@@ -713,7 +713,13 @@ def validate_layout_payload(layout: dict[str, Any]) -> list[str]:
     slots = layout.get("slots")
     if not isinstance(slots, list):
         return ["layout.slots 必须是数组"]
+    if "pageKey" in layout and (
+        not isinstance(layout["pageKey"], str) or not PAGE_KEY_RE.fullmatch(layout["pageKey"])
+    ):
+        errors.append("layout.pageKey 格式非法")
     seen: set[str] = set()
+    main_ids: list[str] = []
+    grow_count = 0
     for idx, slot in enumerate(slots):
         if not isinstance(slot, dict):
             errors.append(f"slots[{idx}] 必须是对象")
@@ -726,7 +732,15 @@ def validate_layout_payload(layout: dict[str, Any]) -> list[str]:
             errors.append(f"slot id 重复: {slot_id}")
         else:
             seen.add(slot_id)
-        if component not in COMPONENT_MIN_SIZE:
+        region = slot.get("region")
+        grow = slot.get("growMain") is True
+        if grow and region in ("action", "overlay"):
+            errors.append(f"slots.{slot_id} 仅主区允许 growMain")
+        if region == "main" and not slot.get("parentId") and isinstance(slot_id, str):
+            main_ids.append(slot_id)
+            if grow:
+                grow_count += 1
+        if not isinstance(component, str) or component not in COMPONENT_MIN_SIZE:
             errors.append(f"组件未登记: {component}")
             continue
         min_w, min_h = COMPONENT_MIN_SIZE[str(component)]
@@ -752,6 +766,16 @@ def validate_layout_payload(layout: dict[str, Any]) -> list[str]:
                     )
             if slot.get("growMain") is True:
                 errors.append(f"slots.{slot_id} 已是成长主区，不应再声明 idealH")
+    responsive = layout.get("responsive")
+    if grow_count > 1:
+        errors.append("顶层主区最多允许一个 growMain")
+    reflow = isinstance(responsive, dict) and responsive.get("allowReflow") is True
+    if len(main_ids) > 1 and (reflow or grow_count):
+        if reflow and grow_count:
+            errors.append("多组件重排不能指定顶层 growMain")
+        for slot_id in main_ids:
+            if slot_id in ("action", "footer", "overlays"):
+                errors.append(f"主区插槽 {slot_id} 与 LayoutHost 保留插槽重名")
     return errors
 
 

@@ -1,18 +1,18 @@
-import { markdownSection } from '../../../scripts/markdown-section.mjs'
+import { markdownSection, tableRows } from '../../../scripts/markdown-section.mjs'
+import { designSources, vueComponentUsage } from '../../../scripts/design-source.mjs'
 import { FULL_SOURCE_AUDIT_TIMEOUT_MS } from './helpers/fullSourceAudit'
 /**
  * 页面注册表完整性——保证 pageRegistry 作为单一事实源始终自洽：
  * 每个登记布局都过校验器、pageKey 自洽、无重复、editable 路径合法、getPageLayout 返回深拷贝。
  */
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import {
   PAGE_REGISTRY,
   applicableComponentFields,
-  componentMetaForSlot,
   getPageEntry,
   getPageLayout,
   listComponentUsage,
@@ -52,7 +52,7 @@ function stringValue(object: ts.ObjectLiteralExpression, name: string): string |
   return initializer && ts.isStringLiteral(initializer) ? initializer.text : undefined
 }
 
-/** 提取 <script setup> 内容（与 runtimeComponentImports 同源正则）。 */
+/** 提取 <script setup> 内容。 */
 function scriptOf(source: string): string {
   return source.match(/<script\b[^>]*\bsetup\b[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? source
 }
@@ -335,108 +335,92 @@ function sourceForPage(pageKey: string): string {
  * 页面通过业务子组件消费布局组件同样属于真实消费；递归收集静态 Vue 组件树，
  * 避免为了满足契约而在路由页保留无用的直接导入。
  */
+type VueModule = { source: string } & ReturnType<typeof vueComponentUsage>
+const vueModules = new Map<string, VueModule>()
+function allVueModules() {
+  if (!vueModules.size) {
+    for (const { file, source } of designSources()) {
+      if (file.endsWith('.vue')) vueModules.set(file, { source, ...vueComponentUsage(file, source) })
+    }
+  }
+  return vueModules
+}
+
+function pageModules(entryPath: string) {
+  const modules = new Map<string, VueModule>()
+  function visit(path: string) {
+    if (modules.has(path)) return
+    const file = allVueModules().get(path)
+    if (!file) throw new Error(`未找到生产组件：${path}`)
+    modules.set(path, file)
+    file.imports.forEach(visit)
+  }
+  visit(entryPath)
+  return modules
+}
+
 function sourceTreeForPage(pageKey: string): string {
   const entryPath = ROUTE_COMPONENT_BY_NAME.get(pageKey)
   if (!entryPath) return ''
-  const visited = new Set<string>()
-  const sources: string[] = []
-
-  const visit = (componentPath: string): void => {
-    if (visited.has(componentPath)) return
-    visited.add(componentPath)
-    const source = readFileSync(new URL(`../../${componentPath}`, import.meta.url), 'utf-8')
-    sources.push(source)
-    for (const match of source.matchAll(/import\s+\w+\s+from\s+['"]@\/((?:views|components|layout\/components)\/[^'"]+\.vue)['"]/g)) {
-      visit(match[1]!)
-    }
-  }
-
-  visit(entryPath)
+  const sources = [...pageModules(entryPath).values()].map(module => module.source)
   return `<script setup>${sources.map(scriptOf).join('\n')}</script>\n${sources.join('\n')}`
-}
-
-function vueFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return vueFiles(path)
-    return entry.name.endsWith('.vue') ? [path] : []
-  })
 }
 
 function catalogEntries(markdown: string) {
   const { body } = markdownSection(markdown, 'component-catalog')
   const entries = new Map<string, string>()
-  // 跳过标题和表头，仅解析每个分组的表体。
-  let inTable = false
-  for (const line of body.split('\n')) {
-    if (!line.startsWith('|')) inTable = false
-    if (!inTable) {
-      inTable = /^\|(?:\s*:?-+:?\s*\|){3}$/.test(line)
-      continue
-    }
-    const cells = line.split('|').map((cell) => cell.trim())
-    const [, source, kind, rule, end] = cells
-    if (cells.length !== 5 || !source || !kind || !rule || end !== '') throw new Error(line)
-    for (const link of source.split('、')) {
-      const match = /^\[`([^`]+)`\]\(\.\.\/\.\.\/(frontend\/src\/[^)]+)\)$/.exec(link)
-      if (!match) throw new Error(link)
-      const [, name, path] = match
-      if (!path || !name || entries.has(name)) throw new Error(link)
-      entries.set(name, path)
+  const groups = body.trim().split(/^##[ \t]+.+$/m)
+  for (const group of groups.filter((text, index) => index > 0 || text.trim())) {
+    for (const [source] of tableRows(group, 3)) {
+      for (const link of source!.split('、')) {
+        const match = /^\[`([^`]+)`\]\(\.\.\/\.\.\/(frontend\/src\/[^)]+)\)$/.exec(link)
+        if (!match) throw new Error(link)
+        const [, name, path] = match
+        if (!path || !name || entries.has(name)) throw new Error(link)
+        entries.set(name, path)
+      }
     }
   }
   if (!entries.size) throw new Error('复用组件目录为空')
   return entries
 }
 
-function runtimeComponentImports(source: string, fileName = 'component.vue'): Set<string> {
-  const script = source.match(/<script\b[^>]*\bsetup\b[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? source
-  const sourceFile = ts.createSourceFile(fileName, script, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-  const components = new Set<string>()
-
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
-    const importPath = statement.moduleSpecifier.text
-    if (
-      !importPath.startsWith('@/components/')
-      && !importPath.startsWith('@/layout/components/')
-    ) continue
-    const clause = statement.importClause
-    if (!clause || clause.isTypeOnly) continue
-    const namedDefault = clause.namedBindings && ts.isNamedImports(clause.namedBindings)
-      ? clause.namedBindings.elements.some((element) =>
-        !element.isTypeOnly
-        && (element.propertyName?.text === 'default' || element.name.text === 'default'))
-      : false
-    if (!clause.name && !namedDefault) continue
-    components.add(basename(importPath).replace(/\.vue$/, ''))
+function pageUsage(pageKey: string, recursive = false) {
+  const path = ROUTE_COMPONENT_BY_NAME.get(pageKey)
+  if (!path) throw new Error(`找不到页面：${pageKey}`)
+  const modules = pageModules(path)
+  const imports = new Set<string>()
+  const rendered = new Set<string>()
+  for (const [file, module] of modules) {
+    if (!recursive && file !== path) continue
+    for (const target of module.imports) {
+      if (target.startsWith('views/')) continue
+      const name = basename(target, '.vue')
+      if (CORE_COMPONENTS.get(name) !== `frontend/src/${target}`) continue
+      imports.add(name)
+      if (module.rendered.has(target)) rendered.add(name)
+    }
   }
-
-  return components
+  return { imports, rendered }
 }
 
 const CORE_COMPONENTS = catalogEntries(readFileSync(
   new URL('../../../../agent-works/configurable-layout-system/component-catalog.md', import.meta.url), 'utf8',
 ))
-const DESIGN_PAGE_KEY_ROWS = DESIGN_PAGE_SECTION
-  .split('\n')
-  .map((line) => line.match(/^\|\s*`([^`]+)`\s*\|/)?.[1])
-  .filter((value): value is string => Boolean(value && value !== 'pageKey'))
-const DESIGN_PAGE_KEYS = new Set(DESIGN_PAGE_KEY_ROWS)
-
-function designPageRows(): Map<string, { archetype: string; components: string[] }> {
+function designPageRows(section: string) {
   const rows = new Map<string, { archetype: string; components: string[] }>()
-  for (const line of DESIGN_PAGE_SECTION.split('\n')) {
-    const columns = line.split('|')
-    const pageKey = /`([^`]+)`/.exec(columns[1] ?? '')?.[1]
-    const archetype = /`([^`]+)`/.exec(columns[3] ?? '')?.[1]
-    if (!pageKey || !archetype || pageKey === 'pageKey') continue
-    const components = [...(columns[5] ?? '').matchAll(/(?:action|main|nested|overlay):`([^`]+)`/g)]
+  for (const [key, , kind, , slots] of tableRows(section, 5)) {
+    const pageKey = /^`([^`]+)`$/.exec(key!)?.[1]
+    const archetype = /^`([^`]+)`$/.exec(kind!)?.[1]
+    if (!pageKey || !archetype || rows.has(pageKey)) throw new Error(`页面索引格式错误或重复：${key}`)
+    const components = [...slots!.matchAll(/(?:action|main|nested|overlay):`([^`]+)`/g)]
       .map((match) => match[1]!.replace(/\(growMain\)$/, ''))
     rows.set(pageKey, { archetype, components })
   }
   return rows
 }
+
+const DESIGN_ROWS = designPageRows(DESIGN_PAGE_SECTION)
 
 const SLOT_RUNTIME_COMPONENTS: Partial<Record<ComponentKind, string[]>> = {
   'data-table': ['AppDataTable', 'AppTableColumn'],
@@ -483,11 +467,10 @@ describe('页面注册表完整性', () => {
     expect(JSON.stringify(entry)).not.toContain('defaultActive')
 
     const view = sourceForPage('trade-discipline')
-    const history = readFileSync(join(VIEWS_DIR, 'trade-discipline/components/TradeLedgerWorkspace.vue'), 'utf-8')
-    const drawer = readFileSync(join(VIEWS_DIR, 'trade-discipline/components/TradeLedgerWorkspace.vue'), 'utf-8')
-    expect(`${view}\n${history}\n${drawer}`).not.toMatch(/<el-(?:table|drawer)\b/i)
-    expect(history).toContain('<AppDataTable')
-    expect(drawer).toContain('<AppDetailDrawer')
+    const workspace = readFileSync(join(VIEWS_DIR, 'trade-discipline/components/TradeLedgerWorkspace.vue'), 'utf8')
+    expect(`${view}\n${workspace}`).not.toMatch(/<el-(?:table|drawer)\b/i)
+    expect(workspace).toContain('<AppDataTable')
+    expect(workspace).toContain('<AppDetailDrawer')
   })
 
   it('选股条件统一登记默认折叠配置，三条消费链真实透传且固定摘要不可隐藏', () => {
@@ -542,13 +525,16 @@ describe('页面注册表完整性', () => {
     }
   })
 
-  it('DESIGN 页面登记 marker 不得出现重复 pageKey', () => {
-    expect(DESIGN_PAGE_KEYS.size, '重复 pageKey 会被 Set 吞掉，导致双向一致性测试假通过')
-      .toBe(DESIGN_PAGE_KEY_ROWS.length)
+  it('页面索引识别已转义的分隔符，拒绝重复键和额外列', () => {
+    const header = '| key | 页面 | 原型 | 旋钮 | 组件 |\n|---|---|---|---|---|\n'
+    const row = '| `demo` | 甲\\|乙 `/demo` | `list` | — | main:`data-table(growMain)` |'
+    expect(designPageRows(header + row).get('demo')).toEqual({ archetype: 'list', components: ['data-table'] })
+    expect(() => designPageRows(header + row + '\n' + row)).toThrow(/重复/)
+    expect(() => designPageRows(header + row + ' 多余 |')).toThrow()
   })
 
   it('DESIGN 页面索引中的原型和组件摘要与 pageRegistry 一致', () => {
-    const rows = designPageRows()
+    const rows = DESIGN_ROWS
     const errors: string[] = []
     for (const entry of PAGE_REGISTRY) {
       const row = rows.get(entry.pageKey)
@@ -588,13 +574,13 @@ describe('页面注册表完整性', () => {
 
       const source = sourceForPage(entry.pageKey)
       expect(source, `${entry.pageKey} 无法定位真实 Vue 页面`).not.toBe('')
-      const imports = runtimeComponentImports(source, route?.componentPath)
+      const { imports, rendered } = pageUsage(entry.pageKey)
       expect(imports.has('LayoutHost'), `${entry.pageKey} 必须导入 LayoutHost`).toBe(true)
-      expect(source, `${entry.pageKey} 必须真实渲染 <LayoutHost>`).toContain('<LayoutHost')
+      expect(rendered.has('LayoutHost'), `${entry.pageKey} 必须真实渲染 <LayoutHost>`).toBe(true)
       expect(source, `${entry.pageKey} 必须通过 getPageLayout 消费 registry 布局`).toContain('getPageLayout')
       const asyncStateEntries = ['AppDataTable', 'AppAsyncRegion', 'AppStateBlock']
       const importedStateEntries = asyncStateEntries.filter((name) => imports.has(name))
-      const renderedStateEntries = importedStateEntries.filter((name) => source.includes(`<${name}`))
+      const renderedStateEntries = importedStateEntries.filter((name) => rendered.has(name))
       expect(
         importedStateEntries.length,
         `${entry.pageKey} 必须导入 AppDataTable、AppAsyncRegion 或 AppStateBlock 承接运行时状态`,
@@ -668,41 +654,44 @@ describe('页面注册表完整性', () => {
   })
 
   it('DESIGN.md 页面 marker 与 pageRegistry 的 pageKey 精确一致', () => {
-    expect([...DESIGN_PAGE_KEYS].sort()).toEqual(PAGE_REGISTRY.map((entry) => entry.pageKey).sort())
+    expect([...DESIGN_ROWS.keys()].sort()).toEqual(PAGE_REGISTRY.map((entry) => entry.pageKey).sort())
   })
 
   it('被两个以上页面消费的真实组件均登记到复用组件目录', () => {
     const consumers = new Map<string, Set<string>>()
-    for (const file of vueFiles(VIEWS_DIR)) {
-      const source = readFileSync(file, 'utf8')
-      for (const component of runtimeComponentImports(source, file)) {
-        const pages = consumers.get(component) ?? new Set<string>()
-        pages.add(file)
-        consumers.set(component, pages)
+    for (const route of ROUTE_VIEWS) {
+      for (const path of pageModules(route.componentPath).keys()) {
+        if (path.startsWith('views/')) continue
+        const pages = consumers.get(path) ?? new Set<string>()
+        pages.add(route.path)
+        consumers.set(path, pages)
       }
     }
-
-    for (const [component, pages] of consumers) {
+    expect([...consumers.get('components/ComparePinButton.vue') ?? []])
+      .toEqual(expect.arrayContaining(['/stocks', '/sectors']))
+    for (const [path, pages] of consumers) {
       if (pages.size < 2) continue
-      expect(
-        CORE_COMPONENTS.has(component),
-        `${component} 已被 ${pages.size} 个页面消费但未登记到复用组件目录`,
-      ).toBe(true)
+      expect(CORE_COMPONENTS.get(basename(path, '.vue')),
+        `${path} 由 ${[...pages].join('、')} 共用，须登记到复用组件目录`).toBe(`frontend/src/${path}`)
     }
   }, FULL_SOURCE_AUDIT_TIMEOUT_MS)
 
   it('组件消费解析支持混合、别名和多行 import，并忽略纯类型导入', () => {
-    const components = runtimeComponentImports(`
+    const { imports, rendered } = vueComponentUsage('views/data/Probe.vue', `
       <script setup lang="ts">
       import ReplayChart,
         { type TradeMarker }
         from '@/components/stock-chart/StockChartWorkspace.vue'
       import { default as DrawerAlias } from '@/components/PageDrawer.vue'
-      import LayoutAlias from '@/layout/components/LayoutHost.vue'
+      import LayoutAlias from '../../layout/components/LayoutHost.vue'
       import type { HelpTipProps } from '@/components/HelpTip.vue'
       </script>
+      <template><layout-alias /><DrawerAlias /><!-- <ReplayChart /> --></template>
     `)
-    expect([...components].sort()).toEqual(['LayoutHost', 'PageDrawer', 'StockChartWorkspace'])
+    expect([...imports].sort()).toEqual([
+      'components/PageDrawer.vue', 'components/stock-chart/StockChartWorkspace.vue', 'layout/components/LayoutHost.vue',
+    ])
+    expect([...rendered.keys()].sort()).toEqual(['components/PageDrawer.vue', 'layout/components/LayoutHost.vue'])
   })
 
   it('目录支持分组和同行多组件，拒绝空表、重复、坏链接及错误标记', () => {
@@ -714,7 +703,11 @@ describe('页面注册表完整性', () => {
     const more = row.replaceAll('One', 'Three').replaceAll('Two', 'Four')
     expect([...catalogEntries([row, wrap([row, '## 其他', table, more].join('\n')), more].join('\n')).keys()])
       .toEqual(['One', 'Two', 'Three', 'Four'])
+    expect(catalogEntries(wrap(row.replace('示例', 'A\\|B'))).size).toBe(2)
     for (const invalid of [
+      wrap([row, '## 空组', table].join('\n')),
+      wrap([row, '## 错组', table.replace('---|---|---', '---|---'), more].join('\n')),
+      wrap([row, '  | 错 | — | 无链接 |'].join('\n')),
       row, wrap(''), wrap(row) + catalogEnd, [catalogEnd, row, catalogStart].join('\n'),
       wrap([row, row].join('\n')), wrap([row, '| 错 | — | 漏链接 |'].join('\n')), wrap(row.replace('](..', '](.')), wrap(row.replace('示例', '')),
     ]) expect(() => catalogEntries(invalid)).toThrow()
@@ -757,11 +750,11 @@ describe('页面注册表完整性', () => {
       expect(slot?.component).toBe('settings-drawer')
       expect(slot?.region).toBe('overlay')
       const source = sourceForPage(entry.pageKey)
-      const imports = runtimeComponentImports(source)
+      const { imports, rendered } = pageUsage(entry.pageKey)
       expect(imports.has('PageSettingsTrigger'), `${entry.pageKey} 必须导入 PageSettingsTrigger`).toBe(true)
       expect(imports.has('PageSettingsDrawer'), `${entry.pageKey} 必须导入 PageSettingsDrawer`).toBe(true)
-      expect(source, `${entry.pageKey} 必须真实渲染页面设置入口`).toContain('<PageSettingsTrigger')
-      expect(source, `${entry.pageKey} 必须真实渲染页面设置抽屉`).toContain('<PageSettingsDrawer')
+      expect(rendered.has('PageSettingsTrigger'), `${entry.pageKey} 必须真实渲染页面设置入口`).toBe(true)
+      expect(rendered.has('PageSettingsDrawer'), `${entry.pageKey} 必须真实渲染页面设置抽屉`).toBe(true)
       expect(
         source,
         `${entry.pageKey} 必须把后端组件字段允许层级传给页面设置抽屉，避免分层策略只在配置中心生效`,
@@ -771,8 +764,7 @@ describe('页面注册表完整性', () => {
 
   it('具有稳定真实实现的逻辑组件必须由页面实际消费对应组件', () => {
     for (const entry of PAGE_REGISTRY) {
-      const source = sourceTreeForPage(entry.pageKey)
-      const imports = runtimeComponentImports(source)
+      const { imports, rendered } = pageUsage(entry.pageKey, true)
       const kinds = new Set(entry.layout.slots.map((slot) => slot.component))
       for (const kind of kinds) {
         for (const component of SLOT_RUNTIME_COMPONENTS[kind] ?? []) {
@@ -781,7 +773,7 @@ describe('页面注册表完整性', () => {
             `${entry.pageKey} 声明 ${kind}，但页面组件树未导入真实组件 ${component}`,
           ).toBe(true)
           expect(
-            source.includes(`<${component}`),
+            rendered.has(component),
             `${entry.pageKey} 声明 ${kind}，但页面组件树未真实渲染 <${component}>`,
           ).toBe(true)
         }
@@ -1096,7 +1088,7 @@ describe('组件消费关系与配置一致性', () => {
     // 仅对「有唯一运行时组件、语义明确」的种类启用反向拦截：
     // - data-table/wide-table 共享 AppDataTable 运行时，渲染 AppDataTable 须有任一表格 slot
     //   （kind 属性区分两种，不要求同时登记）
-    // - settings-drawer 由注册表自动注入 settings slot（injectSettingsDrawer），反向无意义
+    // - settings-drawer 由注册表自动注入 settings slot（ensureSettingsDrawer），反向无意义
     // - config-panel / tabs 的运行时组件可出现在配置面板内部（ConfigGroupForm/el-tabs），
     //   无法区分「独立业务组件」与「面板内子结构」，反向判定会产生误报
     // 未来新增「有唯一运行时组件且需独立登记」的受控种类时，扩 REVERSE_CONTRACT_KINDS 即可。
@@ -1106,10 +1098,9 @@ describe('组件消费关系与配置一致性', () => {
     for (const entry of PAGE_REGISTRY) {
       if (!entry.supportsComponentConfig) continue
       if (entry.pageKey.startsWith('config-')) continue  // config 共享视图，无法区分 tab 内结构
-      const source = sourceForPage(entry.pageKey)
-      if (!source) continue
+      const { rendered } = pageUsage(entry.pageKey)
       for (const { kinds, runtimeNames } of REVERSE_CONTRACT_KINDS) {
-        const rendersRuntime = runtimeNames.some((name) => source.includes(name))
+        const rendersRuntime = runtimeNames.some((name) => rendered.has(name))
         if (!rendersRuntime) continue
         const hasSlot = entry.layout.slots.some((slot) => kinds.includes(slot.component as ComponentKind))
         expect(
@@ -1123,10 +1114,8 @@ describe('组件消费关系与配置一致性', () => {
 
   it('复合业务组件从真实消费点反查槽位、运行时配置和业务偏好闭环', () => {
     const registeredSources = new Set(COMPOSITE_COMPONENT_CONTRACTS.map((contract) => contract.sourcePath))
-    for (const file of vueFiles(COMPONENTS_DIR)) {
-      const source = readFileSync(file, 'utf8')
-      if (!source.includes('registryPageKey: string')) continue
-      const relativeSource = `components/${file.slice(COMPONENTS_DIR.length).replace(/^\//, '')}`
+    for (const [relativeSource, { source }] of allVueModules()) {
+      if (!relativeSource.startsWith('components/') || !source.includes('registryPageKey: string')) continue
       expect(
         registeredSources.has(relativeSource),
         `${relativeSource} 声明了 registryPageKey，但未进入 COMPOSITE_COMPONENT_CONTRACTS`,
@@ -1140,21 +1129,19 @@ describe('组件消费关系与配置一致性', () => {
         expect(componentSource, `${contract.componentName} 不得写死业务口径 ${forbidden}`).not.toContain(forbidden)
       }
 
-      const consumers: { file: string; pageKey: string; tag: string }[] = []
-      for (const file of vueFiles(VIEWS_DIR)) {
-        const source = readFileSync(file, 'utf8')
-        const tags = [...source.matchAll(new RegExp(`<${contract.componentName}\\b[\\s\\S]*?\\/>`, 'g'))]
-          .map((match) => match[0])
-        for (const tag of tags) {
-          const pageKey = new RegExp(`${contract.pageKeyAttribute}=["']([^"']+)["']`).exec(tag)?.[1]
-          expect(pageKey, `${basename(file)} 的 ${contract.componentName} 必须声明 ${contract.pageKeyAttribute}`).toBeTruthy()
-          if (pageKey) consumers.push({ file, pageKey, tag })
+      const consumers: { file: string; pageKey: string }[] = []
+      for (const [file, { rendered }] of allVueModules()) {
+        for (const node of rendered.get(contract.sourcePath) ?? []) {
+          const attr = node.props.find(prop => prop.type === 6 && prop.name === contract.pageKeyAttribute)
+          const pageKey = attr?.type === 6 ? attr.value?.content : undefined
+          expect(pageKey, `${file} 的 ${contract.componentName} 必须声明 ${contract.pageKeyAttribute}`).toBeTruthy()
+          if (pageKey) consumers.push({ file, pageKey })
         }
       }
 
       expect(consumers.length, `${contract.componentName} 契约没有真实消费点`).toBeGreaterThan(0)
-      for (const { file, pageKey, tag } of consumers) {
-        const source = readFileSync(file, 'utf8')
+      for (const { file, pageKey } of consumers) {
+        const source = vueModules.get(file)!.source
         const entry = getPageEntry(pageKey)
         expect(entry, `${basename(file)} 引用的 pageKey=${pageKey} 未登记`).toBeTruthy()
         expect(entry?.supportsComponentConfig, `${pageKey} 必须开放组件设置`).toBe(true)
@@ -1181,15 +1168,20 @@ describe('组件消费关系与配置一致性', () => {
     )
 
     for (const preference of PAGE_BUSINESS_PREFERENCE_CONTRACTS) {
-      const consumerPattern = preference.consumerComponents.map(escapeRegExp).join('|')
-      const tagPattern = new RegExp(`<(${consumerPattern})\\b([^>]*)>`, 'g')
+      const consumerTags = (file: string) => {
+        const module = allVueModules().get(file)!
+        return preference.consumerComponents.flatMap(name => {
+          const path = CORE_COMPONENTS.get(name)?.replace(/^frontend\/src\//, '')
+          if (!path) throw new Error(`业务偏好组件未登记：${name}`)
+          return module.rendered.get(path) ?? []
+        })
+      }
 
       // 中间组件如果承接业务偏好，必须作为复合组件登记并以必填 prop 原样透传。
-      for (const file of vueFiles(COMPONENTS_DIR)) {
-        const source = readFileSync(file, 'utf8')
-        const tags = [...source.matchAll(tagPattern)]
+      for (const [relativeSource, { source }] of allVueModules()) {
+        if (!relativeSource.startsWith('components/')) continue
+        const tags = consumerTags(relativeSource)
         if (!tags.length) continue
-        const relativeSource = `components/${file.slice(COMPONENTS_DIR.length).replace(/^\//, '')}`
         expect(source, `${relativeSource} 承接 ${preference.label} 时必须声明 registryPageKey`)
           .toContain('registryPageKey: string')
         expect(
@@ -1201,7 +1193,7 @@ describe('组件消费关系与配置一致性', () => {
         expect(source, `${relativeSource} 不得把 ${preference.label} 声明为可选 prop`)
           .not.toMatch(new RegExp(`\\b${escapeRegExp(preference.key)}\\s*\\?:`))
         for (const tag of tags) {
-          expect(tag[0], `${relativeSource} 必须原样透传 ${preference.key}`)
+          expect(tag.props.map(prop => prop.loc.source), `${relativeSource} 必须原样透传 ${preference.key}`)
             .toContain(`:${preference.prop}="${preference.key}"`)
         }
       }
@@ -1210,8 +1202,9 @@ describe('组件消费关系与配置一致性', () => {
       for (const entry of PAGE_REGISTRY) {
         const source = sourceForPage(entry.pageKey)
         if (!source) continue
-        const tags = [...source.matchAll(tagPattern)].filter((match) => {
-          const explicitPageKey = /registry-page-key=["']([^"']+)["']/.exec(match[0])?.[1]
+        const tags = consumerTags(ROUTE_COMPONENT_BY_NAME.get(entry.pageKey)!).filter(node => {
+          const attr = node.props.find(prop => prop.type === 6 && prop.name === 'registry-page-key')
+          const explicitPageKey = attr?.type === 6 ? attr.value?.content : undefined
           return !explicitPageKey || explicitPageKey === entry.pageKey
         })
         if (!tags.length) continue
@@ -1221,10 +1214,10 @@ describe('组件消费关系与配置一致性', () => {
         expect(source, `${entry.pageKey} 使用 ${preference.label} 但设置抽屉缺少写入入口`)
           .toContain(`label="${preference.label}"`)
         for (const tag of tags) {
-          expect(tag[0], `${entry.pageKey} 未把 ${preference.key} 动态传给 ${tag[1]}`)
+          expect(tag.props.map(prop => prop.loc.source), `${entry.pageKey} 未把 ${preference.key} 动态传给 ${tag.tag}`)
             .toContain(`:${preference.prop}="${preference.key}"`)
           for (const literal of preference.forbiddenLiteralValues) {
-            expect(tag[0], `${entry.pageKey} 不得把 ${preference.label} 写死为 '${literal}'`)
+            expect(tag.props.map(prop => prop.loc.source), `${entry.pageKey} 不得把 ${preference.label} 写死为 '${literal}'`)
               .not.toContain(`${preference.prop}="${literal}"`)
           }
         }

@@ -925,6 +925,34 @@ def test_validate_api_reports_layout_component_errors(client):
     assert any("组件未登记" in e for e in body["data"]["errors"])
 
 
+def test_validate_api_grow_main_matches_layout_host(client):
+    api = TestClient(app)
+    chart = {"id": "chart", "component": "chart", "region": "main", "growMain": True}
+    layout = {"slots": [chart], "responsive": {"allowReflow": True}}
+
+    def errors():
+        response = api.post(
+            "/api/layout/validate",
+            json={"config": {"values": {}}, "layout": layout},
+            headers=_sys_headers(),
+        )
+        return response.json()["data"]["errors"]
+
+    assert errors() == []
+    layout["slots"].append({**chart, "id": "panel", "region": "overlay"})
+    assert any("仅主区允许" in e for e in errors())
+    layout["slots"][1]["region"] = "main"
+    assert any("最多允许一个" in e for e in errors())
+    layout["slots"][1]["growMain"] = False
+    assert any("多组件重排" in e for e in errors())
+    layout["slots"][1]["id"] = "footer"
+    assert any("保留插槽" in e for e in errors())
+    chart["parentId"] = "footer"
+    assert errors() == []
+    layout["pageKey"] = "demo.1"
+    assert any("pageKey" in e for e in errors())
+
+
 def test_validate_api_reports_invalid_ideal_height_contract(client):
     api = TestClient(app)
     resp = api.post(

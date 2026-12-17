@@ -37,7 +37,6 @@ import { useRemoteLayoutConfig } from '@/composables/useRemoteLayoutConfig'
 import { useDefaultedSessionValue } from '@/composables/useDefaultedSessionValue'
 import { usePageSettings } from '@/composables/usePageSettings'
 import { useKlinePrefs } from '@/composables/useKlinePrefs'
-import { useLayoutViewport } from '@/composables/useLayoutViewport'
 import { useMarketMasterRatioRuntime } from '@/composables/useMarketMasterRatioRuntime'
 import { useAsyncResultPolling } from '@/composables/useAsyncResultPolling'
 import { useStockAnalysisSelection } from '@/composables/useStockAnalysisSelection'
@@ -94,8 +93,6 @@ const marketWorkspaceRef = ref<{
   openCompactAnalysis: () => boolean
   closeCompactAnalysis: () => void
 } | null>(null)
-const layoutViewport = useLayoutViewport()
-const isNarrowViewport = computed(() => layoutViewport.width.value > 0 && layoutViewport.width.value <= 768)
 const tradeDate = ref<string | null>(null)
 const result = ref<LimitLadderResult | null>(null)
 // 首次请求前还要等待个人偏好和交易日列表，期间必须保持加载态，避免把 result=null

@@ -54,7 +54,6 @@ const DEFAULT_TENANT_ID = 'default'
 const auth = useAuthStore()
 const router = useRouter()
 // 页级由 require_system 守卫；按钮级统一走全局 v-permission 指令（含 tenant:delete，已 seed 功能码）。
-const isSystem = computed(() => auth.role === 'system')
 
 // ── 业务偏好（settings-drawer 业务段）：默认状态筛选 ──
 const { settings, isDirty, reset } = usePageSettings('tenant-manage', {

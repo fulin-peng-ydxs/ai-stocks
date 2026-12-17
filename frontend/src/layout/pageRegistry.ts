@@ -3,6 +3,7 @@
  * 页面通过 getPageLayout 取布局，配置中心和导入校验共用 PAGE_REGISTRY。
  */
 import type { Archetype, EditableKnob, PageLayout, SlotSpec } from './schema'
+import { densityKnob, ensureSettingsDrawer } from './archetypes'
 import { SEARCH_GROUPS } from './searchGroups'
 import { cloneLayout } from './path'
 import { CONFIG_SYSTEM_COLLAPSE_SECTIONS, CONFIG_SYSTEM_GROUP_TABS, STOCK_CONDITION_COLLAPSE_SECTIONS, STOCK_CONDITION_DEFAULT_COLLAPSED } from './configPanel'
@@ -72,19 +73,6 @@ export interface SlotConfigMeta extends ComponentSlotConfigMeta {
   tabs?: { key: string; label: string }[]
   /** 组件内部可配置项（驱动 visibleItems 等动态候选字段）。 */
   items?: { key: string; label: string }[]
-}
-
-/** 信息密度旋钮——所有页面通用的 L2 可编辑项，统一文案与取值域。 */
-function densityKnob(): EditableKnob {
-  return {
-    path: 'density',
-    label: '信息密度',
-    group: '基础布局',
-    groupKey: 'base',
-    type: 'enum',
-    options: ['compact', 'standard', 'comfortable'],
-    optionLabels: { compact: '紧凑', standard: '标准', comfortable: '宽松' },
-  }
 }
 
 /** 模块显隐属于页面结构，由布局旋钮统一控制，不登记为组件内部配置。 */
@@ -1404,16 +1392,7 @@ for (const group of Object.values(SEARCH_GROUPS)) {
 // 显式 supportsPageSettings=false，只管理系统配置，不声明 page/user 设置能力。
 for (const entry of REGISTRY) {
   if (entry.supportsPageSettings === false) continue
-  if (!entry.layout.slots.some((s) => s.component === 'settings-drawer')) {
-    const overlayCount = entry.layout.slots.filter((s) => s.region === 'overlay').length
-    entry.layout.slots.push({
-      id: 'settings',
-      component: 'settings-drawer',
-      region: 'overlay',
-      label: '设置抽屉',
-      order: overlayCount + 1,
-    })
-  }
+  ensureSettingsDrawer(entry.layout)
   entry.supportsComponentConfig = true
 }
 

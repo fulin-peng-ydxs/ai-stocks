@@ -17,6 +17,24 @@ const rule: DraftStockRule = { detail_id: 's', name: '主升启动', max_capital
   display_order: 1, content: '原文第一行\n\n补充说明', checklist_items: items }
 
 describe('选股分类检查项', () => {
+  it('编辑与核对并存时各自展开并定位到指定条件', async () => {
+    const editor = mount(StockRuleChecklistEditor, {
+      props: { modelValue: items }, global: { plugins: [ElementPlus] }, attachTo: document.body,
+    })
+    const check = mount(StockRuleConditionChecklist, {
+      props: { rule, checking: true }, global: { plugins: [ElementPlus] }, attachTo: document.body,
+    })
+    try {
+      await editor.vm.reveal('technical', 'b')
+      expect(editor.get('[data-checklist-id="b"] textarea').element).toBe(document.activeElement)
+      await check.vm.reveal('technical', 'a')
+      expect(check.get('[data-checklist-id="a"]').element.contains(document.activeElement)).toBe(true)
+    } finally {
+      check.unmount()
+      editor.unmount()
+    }
+  })
+
   it('新增字典分类进入编辑和折叠属性，删除分类后历史条件及违规仍然可见', async () => {
     const custom = [{ item_id: 'earnings', category: 'fundamental', category_label: '基本面旧名', text: '业绩增长', display_order: 1 }]
     expect(normalizeChecklist(custom)).toEqual(custom)

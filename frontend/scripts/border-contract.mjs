@@ -14,7 +14,6 @@ const boundaryOwners = {
 // 仅登记真正的品牌/图形例外；普通面板不能因位于某文件而整文件豁免。
 const graphicShapes = {
   'App.vue': ['.theme-option-signal', '.navigation-preview', '.nav-preview-content'],
-  'components/SubScoreBars.vue': ['.cell'],
 }
 
 /** 静态门禁只检查可判定的配方漂移；真实焦点与组合态仍须在浏览器验收。 */

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import ts from 'typescript'
+import { createRouterMatcher } from 'vue-router'
+import { compileScript, parse } from '@vue/compiler-sfc'
 import { runnerImport } from 'vite'
 import { readPages, syncPageIndex } from './check-page-index.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,21 +11,41 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(root, '..')
 
-const { module: { ARCHETYPE_PRESETS, createLayout } } = await runnerImport(
+const { module: { ARCHETYPE_PRESETS, createLayout, ensureSettingsDrawer } } = await runnerImport(
   join(root, 'src/layout/archetypes.ts'), { root, configFile: false },
+)
+const { module: { assertLayout } } = await runnerImport(
+  join(root, 'src/layout/validator.ts'), { root, configFile: false },
 )
 const ARCHETYPES = new Set(Object.keys(ARCHETYPE_PRESETS))
 
 function parseArgs(argv) {
-  const out = {}
+  const options = new Set(['pageKey', 'label', 'archetype', 'route', 'view', 'slots'])
+  const out = Object.create(null)
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
-    if (!arg.startsWith('--')) continue
     const key = arg.slice(2)
-    if (key === 'dry-run' || key === 'help') out[key] = true
-    else out[key] = argv[++i]
+    const flag = key === 'dry-run' || key === 'help'
+    if (!arg.startsWith('--') || (!flag && !options.has(key))) throw new Error(`未知参数：${arg}`)
+    if (key in out) throw new Error(`重复参数：${arg}`)
+    if (flag) out[key] = true
+    else {
+      const value = argv[++i]
+      if (!value?.trim() || value.startsWith('--')) throw new Error(`${arg} 缺少参数值`)
+      out[key] = value
+    }
   }
   return out
+}
+
+// 标签同时进入 Vue 脚本和 TS 文件，避免字符串引号、反斜线或结束标签破坏源码。
+function labelLiteral(label) {
+  return JSON.stringify(label).replaceAll('<', '\\u003c')
+}
+
+// 与现有路由表的单引号格式一致，正则反斜线和引号由 TS 转义。
+function routeLiteral(path) {
+  return ts.createPrinter().printNode(ts.EmitHint.Expression, ts.factory.createStringLiteral(path, true))
 }
 
 function usage() {
@@ -31,10 +53,10 @@ function usage() {
   npm run scaffold-page -- --pageKey research --label "研究页" --archetype list --route /research --view ResearchView
 
 Options:
-  --pageKey     Registry key, kebab-case recommended. Required.
+  --pageKey     1–80 ASCII letters, digits, :, _ or -. Required.
   --label       Menu/page label. Required.
   --archetype   One of: ${[...ARCHETYPES].join(', ')}. Required.
-  --route       Vue route path. Defaults to /<pageKey>.
+  --route       Absolute Vue Router path, e.g. '/research/:code?'. Defaults to /<pageKey> (literal colons).
   --view        View component name without .vue. Defaults to PascalCase(pageKey) + View.
   --slots       CSV id:component:region[:grow], for example filter:filter-bar:action,table:data-table:main:grow.
   --dry-run     Print planned files without writing.
@@ -47,10 +69,17 @@ function pascalCase(value) {
 
 function initialLayout(archetype, pageKey, raw) {
   const layout = createLayout(archetype, pageKey)
-  if (raw) {
+  if (raw !== undefined) {
     layout.slots = raw.split(',').map((item, index) => {
-      const [id, component, region, flag] = item.split(':').map(part => part.trim())
-      if (!id || !component || !region) throw new Error(`Invalid slot spec: ${item}`)
+      const parts = item.split(':').map(part => part.trim())
+      const [id, component, region, flag] = parts
+      if (!component || !['action', 'main', 'overlay'].includes(region)
+        || parts.length > 4 || (flag !== undefined && flag !== 'grow')) {
+        throw new Error(`Invalid slot spec: ${item}`)
+      }
+      if (component === 'settings-drawer' && (id !== 'settings' || region !== 'overlay')) {
+        throw new Error('设置抽屉由脚手架自动补登，显式声明时请用 settings:settings-drawer:overlay')
+      }
       return { id, component, region, ...(flag === 'grow' && { growMain: true }), order: index + 1 }
     })
     // 替换 slot 时不继承原实例的可编辑字段。
@@ -64,6 +93,8 @@ function initialLayout(archetype, pageKey, raw) {
     layout.slots.unshift({ id, component: 'toolbar', region: 'action', order: 1 })
   }
   layout.hasActionRegion = true
+  ensureSettingsDrawer(layout)
+  assertLayout(layout)
   return layout
 }
 
@@ -97,7 +128,7 @@ import { useRemoteLayoutConfig } from '@/composables/useRemoteLayoutConfig'
  * 本标记独立于业务占位，未完成响应式复核时契约测试拒绝交付。
  */
 const settingsOpen = ref(false)
-const menuPageTitle = useMenuPageTitle({ fallback: '${label}' })
+const menuPageTitle = useMenuPageTitle({ fallback: ${labelLiteral(label)} })
 const pageLayout = getPageLayout('${pageKey}')
 const {
   effective,
@@ -168,8 +199,8 @@ ${group.map(slot => `      <AppStateBlock
 function registryEntry({ pageKey, label, route, archetype, layout }) {
   return `  {
     pageKey: '${pageKey}',
-    label: '${label}',
-    path: '${route}',
+    label: ${labelLiteral(label)},
+    path: ${routeLiteral(route)},
     archetype: '${archetype}',
     responsiveProfile: '${responsiveProfile(archetype)}',
     supportsComponentConfig: false,
@@ -180,25 +211,63 @@ function registryEntry({ pageKey, label, route, archetype, layout }) {
 
 function routeEntry({ route, pageKey, label, viewFile }) {
   return `  {
-    path: '${route}',
+    path: ${routeLiteral(route)},
     name: '${pageKey}',
     component: () => import('@/views/${viewFile}'),
-    meta: { title: '${label}' },
+    meta: { title: ${labelLiteral(label)} },
   },
 `
 }
 
+function routeField(item, key) {
+  if (!ts.isObjectLiteralExpression(item)) throw new Error('无法静态校验路由声明')
+  const prop = item.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.text === key)
+  if (!prop && key === 'name') return undefined
+  if (!prop || !ts.isStringLiteralLike(prop.initializer)) throw new Error(`路由 ${key} 须为字符串字面量`)
+  return prop.initializer.text
+}
+
+// 路径语法由安装的 Vue Router 解析。对参数填入占位值后再检查 URL，
+// 避免把可选标记或正则里的反斜线、问号误当成非法路径。
+function routePattern(path) {
+  const invalid = () => { throw new Error('路由必须为绝对页面路径，不能含查询、片段或越界路径段') }
+  if (!path.startsWith('/') || /[\s\x00-\x1f\x7f]/.test(path) || path.endsWith('\\')) invalid()
+  // Router 会静默丢弃空参数名和多余转义，不能让生成的地址偏离声明。
+  const outsidePatterns = path.replace(/\((?:\\.|[^\\)])*\)/g, '').replaceAll('\\:', '')
+  if (/:(?!\w)|\\|\?[^/?]*=/.test(outsidePatterns)) invalid()
+  const matcher = createRouterMatcher([{ path, component: {} }], {}).getRoutes()[0]
+  const params = Object.fromEntries(matcher.keys.map(({ name }) => [name, 'value']))
+  if (Object.keys(params).length !== matcher.keys.length) throw new Error('路由参数名不能重复')
+  const url = matcher.stringify(params)
+  if (/\/\/|[?#\\]|%2f|%5c/i.test(url) || url.split('/').some(segment =>
+    /^(\.|%2e){1,2}$/i.test(segment))) invalid()
+  // 默认匹配忽略大小写，正则转义如 \D 和 \d 不能互换。
+  return matcher.re.source.replace(/\\.|[A-Z]/g, token => token.length === 1 ? token.toLowerCase() : token)
+}
+
+function parseEntries(source, name) {
+  const file = ts.createSourceFile(name + '.ts', source, ts.ScriptTarget.Latest)
+  if (file.parseDiagnostics.length) throw new Error(`${name} 语法错误：${file.parseDiagnostics[0].messageText}`)
+  return file
+}
+
 // 按声明结构定位，不把说明注释当作插入标记。
-function insertEntry(source, name, entry) {
-  const file = ts.createSourceFile('entries.ts', source, ts.ScriptTarget.Latest)
+function insertEntry(source, name, entry, target) {
+  const file = parseEntries(source, name)
   const array = file.statements.filter(ts.isVariableStatement)
     .flatMap(statement => [...statement.declarationList.declarations])
     .find(declaration => declaration.name.getText(file) === name)?.initializer
   if (!array || !ts.isArrayLiteralExpression(array)) throw new Error(`找不到 ${name} 数组`)
   if (name === 'routes') {
-    const fallback = array.elements.find(item => ts.isObjectLiteralExpression(item) &&
-      item.properties.some(prop => ts.isPropertyAssignment(prop) && prop.name.getText(file) === 'path'
-        && ts.isStringLiteral(prop.initializer) && prop.initializer.text === '/:pathMatch(.*)*'))
+    const pattern = routePattern(target.route)
+    let fallback
+    for (const item of array.elements) {
+      const path = routeField(item, 'path')
+      if (routeField(item, 'name') === target.pageKey || routePattern(path) === pattern) {
+        throw new Error(`重复的路由名称或路径：${target.pageKey} / ${target.route}`)
+      }
+      if (path === '/:pathMatch(.*)*') fallback = item
+    }
     if (!fallback) throw new Error('找不到兜底路由')
     return source.slice(0, fallback.pos) + '\n' + entry.trimEnd() + source.slice(fallback.pos)
   }
@@ -218,11 +287,17 @@ async function main() {
   const label = args.label
   const archetype = args.archetype
   if (!pageKey || !label || !ARCHETYPES.has(archetype)) throw new Error(usage())
-  const route = args.route ?? `/${pageKey}`
-  const viewName = args.view ?? `${pascalCase(pageKey)}View`
-  const viewFile = `${viewName}.vue`
+  const route = args.route ?? `/${pageKey.replaceAll(':', '\\:')}`
   const layout = initialLayout(archetype, pageKey, args.slots)
+  const stem = pascalCase(pageKey)
+  const viewName = args.view ?? `${/^\d/.test(stem) ? 'Page' : ''}${stem}View`
+  if (!/^[A-Za-z_]\w*$/.test(viewName)) throw new Error('--view 须为组件名，不能包含路径或扩展名')
+  const viewFile = `${viewName}.vue`
 
+  const view = viewTemplate({ pageKey, label, layout })
+  const { descriptor, errors } = parse(view, { filename: viewFile })
+  if (errors.length) throw errors[0]
+  compileScript(descriptor, { id: viewName, inlineTemplate: true })
   const files = {
     view: join(root, 'src/views', viewFile),
     registry: join(root, 'src/layout/pageRegistry.ts'),
@@ -237,10 +312,12 @@ async function main() {
   if (pages.some(page => page.pageKey === pageKey || page.path === route)) {
     throw new Error(`重复的 pageKey 或路由: ${pageKey} / ${route}`)
   }
-  if (routerSource.includes(`name: '${pageKey}'`)) throw new Error(`pageKey already exists in router: ${pageKey}`)
   // 落盘前验证三个目标，避免定位失败时只写入部分文件。
   const registry = insertEntry(registrySource, 'REGISTRY', registryEntry({ pageKey, label, route, archetype, layout }))
-  const router = insertEntry(routerSource, 'routes', routeEntry({ route, pageKey, label, viewFile }))
+  const target = { route, pageKey, label, viewFile }
+  const router = insertEntry(routerSource, 'routes', routeEntry(target), target)
+  parseEntries(registry, 'REGISTRY')
+  parseEntries(router, 'routes')
   const design = syncPageIndex(designSource, [...pages, {
     pageKey, label, path: route, archetype,
     layout,
@@ -258,7 +335,7 @@ async function main() {
     return
   }
 
-  writeFileSync(files.view, viewTemplate({ pageKey, label, layout }), 'utf-8')
+  writeFileSync(files.view, view, { flag: 'wx' })
   writeFileSync(files.registry, registry)
   writeFileSync(files.router, router)
   writeFileSync(files.design, design)

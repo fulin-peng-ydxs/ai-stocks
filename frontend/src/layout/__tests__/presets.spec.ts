@@ -288,9 +288,16 @@ describe('布局风格预设', () => {
     expect(globalCss).not.toMatch(/--app-danger-text:\s*#/)
     expect(globalCss).not.toMatch(/--score-high-text:\s*#/)
     expect(globalCss).not.toMatch(/--score-mid-text:\s*#/)
+    const chips = readFileSync(join(SRC_DIR, 'components/SubScoreChips.vue'), 'utf8')
+    for (const level of ['high', 'mid']) {
+      expect(chips).toContain(`var(--score-${level}-bg)`)
+      expect(chips).toContain(`var(--score-${level}-text)`)
+    }
     // 内联 style 颜色组件经统一快照消费，无私有色阶
-    const subScoreBars = readFileSync(join(SRC_DIR, 'components/SubScoreBars.vue'), 'utf8')
-    expect(subScoreBars).toContain('useStatusColorPalette')
-    expect(subScoreBars).not.toMatch(/#[0-9a-fA-F]{6}/)
+    for (const file of ['views/TrainingView.vue', 'components/stock-chart/StockChartWorkspace.vue']) {
+      const source = readFileSync(join(SRC_DIR, file), 'utf8')
+      expect(source).toContain('useStatusColorPalette()')
+      expect(source).not.toMatch(/#[0-9a-fA-F]{6}/)
+    }
   })
 })

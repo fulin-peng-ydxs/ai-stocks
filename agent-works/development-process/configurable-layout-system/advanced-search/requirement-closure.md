@@ -19,7 +19,7 @@
 | 决定整页工作对象的方案、分组、研究日期等上下文 | 固定展示，不占两个名额 |
 | 回测运行参数、策略条件编辑器 | 不属于列表搜索，保持原有操作方式 |
 
-这一区分与项目实际有关：[个股查询](../../../../frontend/src/views/StocksView.vue)同时存在范围切换、日期和普通筛选；[履约历史](../../../../frontend/src/views/trade-discipline/components/TradeDisciplineHistory.vue)包含日期范围及多个筛选项。不能只数输入框，否则会把业务上下文藏起来，或把日期范围拆成两项。具体字段是否属于整页上下文，按其真实业务作用判断，不能仅凭“日期”等字段名称判断。
+这一区分与项目实际有关：[个股查询](../../../../frontend/src/views/StocksView.vue)同时存在范围切换、日期和普通筛选；[履约历史](https://github.com/fulin-peng-ydxs/ai-stocks/blob/2ace753e40a5ec82ef95a87fdb5ba45575b63f01/frontend/src/views/trade-discipline/components/TradeDisciplineHistory.vue)包含日期范围及多个筛选项。不能只数输入框，否则会把业务上下文藏起来，或把日期范围拆成两项。具体字段是否属于整页上下文，按其真实业务作用判断，不能仅凭“日期”等字段名称判断。
 
 - 0～2 个条件：全部展示，不出现高级搜索入口。
 - ≥3 个条件：默认常显两个，其余全部进入高级搜索。

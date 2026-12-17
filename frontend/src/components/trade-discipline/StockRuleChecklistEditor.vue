@@ -15,7 +15,7 @@ import { conditionCategories, checklistCategory, conditionSectionSummary, normal
 
 const props = defineProps<{ modelValue: StockChecklistItem[]; rule?: DraftStockRule; disabled?: boolean; panelDefaults?: StockConditionPanelDefaults; openSections?: ConditionSectionsState }>()
 const emit = defineEmits<{ 'update:modelValue': [items: StockChecklistItem[]]; 'update:openSections': [state: ConditionSectionsState] }>()
-const { root, open, setOpen, reveal } = useTradeConditionSections(() => props.openSections, state => emit('update:openSections', state), () => props.panelDefaults)
+const { root: editorRoot, open, setOpen, reveal } = useTradeConditionSections(() => props.openSections, state => emit('update:openSections', state), () => props.panelDefaults)
 const options = useTradeDisciplineCategories()
 const categories = computed(() => conditionCategories(props.modelValue, options.value))
 const inputs = new Map<string, InputInstance>()
@@ -23,14 +23,14 @@ let observer: ResizeObserver | undefined
 let previousWidth = 0
 // 条件行随工作区宽度换行后重新测高，不重挂载输入框或丢失编辑状态。
 onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !root.value) return
+  if (typeof ResizeObserver === 'undefined' || !editorRoot.value) return
   observer = new ResizeObserver(([entry]) => {
     const width = entry?.contentRect.width ?? 0
     if (!width || width === previousWidth) return
     previousWidth = width
     void nextTick(() => inputs.forEach(input => input.resizeTextarea()))
   })
-  observer.observe(root.value)
+  observer.observe(editorRoot.value)
 })
 onBeforeUnmount(() => { observer?.disconnect(); inputs.clear() })
 function setInput(id: string, input: InputInstance | null) {

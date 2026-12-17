@@ -10,7 +10,6 @@ import { designContracts } from '../../../scripts/design-source.mjs'
 const TEST_DIR = dirname(fileURLToPath(import.meta.url))
 const FRONTEND_DIR = join(TEST_DIR, '../../..')
 const SRC_DIR = join(FRONTEND_DIR, 'src')
-const PROJECT_DIR = join(FRONTEND_DIR, '..')
 
 function read(path: string): string {
   return readFileSync(path, 'utf8')

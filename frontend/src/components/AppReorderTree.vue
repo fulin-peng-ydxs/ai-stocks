@@ -18,7 +18,6 @@ const props = withDefaults(defineProps<{
 }>(), { disabled: false, busy: false })
 const emit = defineEmits<{ reorder: [items: T[]]; select: [id: string] }>()
 const root = ref<HTMLElement>()
-const tree = ref<InstanceType<typeof ElTree>>()
 const helpId = `reorder-tree-help-${getCurrentInstance()!.uid}`
 const expanded = ref<string[]>([])
 const knownKeys = new Set<string>()
@@ -123,7 +122,6 @@ watch(() => props.busy, async (busy, previous) => {
   <div ref="root" class="app-reorder-tree" :aria-label="label" :aria-busy="busy" :inert="busy || undefined" @keydown.capture="activateNode">
     <p :id="helpId" class="app-reorder-tree__sr">树节点使用方向键导航与展开，Enter 选择。拖动六点把手可调整顺序或移入分组；把手按空格拿起，上下键或 Home、End 选择同级位置，空格确认，Esc 取消。跨层也可在属性中选择上级菜单。</p>
     <ElTree
-      ref="tree"
       :data="items"
       node-key="id"
       :props="{ label: (data: any) => itemLabel(data), children: 'children' }"

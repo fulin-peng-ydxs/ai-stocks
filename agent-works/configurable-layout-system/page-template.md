@@ -42,7 +42,16 @@
 npm run scaffold-page -- --pageKey research --label "研究页" --archetype list --route /research --view ResearchView
 ```
 
-[脚手架](../../frontend/scripts/scaffold-page.mjs)从[原型](../../frontend/src/layout/archetypes.ts)生成可编辑的初始布局。无操作区时补标题和设置工具栏。传 `--slots` 将替换原型插槽，须重新核对实例字段。手写与生成页面共用以下接线。
+[脚手架](../../frontend/scripts/scaffold-page.mjs)从[原型](../../frontend/src/layout/archetypes.ts)生成可编辑的初始布局。无操作区时补标题和设置工具栏。写入前执行[布局校验](../../frontend/src/layout/validator.ts)，可加 `--dry-run` 执行同样的校验并查看计划。页面键限 1 至 80 位英文字母、数字、冒号、下划线或连字符。`--view` 只填组件名。
+
+默认地址是 `/<pageKey>`，键里的冒号按字面量处理。自定义 `--route` 使用 Vue Router 绝对路径，可含可选参数、重复参数或自定义正则，例如 `--route '/research/:code?'`。不要带查询串、片段或越界路径段。路由名和匹配模式须避开已有页面、公开路由和重定向。
+
+自定义 `--slots` 时按 `id:组件种类:区域[:grow]` 填写，多个插槽用英文逗号隔开。
+
+- ID 限 1 至 80 位英文字母、数字、下划线或连字符。设置抽屉自动补登，保留 `settings` 标识。按 ID 分发的主区插槽不能占用 `action`、`footer` 或 `overlays`。
+- 替换插槽会清除原实例的编辑项，保留原型的重排策略。`grow` 只用于主区，仪表盘多组件重排时不能指定 `grow`。主表需要占满剩余高度时可选列表或工作台。
+
+手写与生成页面共用以下接线。
 
 - 用 `getPageLayout(pageKey)` 取布局，经 `useRemoteLayoutConfig` 将 `effective` 和 `componentValueOf` 传给 `LayoutHost`。声明 slots、editable、responsive 和目标画像，保留 `minWidth=0` 基础断点。不得用本地配置绕过页面层、用户层和管理员策略。
 - 在 `#action` 放工具栏，多块用 `.lh-action`。单主区及普通滚动区共用 `#main`，mixed / columns 按 slot id 命名，见[主区策略](../../DESIGN.md#53-主内容区策略)。固定底栏用纯渲染槽 `#footer`，浮层用 `#overlays`。表格按[表格规则](../../DESIGN.md#表格与列表)选成长或嵌入模式，分页实例声明并消费 `config.pagination`。

@@ -13,7 +13,6 @@ import IntradayTaskScopeFields from '@/components/data/IntradayTaskScopeFields.v
 import { buildIntradayIngestParams, createIntradayIngestForm } from '@/utils/intradayIngest'
 
 import AppSelect from '@/components/AppSelect.vue'
-import AppHoverInfo from '@/components/AppHoverInfo'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 import AppTableColumn from '@/components/AppTableColumn.vue'
 import AppDataTable from '@/components/AppDataTable.vue'

@@ -6,7 +6,7 @@ import postcss from 'postcss'
 import ts from 'typescript'
 import {
   attributeText, attributes, auditComponentEntries, auditStyleComponents, designContracts, designSources,
-  frontendRoot, inferStyleRoles, literalStrings, scriptAst, sourceParts, walkScript, walkTemplate,
+  frontendRoot, inferStyleRoles, literalStrings, scriptAst, sourceParts, vueDefaultBindings, walkScript, walkTemplate,
 } from './design-source.mjs'
 
 const nodeClassCache = new WeakMap()
@@ -178,8 +178,8 @@ export function auditControlWidths(sources) {
         || node.importClause?.isTypeOnly) return
       const module = node.moduleSpecifier.text
       const aliases = []
-      if (module.endsWith('.vue') && node.importClause?.name) {
-        aliases.push([module.split('/').at(-1).slice(0, -4), node.importClause.name.text])
+      for (const local of vueDefaultBindings(node)) {
+        aliases.push([module.split('/').at(-1).slice(0, -4), local])
       }
       const bindings = node.importClause?.namedBindings
       if (/^element-plus(?:\/|$)/.test(module) && bindings && ts.isNamedImports(bindings)) {

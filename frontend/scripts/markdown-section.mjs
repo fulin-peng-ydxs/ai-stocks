@@ -14,3 +14,33 @@ export function markdownSection(source, key) {
     replaceBody: (body) => source.slice(0, begin) + body + source.slice(right),
   }
 }
+
+/** 机器清单每行都有首尾竖线。保留单元格内的转义字符，按反斜线奇偶判断列边界。 */
+export function tableRows(text, columns, { allowEmptyTable = false, allowBlank = [] } = {}) {
+  const rows = text.trim().split(/\r?\n/).map((line, index) => {
+    const cells = []
+    let start = 1
+    let escaped = false
+    for (let i = 1; i < line.length; i++) {
+      const char = line[i]
+      if (char === '|' && !escaped) {
+        cells.push(line.slice(start, i).trim())
+        start = i + 1
+      }
+      escaped = char === '\\' && !escaped
+    }
+    if (!line.startsWith('|') || start !== line.length || cells.length !== columns || cells.some((cell, col) =>
+      !cell && (index < 2 || !allowBlank.includes(col)))) {
+      throw new Error(`应为完整的 ${columns} 列清单行：${line}`)
+    }
+    return cells
+  })
+  if (rows.length < (allowEmptyTable ? 2 : 3) || !rows[1].every(cell => /^:?-+:?$/.test(cell))) {
+    throw new Error('清单缺少表头、分隔行或数据')
+  }
+  return rows.slice(2)
+}
+
+export function escapeTableCell(value) {
+  return value.replaceAll('\\', '\\\\').replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ')
+}

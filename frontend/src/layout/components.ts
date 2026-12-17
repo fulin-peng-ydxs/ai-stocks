@@ -616,5 +616,5 @@ export const COMPONENT_CATALOG: Record<ComponentKind, ComponentMeta> = {
 
 /** 取组件元信息；未登记返回 undefined（校验器据此报错）。 */
 export function getComponentMeta(kind: string): ComponentMeta | undefined {
-  return COMPONENT_CATALOG[kind as ComponentKind]
+  return Object.hasOwn(COMPONENT_CATALOG, kind) ? COMPONENT_CATALOG[kind as ComponentKind] : undefined
 }

@@ -13,3 +13,9 @@ export const designContracts: {
   listStates: Array<{name: string; selector: string; declarations: Record<string, string>; forbidden?: string[]; media?: string}>
   listTokens: Record<string, string>
 }
+export function vueDependencies(file: string, source: string, options?: { includeLazy?: boolean }): Map<string, Set<string>>
+export function vueComponentUsage(file: string, source: string): {
+  imports: Set<string>
+  rendered: Map<string, import('@vue/compiler-dom').ElementNode[]>
+}
+export function unreachableVueFiles(sources: Source[], entry?: string): string[]

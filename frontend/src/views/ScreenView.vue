@@ -7,7 +7,6 @@ import AppSelect from '@/components/AppSelect.vue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
 import AppHoverInfo from '@/components/AppHoverInfo'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
-import AppTableColumn from '@/components/AppTableColumn.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -25,7 +24,6 @@ import {
   setProfileVisibility,
   type Profile,
   type ProfileVersion,
-  type ScreenHit,
   type ScreenResult,
 } from '@/api/screening'
 import {

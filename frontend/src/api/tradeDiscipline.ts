@@ -3,9 +3,6 @@ import http from './client'
 export type RuleManagementStatus = 'unpublished' | 'active' | 'archived'
 export type RuleEffectiveStatus = 'unpublished' | 'active' | 'archived'
 export type CheckinAssessment = 'complied' | 'partial' | 'breached'
-export type CheckinViolationItem = 'missed_buy' | 'missed_sell' | 'other'
-export type OperationComplianceStatus = 'complied' | 'breached'
-
 export interface RuleLifecycleEvent {
   event_type: 'publish' | 'archive' | 'restore'
   event_seq: number
@@ -139,45 +136,6 @@ export interface RuleDraftPayload {
   action_rules: DraftActionRule[]
 }
 
-export interface CheckinHistoryRow {
-  id: string
-  rule_id: string
-  rule_name: string
-  trade_date: string
-  status: 'submitted' | 'amended'
-  current_revision_no: number
-  version_no: number
-  assessment: CheckinAssessment
-  no_operation: boolean
-  reason_name_snapshot: string | null
-  operation_count: number
-  submitted_at: string
-  amended_at: string | null
-  updated_at: string
-}
-
-export interface CheckinHistoryPage {
-  total: number
-  page: number
-  page_size: number
-  list: CheckinHistoryRow[]
-}
-
-export interface CheckinHistoryQuery {
-  page?: number
-  page_size?: number
-  date_from?: string
-  date_to?: string
-  rule_id?: string
-  assessment?: CheckinAssessment
-  no_operation?: boolean
-  amended?: boolean
-  stock?: string
-  reason?: string
-  sort_by?: 'trade_date'
-  sort_order?: 'asc' | 'desc'
-}
-
 export interface StockOption {
   code: string
   name: string
@@ -193,13 +151,6 @@ export interface StockOptionPage {
   q: string
   limit: number
   list: StockOption[]
-}
-
-export interface ViolationReason {
-  code: string | null
-  id: string | null
-  name: string
-  builtin: boolean
 }
 
 export interface CheckinOperation {
@@ -228,64 +179,11 @@ export interface CheckinOperation {
   fee: string | null
   operated_at: string | null
   note: string | null
-  compliance_status?: OperationComplianceStatus | null
   display_order: number
   stock_rule_name?: string | null
   action_rule_name?: string | null
   action_subtype?: ActionSubtype | null
   financial_complete?: boolean
-}
-
-export interface TradeDisciplineCheckin {
-  violation_items?: CheckinViolationItem[] | null
-  peak_positions?: number | null
-  max_positions?: number | null
-  checkin_id: string
-  revision_no: number
-  current_revision_no: number
-  rule_id: string
-  rule_name: string
-  version_no: number
-  trade_date: string
-  checkin_status: 'submitted' | 'amended'
-  assessment: CheckinAssessment
-  no_operation: boolean
-  reason_code: string | null
-  reason_id: string | null
-  reason_name_snapshot: string | null
-  violation_detail: string | null
-  review_note: string | null
-  operations: CheckinOperation[]
-  financial_complete: boolean
-  revision_kind?: 'initial' | 'amendment'
-  submitted_at?: string
-  amended_at?: string | null
-  created_at?: string
-  rule_version?: RuleVersionDetail
-}
-
-export interface CheckinContext {
-  trade_date: string
-  version: RuleVersionDetail
-  checkin: TradeDisciplineCheckin | null
-}
-
-export interface CheckinContentPayload {
-  violation_items?: CheckinViolationItem[] | null
-  peak_positions?: number | null
-  assessment: CheckinAssessment
-  no_operation: boolean
-  reason_code: string | null
-  reason_id: string | null
-  reason_text: string | null
-  violation_detail: string | null
-  review_note: string | null
-  operations: CheckinOperation[]
-}
-
-export interface SubmitCheckinPayload extends CheckinContentPayload {
-  rule_id: string
-  trade_date: string
 }
 
 export interface CheckinSummaryRule {
@@ -319,12 +217,6 @@ export function listTradeDisciplineRules(
 
 export function listTradeDisciplineRuleTypes(): Promise<ActionSubtypeOption[]> {
   return http.get('/trade-discipline/rule-types')
-}
-
-export function deleteTradeDisciplineRuleType(
-  name: string,
-): Promise<{ name: string; action_type: ActionType }> {
-  return http.delete('/trade-discipline/rule-types', { params: { name } })
 }
 
 export function getTradeDisciplineRule(
@@ -387,36 +279,8 @@ export function deleteTradeDisciplineRule(ruleId: string): Promise<{ rule_id: st
   return http.delete(`/trade-discipline/rules/${ruleId}`)
 }
 
-export function listTradeDisciplineCheckins(
-  params: CheckinHistoryQuery,
-): Promise<CheckinHistoryPage> {
-  return http.get('/trade-discipline/checkins', { params })
-}
-
-export function getTradeDisciplineCheckinRevision(
-  checkinId: string,
-  revisionNo: number,
-): Promise<TradeDisciplineCheckin> {
-  return http.get(`/trade-discipline/checkins/${checkinId}/revisions/${revisionNo}`)
-}
-
-export function getTradeDisciplineCheckinContext(
-  ruleId: string,
-  tradeDate: string,
-): Promise<CheckinContext> {
-  return http.get('/trade-discipline/checkins/current', {
-    params: { rule_id: ruleId, trade_date: tradeDate },
-  })
-}
-
 export function getTradeDisciplineSummary(tradeDate: string): Promise<CheckinSummary> {
   return http.get('/trade-discipline/summary', { params: { trade_date: tradeDate } })
-}
-
-export function submitTradeDisciplineCheckin(
-  payload: SubmitCheckinPayload,
-): Promise<TradeDisciplineCheckin> {
-  return http.post('/trade-discipline/checkins', payload)
 }
 
 export function quickNoOperationTradeDisciplineCheckin(
@@ -427,21 +291,6 @@ export function quickNoOperationTradeDisciplineCheckin(
     rule_id: ruleId,
     trade_date: tradeDate,
   })
-}
-
-export function amendTradeDisciplineCheckin(
-  checkinId: string,
-  payload: CheckinContentPayload & { expected_revision: number },
-): Promise<TradeDisciplineCheckin> {
-  return http.post(`/trade-discipline/checkins/${checkinId}/amendments`, payload)
-}
-
-export function listTradeDisciplineReasons(): Promise<ViolationReason[]> {
-  return http.get('/trade-discipline/reasons')
-}
-
-export function deleteTradeDisciplineReason(reasonId: string): Promise<{ reason_id: string }> {
-  return http.delete(`/trade-discipline/reasons/${reasonId}`)
 }
 
 export function searchTradeDisciplineStocks(

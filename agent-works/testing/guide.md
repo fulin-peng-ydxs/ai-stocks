@@ -1,7 +1,5 @@
 # 开发验证与维护清单
 
-按本次改动的可观察结果和风险选择验证层次、维护对象及完成证据。新增功能和已有功能修改使用同一套选择方法。
-
 参考：
 
 - [项目命令与环境识别](../../AGENTS.md) · [环境配置](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](test-users.md)
@@ -15,7 +13,7 @@
 
 1. 后端领域、服务及 API 使用定向 pytest；前端布局、配置、权限消费和组件行为使用定向 Vitest。计算、采集、质检、回测涉及真实终态或落表时，叠加相应服务/API 或数据链路；页面呈现与可达性按下方「页面与响应式实测」核对。
 2. 按总维护清单同步项目实现、测试和领域正文，并按[CI 接入流程](../architecture/continuous-integration.md#接入扩展与变更影响)确认测试的实际归属与执行。用例与报告记录实际项目/视口或规模参数；临时页面复核、原生测试和 CI 专项分别说明范围。
-3. 日常使用原生定向入口；发布、明确的完整验收或有依据的跨模块风险才扩大范围。需要 CI 隔离、固定套件和正式回执时使用 CI 入口。Playwright 准入只限定浏览器验证，不替代必要的低层测试。
+3. 日常使用原生定向入口。发布、明确的完整验收或有依据的跨模块风险才扩大范围。需要隔离、固定套件和正式回执时使用 [CI 入口](../architecture/continuous-integration.md)。浏览器用例遵循 [Playwright 准入条件](../e2e-automation/guide.md#playwright-准入条件)。
 
 服务启动、HMR 和普通测试不会自动运行完整 CI。PR 创建或更新后由远端另行编排，普通 push 和合并后的主分支 push 不自动触发，不能以本地最小路径结果冒充远端固定套件完成；也不要求每次日常开发手动运行完整常用 CI。
 
@@ -36,7 +34,9 @@
 | 设计规则与共享入口 | 自动检查与正反例 | 持续执行及页面边界 |
 | --- | --- | --- |
 | [页面索引](../../DESIGN.md#9-页面登记索引) | `check-page-index.mjs` 比对完整生成块，`scaffoldPage.spec.ts` 验证新增、漂移、修复及异常标记 | `check:design` 与前端 CI，`pageRegistry.spec.ts` 独立核对路由、页面键、原型和组件。同步见[页面模板](../configurable-layout-system/page-template.md#5-页面索引同步) |
-| [复用组件目录](../configurable-layout-system/component-catalog.md) | `pageRegistry.spec.ts` 从多页消费者反查登记，验证分组表内名称唯一、同名源码与辅助文件存在 | 前端 Vitest。新增复用入口按[登记决策](../configurable-layout-system/page-template.md#11-页面使用或新增组件的登记决策)核对业务边界 |
+| [组件可达性](../../DESIGN.md#74-页面--组件--布局变更维护闭环) | [unreachableVueFiles](../../frontend/scripts/design-source.mjs) 从 `main.ts` 追踪相对路径和 `@/` 下的 Vue、TS 导入、再导出和字面量懒加载。测试、纯类型引用、孤立组件链或环不能提供入口 | `check:design` 和前端 CI。可达性只说明模块存在导入路径。新增动态路径或其他加载机制时同步扩展解析和[回归样例](../../frontend/src/layout/__tests__/design-contract-gates.spec.ts) |
+| 未使用的导入与局部声明 | [TypeScript 配置](../../frontend/tsconfig.json)启用 `noUnusedLocals`，由 `vue-tsc` 分析 `src/` 中的 Vue、TS 和测试。正反例见 [design-contract-gates.spec.ts](../../frontend/src/layout/__tests__/design-contract-gates.spec.ts) | `npm run check` 和正式构建（含 CI）。保留模板别名、动态组件、包装器传参和脚本引用，单独运行 `check:design` 不执行类型检查。 |
+| [复用组件目录](../configurable-layout-system/component-catalog.md) | [pageRegistry.spec.ts](../../frontend/src/layout/__tests__/pageRegistry.spec.ts) 从路由页递归追踪静态默认导入的 Vue 组件（含相对路径和 `@/`），逐文件按本地别名核对受控组件的模板标签，按路由去重，核对多页共用组件的源码路径、目录分组和名称。动态加载、运行条件和实际渲染仍需人工核实 | 前端 Vitest。新增复用入口按[登记决策](../configurable-layout-system/page-template.md#11-页面使用或新增组件的登记决策)核对业务边界 |
 | 同行布局、间距与对齐 | `check-control-rows.mjs` 调用 `check-inline-alignment.mjs`，正反例见 `control-row-consumers.spec.ts` | `check:design` 和常用前端 CI。扫描 Vue 模板、静态样式表和可解析的行内声明，结合 [同行布局基础规范](../../DESIGN.md#同行布局基础规范) 实测换行、动态内容与可见性变化 |
 | 导航方向与命令 | `check-design-contracts.mjs::auditButtonKinds`、`design-contract-gates.spec.ts`、`DataMetricCard.spec.ts` | `check:design` 与前端测试；按 DESIGN 核实点击后的实际页面、页内定位、动态去向和表格例外 |
 | 标题名称/说明分离 | `check-design-consistency.mjs::auditHeadings`、`design-consistency.spec.ts` / `design-consistency-regressions.spec.ts`、`StockChartPanelHeader.spec.ts` | `check:design` / 常用 CI；运行时菜单或接口标题仍需实际页面核对 |
@@ -82,7 +82,7 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 | 变更类型 | 必须同步维护 | 必须验证 |
 |---|---|---|
-| 纯文档 / 规范重构 | 有效规则、条件与例外、引用、示例和机器读取契约（frontmatter、字体 token、[标记区](../../frontend/scripts/markdown-section.mjs)与响应式页面行）；独有要求迁入对应正文，重复要求保留一处 | 差异与语义对照、路径/锚点、[归档引用检查](../architecture/continuous-integration.md#归档引用检查)、代表性任务走读；影响解析时执行对应契约测试，不启动无关后端或页面验收 |
+| 纯文档 / 规范重构 | 引用、示例和机器读取契约（frontmatter、字体 token、[标记区](../../frontend/scripts/markdown-section.mjs)与响应式页面行） | 差异与语义对照、路径/锚点、[归档引用检查](../architecture/continuous-integration.md#归档引用检查)、代表性任务走读。影响解析时执行对应契约测试，不启动无关后端或页面验收 |
 | CI 编排 / 测试归属 | 按 [CI 专题](../architecture/continuous-integration.md#接入扩展与变更影响) 维护登记、执行机制和生成表；本指南保留本地验证选择 | 按该专题验证受影响执行器、分流和结果判据 |
 | 后端领域 / 业务规则 | 领域实现、共享入口、上下游消费者、相应架构事实与测试 | 定向服务/领域测试；数据口径、防未来函数、回测撮合等覆盖正常、边界和失败；必要时代表性真实入口及回读 |
 | API / 权限 / 租户资产 | 路由守卫、资源 seed、默认角色决策、前端权限消费、归属条件与 RBAC 文档 | 路由扫描；请求真实受控入口验证最小权限/无权/fail-closed、跨用户/租户隔离、输入及异常映射、写后回读和下游消费；不能只检查按钮隐藏 |
@@ -137,9 +137,9 @@ npm test -- src/layout/__tests__/pageRegistry.spec.ts
 
 ### 页面与响应式实测
 
-新页面和布局改造默认临时复核 `1100×620`、`1366×768`、`1440×900`，涉及宽屏分栏再覆盖 `1920×1080`；局部改动只复核受影响状态和断点。新增断点检查临界两侧，采用不同界面比例时确认仍按布局尺寸触发。覆盖代表性长名称、多条件、大总数以及加载、空、错误态，观察核心操作可达、无整页溢出、展开/恢复不丢筛选与草稿，记录实际视口、界面比例、结果及缺口。CSS 几何由浏览器验证，jsdom 和响应式画像登记不能代替实测。
+新页面和布局改造默认临时复核 `1100×620`、`1366×768`、`1440×900`，涉及宽屏分栏再覆盖 `1920×1080`。局部改动只复核受影响状态和断点。新增断点检查临界两侧，采用不同界面比例时确认仍按布局尺寸触发。覆盖代表性长名称、多条件、大总数以及加载、空、错误态，观察核心操作可达、无整页溢出、降级和恢复时保留筛选、选择、草稿及手动展开状态，记录实际视口、界面比例、结果及缺口。CSS 几何由浏览器验证，jsdom 和响应式画像登记不能代替实测。
 
-新增/删除 Vue 文件或改变 CSS 查询时，在 `frontend/` 执行 `npm run docs:responsive` 同步 `responsive-components.md` 自动列，并人工核对降级、恢复及消费者；更新[页面验收记录](../configurable-layout-system/responsive-pages.md)中受影响页面的唯一一行，按状态保留仍有效的日期、视口、实际输入、结果与缺口。共享组件证据集中记录，不用局部测试刷新整页日期。实施和实测完成后，才将源码中的 `responsive-review-pending` 整段替换为具体响应式说明与验证结论；手写页面同样适用。
+增删或重命名 Vue 文件、调整 CSS 查询或改变组件导入关系时，在 `frontend/` 执行 `npm run docs:responsive` 同步 `responsive-components.md` 自动列，人工维护行为与恢复入口，核对动态使用和实际影响页面；更新[页面验收记录](../configurable-layout-system/responsive-pages.md)中受影响页面的唯一一行，按状态保留仍有效的日期、视口、实际输入、结果与缺口。共享组件证据集中记录，不用局部测试刷新整页日期。实施和实测完成后，才将源码中的 `responsive-review-pending` 整段替换为具体响应式说明与验证结论；手写页面同样适用。
 
 在 `frontend/` 执行 `npm run check:responsive` 检查源码一致性及待补项，`npm test -- src/layout/__tests__/responsive-inventory.spec.ts` 检查登记与同步器边界；`typography-spacing-system.spec.ts` 扫描全部 Vue/CSS 尺寸媒体查询（含范围语法），`layout-contract.spec.ts` 覆盖主体高度、入口和分页。新增降级行为补触发、恢复及状态保留的最低层边界测试，JS 阈值和业务优先级由定向测试与人工实测确认。复用已有响应式布局与组件，不新增平行配置。
 
@@ -189,7 +189,7 @@ DESIGN 动效章节登记的共享交互角色变化时，按各角色适用边�
 
 ## 环境、数据与服务保护
 
-- 调试目标、运行档案和环境变量按 AGENTS 的环境识别要求核对；只读文档/本地静态检查不要求启动服务。CI 与验证探针默认使用系统临时目录，报告路径、显式覆盖和保存边界见 [CI 临时产物说明](../architecture/continuous-integration.md#机制常用与专项的统一调用)。固定调试账号选择最小权限，不用系统管理员替代普通权限边界；pytest 使用用例内临时用户，不依赖固定调试账号。
+- 调试前核对[环境身份](../../AGENTS.md#环境识别)。只读文档和本地静态检查无需启动服务。CI 与验证探针的报告路径、覆盖与保存边界见 [CI 临时产物说明](../architecture/continuous-integration.md#机制常用与专项的统一调用)。手动验收与 pytest 的账号选择见[测试用户指南](test-users.md#ai-使用指引)。
 - 跑后端测试前判断是否可能访问 `data/ai_stocks.duckdb`。CI 专用执行器已在导入应用前设置独立三库和临时路径，按 CI 专题管理资源，不需停日常后端；直接 pytest 或其他可能访问业务库的入口，启动 FastAPI、触发 DuckDB 初始化、访问行情/数据管理/布局接口、异步任务、采集、质检、回测或任何可能取文件锁的链路，必须先执行 `./start.sh status`，保存可信运行模式/参数，再通过 `./start.sh stop` 停掉运行中的后端；后台持锁时不得硬跑。脚本停服失败时不裸杀进程，除非用户明确同意。
 - 成功、失败或中断后恢复原状态：原本运行则通过 `./start.sh` 按保存的可信模式、参数与环境恢复，再执行 `./start.sh status` 确认 `/api/health=200`；原本停止则保持停止。不能固定按 dev 重启，清理或恢复失败须报告。
 - PG 测试使用隔离身份和精确清理；涉及平台级菜单、功能点、角色授权或 `app_config` 时使用随机临时身份，禁止删除、重建或改写真实内置菜单/功能点。无法命名空间隔离的全局表必须使用独立测试库，不能对共享开发库全表删除后回填或用写死默认值“恢复”。执行前检查夹具实际写入范围，不因 fixture 名为 test 就假定已隔离。

@@ -37,11 +37,9 @@ import type { MacdPanelState, TradeMarker } from '@/components/stock-chart/works
 import { Search } from '@element-plus/icons-vue'
 import AppControlItem from '@/components/AppControlItem.vue'
 import AppControlRow from '@/components/AppControlRow.vue'
-import AppFilterSelect from '@/components/AppFilterSelect.vue'
 import MarketBenchmarkSelect from '@/components/MarketBenchmarkSelect.vue'
 import AppDataTable from '@/components/AppDataTable.vue'
 import AppAsyncRegion from '@/components/AppAsyncRegion.vue'
-import AppStateBlock from '@/components/AppStateBlock.vue'
 import AppStatusNotice from '@/components/AppStatusNotice.vue'
 import ScoreGradeTag from '@/components/ScoreGradeTag.vue'
 import RankedStockResultTable from '@/components/ranked-stock/RankedStockResultTable.vue'
@@ -69,7 +67,6 @@ import {
   type AssetBrowseItem,
   type AssetBrowseParams,
   type ProfileSummary,
-  type BacktestRunSummary,
 } from '@/components/asset-search/types'
 import { usePageSettings } from '@/composables/usePageSettings'
 import { useDefaultedSessionValue } from '@/composables/useDefaultedSessionValue'
@@ -320,11 +317,6 @@ function normalizeScreenProfileKey(value?: string | null): string {
   const matched = profiles.value.find((p) => screenProfileKey(p) === value || p.id === value)
   return matched ? screenProfileKey(matched) : value
 }
-const selectedScreenProfile = computed(() =>
-  profiles.value.find((p) => screenProfileKey(p) === profileId.value || p.id === profileId.value)
-  ?? (tempSelected.value.screen && screenProfileKey(tempSelected.value.screen) === profileId.value
-    ? tempSelected.value.screen : null),
-)
 
 function scoreProfileKey(p: ScoreProfileSummary): string {
   return p.profile_ref || p.id
@@ -335,11 +327,6 @@ function normalizeScoreProfileKey(value?: string | null): string {
   const matched = scoreProfiles.value.find((p) => scoreProfileKey(p) === value || p.id === value)
   return matched ? scoreProfileKey(matched) : value
 }
-const selectedScoreProfile = computed(() =>
-  scoreProfiles.value.find((p) => scoreProfileKey(p) === scoreProfileId.value || p.id === scoreProfileId.value)
-  ?? (tempSelected.value.score && scoreProfileKey(tempSelected.value.score) === scoreProfileId.value
-    ? tempSelected.value.score : null),
-)
 
 function tradeProfileKey(p: TradeProfileSummary): string {
   return p.profile_ref || p.id
@@ -350,11 +337,6 @@ function normalizeTradeProfileKey(value?: string | null): string {
   const matched = tradeProfiles.value.find((p) => tradeProfileKey(p) === value || p.id === value)
   return matched ? tradeProfileKey(matched) : value
 }
-const selectedTradeProfile = computed(() =>
-  tradeProfiles.value.find((p) => tradeProfileKey(p) === tradeProfileId.value || p.id === tradeProfileId.value)
-  ?? (tempSelected.value.trade && tradeProfileKey(tempSelected.value.trade) === tradeProfileId.value
-    ? tempSelected.value.trade : null),
-)
 const loading = ref(false)
 const resultError = ref('')
 const resultErrorContext = ref<'run' | 'history'>('run')
@@ -1668,14 +1650,6 @@ async function openDayBoard(buyDate: string, highlightCode: string) {
   } finally {
     boardLoading.value = false
   }
-}
-
-function addCalDays(s: string, days: number): string {
-  const d = new Date(ymd(s) + 'T00:00:00')
-  d.setDate(d.getDate() + days)
-  const m = `${d.getMonth() + 1}`.padStart(2, '0')
-  const dd = `${d.getDate()}`.padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${dd}`
 }
 
 async function openTradeChart(row: TradeRow) {

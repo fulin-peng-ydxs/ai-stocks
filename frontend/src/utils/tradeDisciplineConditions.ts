@@ -87,14 +87,6 @@ export function checklistMissingItem(rule: DraftStockRule | undefined, operation
     result.item_id === item.item_id && ['yes', 'no', 'unknown'].includes(result.status)))
 }
 
-export function conditionViolationTarget(rule: DraftStockRule | undefined, operation: CheckinOperation): { section: ChecklistCategory; itemId?: string } | undefined {
-  if (!rule || operation.side !== 'buy') return undefined
-  const fixed = stockConditionViolations({ ...rule, checklist_items: [] }, operation)
-  if (fixed.length) return { section: fixed[0] === '成交价不符合股价条件' ? 'basic' : 'risk' }
-  const failed = rule.checklist_items?.find(item => operation.checklist_results?.some(result => result.item_id === item.item_id && result.status === 'no'))
-  return failed ? { section: checklistCategory(failed.category), itemId: failed.item_id } : undefined
-}
-
 export function stockRuleHasContent(rule: DraftStockRule): boolean {
   return Boolean(rule.content?.trim() || rule.checklist_items?.length || rule.price_min || rule.price_max
     || stockConditionFields.some(field => rule[field.key] && rule[field.key] !== 'any'))
@@ -203,12 +195,6 @@ function stockConditionIssues(rule: DraftStockRule | undefined, operation: Check
     else if (includeUnknown && status !== 'yes') warnings.push(`选股条件“${item.text}”${status === 'unknown' ? '未知' : '未记录'}，无法核对`)
   }
   return warnings
-}
-
-export function holdingCountWarning(limit?: number | null, actual?: number | null): string {
-  if (limit == null) return ''
-  if (actual == null) return '尚未记录当日最大同时持仓数'
-  return actual > limit ? `当日最大同时持仓 ${actual} 只，超过本套规则上限 ${limit} 只；请核对履约自评` : ''
 }
 
 /** 规则编辑、当日核对和历史快照共用同一条财报月份限制说明。 */

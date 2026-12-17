@@ -29,16 +29,6 @@ const tableShape: ConfigShape = {
   rowClick,
 }
 
-const filterShape: ConfigShape = {
-  fields: 'string[]',
-  placeholder: 'string',
-  defaultExpanded: 'bool',
-  advanced: 'bool',
-  autoQuery: 'bool',
-  resetMode,
-  remember: 'bool',
-}
-
 const controlRowShape: ConfigShape = {
   commonFields: 'string[]',
   controls: 'string[]',

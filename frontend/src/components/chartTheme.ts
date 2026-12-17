@@ -95,7 +95,7 @@ export function useEChartsTheme(): ComputedRef<EChartsTheme> {
 }
 
 /**
- * 语义状态/金融色快照：供内联 style 的组件（评分热力、评级、买卖标记等）消费当前生效 token。
+ * 语义状态/金融色快照：供内联 style 的组件（训练评级、买卖标记等）消费当前生效 token。
  * 与 Canvas 一致监听 themeRevision，预设/明暗切换后自动重取；fallback 与 balanced 预设同值。
  */
 export interface StatusColorPalette {

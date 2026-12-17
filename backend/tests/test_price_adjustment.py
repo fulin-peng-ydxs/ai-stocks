@@ -30,6 +30,16 @@ def prices(market):
     return market
 
 
+def test_range_first_stock_bar_uses_daily_reference_not_previous_close(prices):
+    repo = MarketRepository(prices)
+    end = date(2020, 1, 2)
+    # 区间前一日原始收盘为 10，除权当日的前收参考价为 5。
+    assert repo.get_bars("A.SZ", end, lookback=1, adjust="").pre_close.item() == 5
+    assert repo.get_bars("A.SZ", end, lookback=1, adjust="hfq").pre_close.item() == 20
+    prices.execute("UPDATE daily_bar SET pre_close=NULL WHERE trade_date='2020-01-02'")
+    assert pd.isna(repo.get_bars("A.SZ", end, lookback=1).pre_close.item())
+
+
 def test_single_bulk_hfq_and_fixed_anchor_share_price_contract(prices):
     repo = MarketRepository(prices)
     engine = IndicatorEngine.__new__(IndicatorEngine)

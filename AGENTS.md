@@ -2,17 +2,18 @@
 
 ## 文档职责
 
-- `AGENTS.md` 是本仓库 AI 协作、服务/CLI 入口及专题导航的权威入口；验证选择、本地测试命令和总维护清单统一维护在 [开发验证规范](agent-works/testing/guide.md)，README 只摘录使用路径所需命令。
+- 通用授权、提交范围和文档归属分别按 `ai-workflow` 的「任务执行要求」「Git 操作要求」「文档要求」执行。
+- 本文件维护项目协作、服务与 CLI 入口及专题导航。[开发验证规范](agent-works/testing/guide.md)维护验证选择、本地测试命令和总维护清单。README 只摘录使用所需命令。
 - 常用/专项 CI、触发与调用、隔离、失败判据和新增测试接入的唯一正文是 [CI 编排与持续维护](agent-works/architecture/continuous-integration.md)；新增或变更测试须按该专题接入与验收，套件及例外只登记在其指定配置中。新增 E2E 先核对[浏览器准入](agent-works/e2e-automation/guide.md#playwright-准入条件)，同一变更接入可执行 CI 专项并验收。
-- `CLAUDE.md` 只作为 Claude Code 薄入口，避免复制本文件内容；实现事实以代码、`DESIGN.md` 和对应领域正文为准，README 维护使用与导航摘要。
-- 需求、调研、计划、原型、开发记录、阶段验收及配套材料从创建起统一放在 [开发过程](agent-works/development-process/) 下，沿用 `{module-slug}/{change-slug}/` 层级。标有「归档状态：已归档」的文档仅供历史追溯，迁移时只维护链接，不改历史结论。
-- 长期文档放在开发过程目录外。架构与部署归 [architecture](agent-works/architecture/)，测试与账号归 [testing](agent-works/testing/)，[E2E 指南](agent-works/e2e-automation/guide.md)和[前端规范与清单](agent-works/configurable-layout-system/)沿用各自专题。归档前提取仍有效的独有要求并更新现行引用。运行输入与冻结测试夹具保留原位。专项 SQL 遵守[独立 SQL 的使用条件](agent-works/architecture/database-lifecycle.md#独立-sql-的使用条件)。
+- 实现事实以代码、[DESIGN.md](DESIGN.md) 和对应领域正文为准。
+- [开发过程资料](agent-works/development-process/)的路径、归档标记和引用见 [CI 检查](agent-works/architecture/continuous-integration.md#归档引用检查)。迁移已归档材料只调整链接。
+- 长期文档按专题查阅[架构与部署](agent-works/architecture/)、[测试与账号](agent-works/testing/)、[E2E 指南](agent-works/e2e-automation/guide.md)和[前端规范与清单](agent-works/configurable-layout-system/)。运行输入与冻结测试夹具保留原位。专项 SQL 遵守[独立 SQL 的使用条件](agent-works/architecture/database-lifecycle.md#独立-sql-的使用条件)。
 - 数据库实例、结构、初始化数据范围、升级与恢复及持续维护统一遵守 [数据库设计、初始化与演进](agent-works/architecture/database-lifecycle.md)，其他文档只维护导航或所属领域语义。
-- 本仓库 AI 执行约束由本文件维护，领域机制归对应专题。当次测试结果、日志和排障过程留在交付中。[响应式验收矩阵](agent-works/configurable-layout-system/responsive-pages.md)按状态维护最近实测范围、结论和缺口，保留仍支撑判断的历史条件。
+- 当次测试结果、日志和排障过程留在交付中。[响应式验收矩阵](agent-works/configurable-layout-system/responsive-pages.md)按[页面实测方法](agent-works/testing/guide.md#页面与响应式实测)维护。
 
 ## 前端开发与维护导航
 
-按任务定位 [DESIGN](DESIGN.md) 对应章节及下表入口。跨类变更合并适用项，收尾按[总维护清单](agent-works/testing/guide.md#总维护清单)核对消费者、验证和测试接入。规则只在所属正文维护。
+按任务定位 [DESIGN](DESIGN.md) 对应章节及下表入口。跨类变更合并适用项，收尾按[总维护清单](agent-works/testing/guide.md#总维护清单)核对消费者、验证和测试接入。
 
 | 任务 | 开发与维护入口 |
 |---|---|
@@ -120,5 +121,4 @@ CLI 入口是 `backend/cli.py`，FastAPI 装配在 `backend/main.py`。
 
 - 偏离既有分层、命名、返回结构、异常、日志或配置方式时说明理由。
 - 技术方案、交互设计或关键业务规则不确定时，先给推荐方案与理由让用户确认。
-- 不在用户未要求时提交或推送。
 - 不提交 `data/` 本地数据库、`logs/`、个人环境配置或密钥。`prod` 绑定 `0.0.0.0:8000`，公网部署必须配合反向代理、TLS、限流和运维访问控制。

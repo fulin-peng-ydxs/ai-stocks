@@ -488,7 +488,6 @@ const tradeError = ref('')
 function tradeProfileKey(profile: TradeProfileSummary): string {
   return profile.profile_ref || profile.id
 }
-const tradeSelectRef = ref<InstanceType<typeof AssetProfileSelect> | null>(null)
 async function fetchMineTradeProfiles(): Promise<TradeProfileSummary[]> {
   if (!canViewTradeProfiles.value) return []
   return listTradeProfiles('mine')
@@ -1412,7 +1411,6 @@ onBeforeUnmount(() => {
           <AppControlRow class="trade-head">
             <span>买卖信号评估</span>
             <AssetProfileSelect
-              ref="tradeSelectRef"
               :model-value="tradeId"
               asset-label="买卖方案"
               :fetch-mine="fetchMineTradeProfiles"

@@ -160,7 +160,7 @@ const ruleEditorRef = ref<{
 const ruleLeaveDecisionVisible = ref(false)
 const ruleLeaveSaving = ref(false)
 let resolveRuleLeaveDecision: ((allowLeave: boolean) => void) | null = null
-const checkinFormRef = ref<{
+const ledgerWorkspaceRef = ref<{
   isDirty: () => boolean
   requestLeave: () => Promise<boolean>
   load: () => Promise<void>
@@ -276,12 +276,8 @@ async function openLedgerCheckin(tradeDate: string): Promise<void> {
   activePanel.value = 'checkin'
   await router.replace({ query: { ...route.query, tab: 'checkin', trade_date: tradeDate } })
   await nextTick()
-  await checkinFormRef.value?.load()
-  await checkinFormRef.value?.startAmend()
-}
-
-async function openRuleManagement(): Promise<void> {
-  await switchPanel('rules')
+  await ledgerWorkspaceRef.value?.load()
+  await ledgerWorkspaceRef.value?.startAmend()
 }
 
 async function handleRuleDeleted(): Promise<void> {
@@ -344,10 +340,10 @@ async function handleCheckinSubmitted(): Promise<void> {
 onMounted(() => {
   unregisterUnsavedHandler = registerUnsavedHandler(route.path, {
     isDirty: () => activePanel.value !== 'rules'
-      ? checkinFormRef.value?.isDirty() ?? false
+      ? ledgerWorkspaceRef.value?.isDirty() ?? false
       : ruleEditorRef.value?.isDirty() ?? false,
     requestLeave: () => activePanel.value !== 'rules'
-      ? checkinFormRef.value?.requestLeave() ?? true
+      ? ledgerWorkspaceRef.value?.requestLeave() ?? true
       : ruleEditorRef.value?.requestLeave() ?? true,
   })
   void loadPage().finally(() => { routeIntentReady = true })
@@ -401,11 +397,11 @@ watch(
 watch(tradeDisciplineChangeVersion, async () => {
   const change = latestTradeDisciplineChange.value
   if (!change || change.source === 'workbench' || change.tradeDate !== checkinTradeDate.value) return
-  if (checkinFormRef.value?.isDirty()) {
+  if (ledgerWorkspaceRef.value?.isDirty()) {
     ElMessage.warning('账户已从其他入口更新，请保留当前填写并重新核对后提交')
     return
   }
-  await checkinFormRef.value?.load()
+  await ledgerWorkspaceRef.value?.load()
 })
 </script>
 
@@ -503,7 +499,7 @@ watch(tradeDisciplineChangeVersion, async () => {
           </AppWorkspacePane>
           <TradeLedgerWorkspace
             v-else
-            ref="checkinFormRef"
+            ref="ledgerWorkspaceRef"
             class="discipline-panel"
             :mode="activePanel"
             :trade-date="checkinTradeDate"

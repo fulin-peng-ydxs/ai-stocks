@@ -17,6 +17,22 @@ describe('archetype 预设开箱即合规', () => {
   }
 })
 
+it('原型之间不共享可修改的响应式断点', () => {
+  for (const key of ['list', 'dashboard'] as const) {
+    const first = createLayout(key, 'first')
+    first.responsive.breakpoints[0]!.minWidth = 500
+    expect(errorsOf(createLayout(key, 'second'))).toEqual([])
+  }
+})
+
+it('页面键和插槽 ID 遵守后端格式，原型链属性不能充当组件', () => {
+  const layout = createLayout('list', 'demo.1')
+  layout.slots[0]!.id = 'a'.repeat(81)
+  layout.slots[0]!.component = 'constructor' as ComponentKind
+  expect(codesOf(layout)).toEqual(expect.arrayContaining(['pageKey.invalid', 'slot.id.invalid', 'component.unknown']))
+  expect(errorsOf(createLayout('detail', 'demo:1'))).toEqual([])
+})
+
 describe('组件最低尺寸下限', () => {
   it('显式 minH 低于组件下限 → error', () => {
     const layout = createLayout('list', 'p')
@@ -182,6 +198,19 @@ describe('主表唯一与 growMain 约束', () => {
     ]
     layout.editable = []
     expect(codesOf(layout)).toContain('section.growMain.child.required')
+  })
+
+  it('浮层和多组件重排不消费 growMain，单组件与嵌套主区独立判断', () => {
+    const layout = createLayout('dashboard', 'p')
+    const chart = { id: 'plot', component: 'chart', region: 'main', growMain: true } as const
+    layout.slots = [chart]
+    expect(errorsOf(layout)).toEqual([])
+    layout.slots.push({ ...chart, region: 'overlay', id: 'panel' })
+    expect(codesOf(layout)).toContain('slot.growMain.inOverlay')
+    layout.slots[1] = { id: 'stats', component: 'kpi-grid', region: 'main' }
+    expect(codesOf(layout)).toContain('reflow.growMain')
+    layout.slots[0] = { ...chart, parentId: 'stats' }
+    expect(errorsOf(layout)).toEqual([])
   })
 
   it('主内容区两个 growMain → error', () => {

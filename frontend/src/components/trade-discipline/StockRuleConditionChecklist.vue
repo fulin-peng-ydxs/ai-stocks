@@ -16,7 +16,7 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 const emit = defineEmits<{ 'update:results': [results: StockChecklistResult[]]; 'update:openSections': [state: ConditionSectionsState] }>()
-const { root, open, setOpen, reveal } = useTradeConditionSections(() => props.openSections, state => emit('update:openSections', state), () => props.panelDefaults)
+const { open, setOpen, reveal } = useTradeConditionSections(() => props.openSections, state => emit('update:openSections', state), () => props.panelDefaults)
 const categories = computed(() => conditionCategories(props.rule.checklist_items ?? [], undefined, true))
 const items = computed(() => normalizeChecklist(props.rule.checklist_items ?? []))
 function status(itemId: string) {

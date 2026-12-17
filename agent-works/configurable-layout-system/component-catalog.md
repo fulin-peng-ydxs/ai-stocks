@@ -13,13 +13,14 @@
 | [`BrandMark`](../../frontend/src/components/BrandMark.vue) | — | 应用外壳、登录页等品牌露出直接复用同一外观；禁止场景变体、消费侧 `--brand-*` 覆盖、私有 logo 或第二套字标；窄容器只允许等比缩放 |
 | [`SideMenu`](../../frontend/src/components/SideMenu.vue)、[`TopNavigation`](../../frontend/src/components/TopNavigation.vue)、[`WorkspaceTabs`](../../frontend/src/components/WorkspaceTabs.vue)、[`WorkspaceRouteView`](../../frontend/src/components/WorkspaceRouteView.vue)、[`MenuIcon`](../../frontend/src/components/MenuIcon.vue) | — | 应用外壳共用菜单、页签与路由缓存；权限树、焦点和导航布局见[应用外壳](../../DESIGN.md#应用外壳)，业务页不得另建缓存。 |
 | [`LayoutHost`](../../frontend/src/layout/components/LayoutHost.vue) | 消费 `PageLayout` 中登记的系统组件种类与区域 | 所有 registry 业务页面统一消费；页面不得绕过宿主手写页面外壳、主成长区、滚动归属或 overlay 边界 |
+| [`VAdaptiveGrow`](../../frontend/src/layout/components/VAdaptiveGrow.vue)、[`VMixedGrow`](../../frontend/src/layout/components/VMixedGrow.vue)、[`VColumns`](../../frontend/src/layout/components/VColumns.vue) | 仅由 `LayoutHost` 选择 | 分别处理单个成长区、混合成长区和多列重排。页面按[主区策略](../../DESIGN.md#53-主内容区策略)声明布局，不直接拼装这些容器。 |
 | [`AppStatusDot`](../../frontend/src/components/AppStatusDot.vue) | — | 头像待打卡、走势历史提示、天梯热点共用；统一 warning 色、圆点几何和可访问名称，简短说明复用 AppHoverInfo；圆形入口用 top-right 角标模式及宿主定位容器，文本用 inline，不用常驻文字扩宽主体 |
 | [`PageDrawer`](../../frontend/src/components/PageDrawer.vue) | 内部唯一消费 `el-drawer` 和 `PageDrawerSurface` | 仅供页面设置、实时日志、资产搜索、主从窄屏回退和应用级专用抽屉直接消费；普通详情使用 AppDetailDrawer，边界与宽度见[弹窗与抽屉](../../DESIGN.md#弹窗与抽屉)。 |
 | [`PageDrawerSurface`](../../frontend/src/components/PageDrawerSurface.vue) | 仅由 `PageDrawer` 内部消费 | 外壳差异经语义属性和插槽表达，禁止页面复制面板外观。 |
 | [`AppDialog`](../../frontend/src/components/AppDialog.vue) | 内部消费 `el-dialog` | 短表单与轻量查看统一消费；语义宽度、挂载边界及正文滚动见[弹窗与抽屉](../../DESIGN.md#弹窗与抽屉)。 |
 | [`AppDetailDrawer`](../../frontend/src/components/AppDetailDrawer.vue) | 内部消费 `PageDrawer` 的统一外壳，默认 `bodyLayout=flow`；单表可声明 `bodyLayout=fill`、`bodyScroll=false` 将剩余高度交给表体内滚 | 普通对象详情、长编辑和审计上下文统一消费；外壳委托 PageDrawer，详情分区见[弹窗与抽屉](../../DESIGN.md#弹窗与抽屉)。 |
 | [`AppDetailSection`](../../frontend/src/components/AppDetailSection.vue)、[`AppDetailFields`](../../frontend/src/components/AppDetailFields.vue)、[`AppDetailField`](../../frontend/src/components/AppDetailField.vue) | 作为详情抽屉或页面详情的内容结构 | 详情分区和键值展示统一消费，禁止私建详情网格；布局及空值规则见[弹窗与抽屉](../../DESIGN.md#弹窗与抽屉)。 |
-| [`BorderStatePreview`](../../frontend/src/layout/components/BorderStatePreview.vue) | — | 仅本地展示；覆盖输入错误/禁用、无框命令主色反馈及危险/关闭例外、命令加载/选中禁用、网格列数/跨列与结果三态；不替代业务入口验收。 |
+| [`BorderStatePreview`](../../frontend/src/layout/components/BorderStatePreview.vue) | 不单独登记布局种类、插槽或配置字段 | 仅本地展示；覆盖输入错误/禁用、无框命令主色反馈及危险/关闭例外、命令加载/选中禁用、网格列数/跨列与结果三态；不替代业务入口验收。 |
 
 ## 设置与表单
 
@@ -30,14 +31,17 @@
 | [`ComponentAutoSettings`](../../frontend/src/components/ComponentAutoSettings.vue) | 按 slot kind 自动消费 `COMPONENT_FIELD_DEFS`，再结合 `componentMeta` / slot `config` / `fieldApplicability` 判定实例适用性 | 页面设置与布局编辑器共用唯一渲染器；候选、默认值和层级限制见[设置抽屉](../../DESIGN.md#设置抽屉)与[组件特性配置治理](../../DESIGN.md#73-组件特性配置治理)。 |
 | [`SettingsGroup`](../../frontend/src/components/SettingsGroup.vue) | — | 页面设置、外观及局部工具抽屉共用，层次和折叠见[设置抽屉](../../DESIGN.md#设置抽屉)。主内容区用 ConfigPanelSection。 |
 | [`PageSettingSection`](../../frontend/src/components/PageSettingSection.vue) | — | 仅作为 `SettingsGroup level=2` 的业务语义薄封装，以必填 `sectionKey` 声明稳定分区标识；不得维护第二套标题、折叠或间距样式 |
+| [`LayoutSettingsSection`](../../frontend/src/layout/components/LayoutSettingsSection.vue) | 读取 `PageLayout.editable` | 设置抽屉按声明分组并渲染布局控件，选项显示业务名称，修改走布局校验。 |
+| [`SourceTag`](../../frontend/src/components/SourceTag.vue) | — | 布局与组件设置共用。显示当前生效层和各层的值，未设置的层不能冒充默认值。 |
+| [`MasterDetailRatioProfileSettings`](../../frontend/src/components/MasterDetailRatioProfileSettings.vue) | 主从分栏尺寸档案 | 在组件设置区采用当前分栏比例并更新对应尺寸档案。无可用样本时禁用，匹配条件见[尺寸档案](../../DESIGN.md#54-共享工作区与尺寸档案)。 |
 | [`PageSettingItem`](../../frontend/src/components/PageSettingItem.vue) | — | 设置抽屉字段块统一消费；简单开关可用行内布局，帮助选型与字阶见[设置抽屉](../../DESIGN.md#设置抽屉)及[字体与排版规范](../../DESIGN.md#3-字体与排版规范)。 |
 | [`PageSettingsApplyButton`](../../frontend/src/components/PageSettingsApplyButton.vue) | — | 采用页面当前值的共享入口；保存行为与布局见[设置抽屉](../../DESIGN.md#设置抽屉)，视觉角色见[按钮角色与完整状态矩阵](../../DESIGN.md#按钮角色与完整状态矩阵) |
-| [`PageToggleRow`](../../frontend/src/components/PageToggleRow.vue) | — | 业务选项、列显隐、布尔设置优先复用；事项名与 `PageSettingItem` 同为 13px，默认高度跟随页面密度，显式 `sm` 保持业务小尺寸；简短说明复用 `HelpHint` |
+| [`PageToggleRow`](../../frontend/src/components/PageToggleRow.vue) | — | 业务选项、列显隐、布尔设置优先复用；事项名沿用 `PageSettingItem` 的[字体角色](../../DESIGN.md#35-全站字体角色例外与校验)，默认高度跟随页面密度，显式 `sm` 保持业务小尺寸；简短说明复用 `HelpHint` |
 | [`ConfigPanelSection`](../../frontend/src/components/config/ConfigPanelSection.vue) | 对应 `config-panel` 种类；读取 `collapsibleSections`、`defaultCollapsed`、`showGroupDescription`、`showSectionDescription` | 系统设置等主面板配置分组共用；字段帮助使用 HelpHint / HelpTip，组说明随所属层级展示或收展；可选 summary 在收起时保留简短摘要，紧凑子分区标题/摘要自然换行；摘要不伸展占满横向空间，分隔线紧接文案延伸，二级分区间距由共享组件统一维护；不传时保持原有布局。 |
-| [`LayoutConfigTransferPanel`](../../frontend/src/layout/components/LayoutConfigTransferPanel.vue) | — | 统一标题与帮助、工具行、伸展编辑区和底部右对齐操作；文件选择使用标准命令按钮，解析及保存仍由工作区负责。两处消费共用几何与间距，不改变各自校验、权限或持久化范围。 |
+| [`LayoutConfigTransferPanel`](../../frontend/src/layout/components/LayoutConfigTransferPanel.vue) | 不新增布局种类或配置字段 | 统一标题与帮助、工具行、伸展编辑区和底部右对齐操作；文件选择使用标准命令按钮，解析及保存仍由工作区负责。两处消费共用几何与间距，不改变各自校验、权限或持久化范围。 |
 | [`ConfigGroupForm`](../../frontend/src/components/config/ConfigGroupForm.vue) | 消费 `config-panel` 的折叠与说明展示配置 | 动态配置组字段渲染优先复用。字段下的操作、校验提示和状态共用 `.app-inline-info.app-inline-info--md`，同行垂直居中，空间不足时自然换行。与输入区的间距由整行承担，单项不加顶部外距。无可见内容时不占位 |
-| [`AppForm`](../../frontend/src/components/AppForm.vue) | — | 默认 `default` 跟随页面密度；动态字段继承尺寸、禁用及校验上下文；通过暴露的 `form` 访问原生校验实例；局部设置例外显式声明尺寸并说明原因。 |
-| [`AppFormHelp`](../../frontend/src/components/AppFormHelp.vue) |  或用户配置字段 | 表单字段及补充说明统一消费；语义、标记与排版见[表单辅助说明](../../DESIGN.md#表单辅助说明)。 |
+| [`AppForm`](../../frontend/src/components/AppForm.vue) | 不新增布局种类或配置字段 | 默认 `default` 跟随页面密度；动态字段继承尺寸、禁用及校验上下文；通过暴露的 `form` 访问原生校验实例；局部设置例外显式声明尺寸并说明原因。 |
+| [`AppFormHelp`](../../frontend/src/components/AppFormHelp.vue) | 不新增布局种类或配置字段 | 表单字段及补充说明统一消费；语义、标记与排版见[表单辅助说明](../../DESIGN.md#表单辅助说明)。 |
 
 ## 查询与操作
 
@@ -70,7 +74,7 @@
 | [`AppHoverInfo`](../../frontend/src/components/AppHoverInfo.ts)、[`useHoverIntent.ts`](../../frontend/src/composables/useHoverIntent.ts)、[`useTooltipInputModality.ts`](../../frontend/src/composables/useTooltipInputModality.ts) | — | HelpHint、HelpTip、命令及状态说明共用；锚点、触发时序、禁用和清理规则见[提示、截断与可访问名称](../../DESIGN.md#提示截断与可访问名称)。 |
 | [`AppActionHint`](../../frontend/src/components/AppActionHint.vue) | 复用 AppHoverInfo | 行操作与独立业务命令共同消费；不持有业务执行逻辑，权限指令作用于其真实 span 根节点，使用边界见[提示契约](../../DESIGN.md#提示截断与可访问名称) |
 | [`HelpTip`](../../frontend/src/components/HelpTip.vue)、[`HelpTipItem`](../../frontend/src/components/HelpTipItem.vue)、[`HelpHint`](../../frontend/src/components/HelpHint.vue) | — | 选型、内容结构与交互统一见[提示、截断与可访问名称](../../DESIGN.md#提示截断与可访问名称)。 |
-| [`AppJsonViewer`](../../frontend/src/components/AppJsonViewer.vue) | — | 复用 Element Plus Tree 按需展开字段及数组，根字段默认可见；原值不经过业务摘要转换，旧文本保留原文，滚动委托 AppScrollArea 与共享文档高度。入口与业务摘要的边界遵循[业务内容与技术详情](../../DESIGN.md#业务内容与技术详情)。 |
+| [`AppJsonViewer`](../../frontend/src/components/AppJsonViewer.vue) | 不新增布局种类或配置字段 | 复用 Element Plus Tree 按需展开字段及数组，根字段默认可见；原值不经过业务摘要转换，旧文本保留原文，滚动委托 AppScrollArea 与共享文档高度。入口与业务摘要的边界遵循[业务内容与技术详情](../../DESIGN.md#业务内容与技术详情)。 |
 | [`AppOverflowTooltipHost`](../../frontend/src/components/AppOverflowTooltipHost.vue)、[`overflowTooltip.ts`](../../frontend/src/components/overflow/overflowTooltip.ts) | — | 唯一全局挂载于 App；只识别真实截断，不接管原生 title；触发、原文来源与边界见[提示契约](../../DESIGN.md#提示截断与可访问名称) |
 | [`AppAsyncRegion`](../../frontend/src/components/AppAsyncRegion.vue) | 消费 `AppStateBlock` 和 Element Plus `v-loading`，通过调用方提供的 `loading + hasContent + error` 推导区域状态；不负责请求、业务缓存或内容归属判断 | 标准非表格异步区统一复用；只消费调用方状态，不持有请求或缓存，接入边界见[四态反馈总则](../../DESIGN.md#四态反馈总则)。 |
 | [`AppStateBlock`](../../frontend/src/components/AppStateBlock.vue) | 对应布局系统中的 `loading-state`、`empty-state`、`error-state`、`skeleton` 语义，但作为真实运行时复用组件消费 | 加载、空、异常与无权反馈统一消费；标准异步区由 AppAsyncRegion 编排，状态及尺寸规则见[四态反馈总则](../../DESIGN.md#四态反馈总则)。 |
@@ -84,7 +88,7 @@
 |---|---|---|
 | [`AppScrollArea`](../../frontend/src/components/AppScrollArea.vue) | 内部实现组件，不单独登记系统组件种类或假 slot | 正文、侧栏、抽屉、导航、页签和局部列表统一消费；保留原有滚动归属、成长约束及布局，内部 viewport 和内容层由组件统一承载；表格与库控件内部滚动条由全站适配层接管，不再包第二层 |
 | [`AppDataTable`](../../frontend/src/components/AppDataTable.vue) | 对应 `data-table`、`wide-table` 种类；读取页面传入的排序、分页、列显隐等消费结果 | 主表与局部明细统一复用；成长、嵌入、列宽和滚动见[表格与列表](../../DESIGN.md#表格与列表)，加载/空态见[四态反馈总则](../../DESIGN.md#四态反馈总则)。 |
-| [`AppTableCard`](../../frontend/src/components/AppTableCard.vue) | — | ConfigView、QualityView、ScheduleView、TrainingView、AuditLogView、UserManageView、TenantManageView、LayoutPresetsView、TradeDisciplineHistory；已有工作区面板的表格不重复套卡 |
+| [`AppTableCard`](../../frontend/src/components/AppTableCard.vue) | 不新增布局种类或配置字段 | 用作独立表格结果区的外框，已有工作区面板时不重复套卡。 |
 | [`AppTableColumn`](../../frontend/src/components/AppTableColumn.vue)、[`adaptiveColumnWidth.ts`](../../frontend/src/components/table/adaptiveColumnWidth.ts) | `data-table`、`wide-table` 的稳定列宽、语义对齐和表头能力；不是用户可配置字段 | 数据表格列统一消费；语义角色、宽度、对齐和控件容量见[表格与列表](../../DESIGN.md#表格与列表)，禁止页面覆盖列呈现。 |
 | [`AppPagination`](../../frontend/src/components/AppPagination.vue) | 由 `data-table`/`wide-table` 的 `pageSize` 配置间接驱动 | 分页页脚统一复用；页面不得直接使用 `el-pagination` 或复制宽度降级逻辑 |
 | [`AppWorkspacePane`](../../frontend/src/components/AppWorkspacePane.vue) | `master-detail` 左右栏的内部面板 | 行情列表、分析、详情两栏及交易纪律工作区共用；默认保留贴边正文与内部滚动；标准内距、填满高度及正文滚动按显式属性接入。栏头与内容承接见[共享工作区与尺寸档案](../../DESIGN.md#54-共享工作区与尺寸档案)。 |
@@ -100,20 +104,20 @@
 | [`StockIngestScopeFields`](../../frontend/src/components/data/StockIngestScopeFields.vue) | — | 数据采集与任务调度共用；场景编排及安全边界见[采集架构](../architecture/stock-collection.md)，页面不复制参数分支。 |
 | [`IntradayTaskScopeFields`](../../frontend/src/components/data/IntradayTaskScopeFields.vue) | — | 分时采集与任务调度共用；统一消费 `intradayIngest.ts` 参数校验、领域控件及 `AppFormHelp`；业务语义见[分时架构](../architecture/stock-intraday.md)。 |
 | [`ResultMaintenanceTaskFields`](../../frontend/src/components/data/ResultMaintenanceTaskFields.vue) | — | 数据采集与任务调度统一复用；页面只传任务类型和表单值，不复制目标范围候选、股票范围分支或任务说明 |
-| [`DataMetricCard`](../../frontend/src/components/data/DataMetricCard.vue)、[`DataMetricDetails`](../../frontend/src/components/data/DataMetricDetails.vue) | — | 独立摘要与分类行共用卡片和明细。见[统计摘要](../../DESIGN.md#统计摘要与下钻)及[数据概览映射](../architecture/data-management.md#统计内容与操作映射)。 |
+| [`DataMetricCard`](../../frontend/src/components/data/DataMetricCard.vue)、[`DataMetricDetails`](../../frontend/src/components/data/DataMetricDetails.vue) | 不新增布局种类或配置字段 | 独立摘要与分类行共用卡片和明细。见[统计摘要](../../DESIGN.md#统计摘要与下钻)及[数据概览映射](../architecture/data-management.md#统计内容与操作映射)。 |
 
 ## 行情与分析
 
 | 组件源码 | 布局或依赖 | 使用边界 |
 |---|---|---|
 | [`RelatedBoardCell`](../../frontend/src/components/RelatedBoardCell.vue)、[`RelatedBoardEmptyValue`](../../frontend/src/components/RelatedBoardEmptyValue.vue)、[`RelatedBoardHistoryHint`](../../frontend/src/components/RelatedBoardHistoryHint.vue) | 作为既有 `data-table` / `wide-table` 业务列内容及天梯卡片紧凑值 | MarketBoardTag 承接走势冠军，区分低可信、首次计算与空结果原因。股票、榜单、筛选表格和天梯共用；调用方提供完整摘要与类型，显示、历史回退和权限见[关联板块架构](../architecture/stock-board-correlation.md#页面api-与权限)。 |
-| [`StockQuoteSummary`](../../frontend/src/components/stock-chart/StockQuoteSummary.vue) | — | 行情摘要复用传入模型、稳定列宽、AppScrollArea 和 HelpHint，见[股票图表工作区](../../DESIGN.md#股票图表工作区)。 |
+| [`StockQuoteSummary`](../../frontend/src/components/stock-chart/StockQuoteSummary.vue) | 不新增布局种类或配置字段 | 行情摘要复用传入模型、稳定列宽、AppScrollArea 和 HelpHint，见[股票图表工作区](../../DESIGN.md#股票图表工作区)。 |
 | [`StockChartPanelHeader`](../../frontend/src/components/stock-chart/StockChartPanelHeader.vue)、[`StockChartLegend`](../../frontend/src/components/stock-chart/StockChartLegend.vue)、[`StockChartPanelDivider`](../../frontend/src/components/stock-chart/StockChartPanelDivider.vue) | 股票画布内部结构，不直接映射布局系统组件种类 | 日 K 与分时面板共用；标题、图例与独立分隔区规则见[股票图表工作区](../../DESIGN.md#股票图表工作区)，页面不另画同类结构。 |
 | [`ChartOperationsEntry`](../../frontend/src/components/stock-chart/ChartOperationsEntry.vue) | 图表内局部操作 | 图表操作按钮、抽屉开关、可访问关联与关闭后焦点归还。StockChartWorkspace 和 CompareChartOperations 传入各自的可见宿主及操作组，统一使用 StockChartOperationsDrawer |
 | [`CompareChartOperations`](../../frontend/src/components/stock-chart/CompareChartOperations.vue) | 分析区内部操作，不另设布局槽位 | StockAnalysisPanel 和 SectorsView 传入适用字段及候选，复用 ChartOperationsEntry 和 MarketBenchmarkSelect |
 | [`MarketAnalysisQuote`](../../frontend/src/components/stock-chart/MarketAnalysisQuote.vue) | MarketAnalysisHeader 摘要区 | StockAnalysisPanel 和 SectorsView 统一消费 useAnalysisHeaderQuote 的日期和状态。按同一布局选择字段容量与网格，页面不得单独指定自适应或自行拼装摘要 |
 | [`StockChartOperationsDrawer`](../../frontend/src/components/stock-chart/StockChartOperationsDrawer.vue)、[`ChartOperationGroup`](../../frontend/src/components/ChartOperationGroup.vue) | 图表内部结构，不直接映射布局系统组件种类 | 使用与短选项内容匹配的受控紧凑宽度，边界只覆盖所属 K 线工作区或走势对比分析栏，不得进入页面级覆盖层或遮挡相邻区域；局部枚举保持中性色，主色只用于主视图切换；容器不持有图表领域状态或计算，每类操作独立成组，消费页不得复制同类抽屉、边框、标题和紧凑尺寸 |
-| [`StockChartWorkspace`](../../frontend/src/components/stock-chart/StockChartWorkspace.vue) | `chart.minHeight`（仅由固定高度详情实例消费） | 股票、板块、训练和回测画布共用；交互边界见[股票图表工作区](../../DESIGN.md#股票图表工作区)，主题见 [图表主题](../../DESIGN.md#2-色彩体系与语义角色)，尺寸见[共享工作区与尺寸档案](../../DESIGN.md#54-共享工作区与尺寸档案)。 |
+| [`StockChartWorkspace`](../../frontend/src/components/stock-chart/StockChartWorkspace.vue) | 固定高度由外层 `StockChartRegion` 管理，随视口成长的详情页不设 `chart.minHeight` | 股票、板块、训练和回测画布共用；交互边界见[股票图表工作区](../../DESIGN.md#股票图表工作区)，主题见 [图表主题](../../DESIGN.md#2-色彩体系与语义角色)，尺寸见[共享工作区与尺寸档案](../../DESIGN.md#54-共享工作区与尺寸档案)。 |
 | [`StockIntradayDialog`](../../frontend/src/components/stock-chart/StockIntradayDialog.vue)、[`StockIntradayChart`](../../frontend/src/components/stock-chart/StockIntradayChart.vue) | 作为股票画布的按需覆盖层 | 个股详情及 StockAnalysisPanel 的日 K 下钻共用；业务范围、状态与请求生命周期见[分时架构](../architecture/stock-intraday.md)，画布规范见 [图表主题](../../DESIGN.md#2-色彩体系与语义角色)。 |
 | [`StockChartRegion`](../../frontend/src/components/stock-chart/StockChartRegion.vue) | `chart.minHeight` + `chart.stockChart` 的当前组合 | 固定高度股票图表的外层区域，统一接收组件实例总高度、测量可选标题区并把剩余可用高度传给工作区。盘感训练等声明固定图表高度的页面统一消费；页面只传外层总高度及当前图表组合，禁止再手工减标题高度或把总高度直接当工作区高度；容器根据真实标题高度和边框自动计算内容高度，可见面板硬下限不足时扩展外层而不得裁切；个股与板块详情等主从工作台随剩余空间成长，不使用本容器 |
 | [`MarketDetailHero`](../../frontend/src/components/MarketDetailHero.vue) | 承载详情页头部内容 | 板块详情与个股详情共同消费；不渲染英文装饰 eyebrow，状态标签、操作、行情摘要、元信息和上下文条分别进入具名插槽；页面不得复制 hero 外壳、背景、间距或响应式规则；默认保持两端布局，摘要需要紧随身份区时显式使用 `asideAlign="start"` |
@@ -128,7 +132,8 @@
 | [`StockAnalysisPanel`](../../frontend/src/components/StockAnalysisPanel.vue) | `chart.stockAnalysis`（作为 master-detail 的分析子区） | 个股、榜单和天梯共用；配置归属见[组件特性配置治理](../../DESIGN.md#73-组件特性配置治理)，数据范围、口径及异常恢复见[行情分析架构](../architecture/stocks-and-groups.md#查询页共享行情分析工作台)。 |
 | [`StockAnalysisNameCell`](../../frontend/src/components/StockAnalysisNameCell.vue) | — | 个股查询普通列表、分组列表和每日榜单共同消费；默认统一走势对比图标、可访问名称和激活反馈，自选星标等同层前置操作通过 `leading` 插槽注入；名称按钮发出 `select`，与宿主整行点击共用业务入口；只管理单元格布局与事件，不持有对比队列或分组状态 |
 | [`StockStatusTag`](../../frontend/src/components/StockStatusTag.vue) | — | 股票点时 ST 状态的统一显式标签、日期说明、未知态和上下文去重。研究、选择、交易和复盘场景共同消费；仅 `is_st=true` 默认显示危险语义 `ST`，非 ST 不显示，辅助入口可显式开启未知态；标签跟随名称、无名称时跟随代码，不新增独立列、不允许页面仅靠名称变色或从名称推断 ST；上层已明确限定为纯 ST 集合时通过统一上下文属性隐藏重复标签，离开该上下文后恢复 |
-| [`StockGroupFavoriteButton`](../../frontend/src/components/StockGroupFavoriteButton.vue) | — | 个股查询普通列表与每日榜单共同消费，位于名称单元格的走势对比入口之前；空心表示未加入、实心主色表示已加入，点击不得触发行选择；只操作当前用户默认分组，其它自定义分组继续使用 `StockGroupBatchActions`，页面只负责提供默认分组、当前成员态和业务日期 |
+| [`ComparePinButton`](../../frontend/src/components/ComparePinButton.vue) | — | 在个股名称单元格和板块列表中加入或移出走势对比。调用方传入选中状态和含对象名称的操作说明，按钮阻止点击冒泡，避免触发行选择。 |
+| [`StockGroupFavoriteButton`](../../frontend/src/components/StockGroupFavoriteButton.vue) | — | 在个股列表和每日榜单中放在名称单元格的走势对比入口之前，在个股详情中放在操作区。空心表示未加入、实心主色表示已加入，点击不得触发行选择；只操作当前用户默认分组，其它自定义分组继续使用 `StockGroupBatchActions`，页面只负责提供默认分组、当前成员态和业务日期 |
 | [`StockGroupBatchActions`](../../frontend/src/components/StockGroupBatchActions.vue) | 由列表工具区消费 | 个股查询与每日榜单共享批量操作，消费页控制权限与选中集合，组件统一弹窗校验、请求和成功后清空选择；不得在页面复制分组操作流程 |
 | [`StockCompareChart`](../../frontend/src/components/StockCompareChart.vue) | 由 `StockAnalysisPanel` 承载 | 股票相对走势消费方共用，与 SectorCompareChart 共用折线骨架；基期、日历及缺失值见[行情分析架构](../architecture/stocks-and-groups.md#查询页共享行情分析工作台)。 |
 | [`SectorCompareChart`](../../frontend/src/components/SectorCompareChart.vue) | 由板块行情分析区承载 | 板块相对走势统一消费，共用股票对比算法及折线骨架；缺失值与偏好隔离见[股票图表工作区](../../DESIGN.md#股票图表工作区)。 |
@@ -140,7 +145,7 @@
 
 | 组件源码 | 布局或依赖 | 使用边界 |
 |---|---|---|
-| [`ProfileVersionContent`](../../frontend/src/components/indicator/ProfileVersionContent.vue) | — | 历史参数按保存值展示；复用 AppDataTable、AppDetailFields 和 AppSummaryDisclosureCard，原始配置由默认收起的具名入口及 AppJsonViewer 承接，不承担载入或恢复操作。 |
+| [`ProfileVersionContent`](../../frontend/src/components/indicator/ProfileVersionContent.vue) | 不新增布局种类或配置字段 | 历史参数按保存值展示；复用 AppDataTable、AppDetailFields 和 AppSummaryDisclosureCard，原始配置由默认收起的具名入口及 AppJsonViewer 承接，不承担载入或恢复操作。 |
 | [`TradeDirectionGroupGrid`](../../frontend/src/components/trade-discipline/TradeDirectionGroupGrid.vue) | 仅承载交易纪律方向分组 | 买卖规则与操作事实统一消费；分组即方向事实源，组内卡片不得再展示重复方向选择器；规则或成交的领域状态留在调用方，通过分组动作和内容插槽注入；规则与成交（含空态）在所有宽度保持买入在上、卖出在下，每条记录独占一行。调用方不复制方向分组结构与样式 |
 | [`RuleSummaryCard`](../../frontend/src/components/trade-discipline/RuleSummaryCard.vue) | 仅承载交易纪律规则编辑 | 买入、卖出和选股规则的紧凑摘要卡，基于 `AppSummaryDisclosureCard` 组合规则启停与动作区。同类规则统一复用；默认只展示摘要并一次展开一项，动作通过插槽注入；不得把规则启停语义下沉到通用卡片外壳 |
 | [`TradeLedgerRecord`](../../frontend/src/components/trade-discipline/TradeLedgerRecord.vue) | — | 今日打卡的已提交预览、填写核对结果与历史详情共用；规则分区消费 TradeDisciplineSectionPanel，独立阅读默认保留分区外框，嵌入核对结果面板时通过 `borderPlacement=none` 移除内部外框；结果标签使用共享履约映射，不复刻禁用表单；只读分组不改变记账和核对结论 |

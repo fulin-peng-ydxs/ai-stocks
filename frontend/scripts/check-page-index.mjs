@@ -1,4 +1,4 @@
-import { markdownSection } from './markdown-section.mjs'
+import { escapeTableCell, markdownSection } from './markdown-section.mjs'
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,8 +25,9 @@ export function syncPageIndex(source, pages) {
     const knobs = layout.editable.map(item => `\`${item.path}\``).join(' / ') || '—'
     const slots = layout.slots.filter(slot => slot.component !== 'settings-drawer').map(slot =>
       `${slot.parentId ? 'nested' : slot.region}:\`${slot.component}${slot.growMain ? '(growMain)' : ''}\``)
-    const cells = [`\`${pageKey}\``, `${label} \`${path}\``, `\`${archetype}\``, knobs, slots.join(' / ')]
-    lines.push('| ' + cells.map(cell => cell.replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ')).join(' | ') + ' |')
+    const title = label.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('`', '&#96;')
+    const cells = [`\`${pageKey}\``, `${title} \`${path}\``, `\`${archetype}\``, knobs, slots.join(' / ') || '—']
+    lines.push('| ' + cells.map(escapeTableCell).join(' | ') + ' |')
   }
   return section.replaceBody(['', ...lines, ''].join('\n'))
 }

@@ -59,11 +59,6 @@ function openQuickConfirmation(ruleId: string): void {
   confirmationOpen.value = true
 }
 
-function openPendingCheckin(): void {
-  confirmationOpen.value = false
-  navigateToCheckin(pendingRule.value?.rule_id)
-}
-
 async function quickSubmit(): Promise<void> {
   const ruleId = pendingRule.value?.rule_id
   const tradeDate = quickTradeDate.value

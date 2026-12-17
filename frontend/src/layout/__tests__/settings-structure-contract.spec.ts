@@ -20,10 +20,10 @@ describe('设置分组与叶子结构', () => {
       <PageSettingItem label="数量"><template #help>说明</template><input /></PageSettingItem>
     </SettingsGroup>`)).toEqual([])
   })
-  it('沿真实组件关系识别新复合设置和导入别名，不依赖业务组件白名单', () => {
+  it.each(['FieldsAlias', '{ default as FieldsAlias }'])('沿真实组件关系识别复合设置和别名 %s', binding => {
     expect(auditSettingsStructure([
       { file: 'NewFields.vue', source: '<template><PageSettingItem><input /></PageSettingItem></template>' },
-      { file: 'Consumer.vue', source: `<script setup>import FieldsAlias from './NewFields.vue'</script>
+      { file: 'Consumer.vue', source: `<script setup>import ${binding} from './NewFields.vue'</script>
         <template><PageSettingItem><FieldsAlias /></PageSettingItem></template>` },
     ])).toHaveLength(1)
   })

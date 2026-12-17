@@ -48,6 +48,8 @@
 
 ### 布局与组件采用不同的校验粒度
 
+页面原型、手写登记和脚手架共用[布局校验器](../../frontend/src/layout/validator.ts)，主区分配遵守 [LayoutHost 策略](../../DESIGN.md#53-主内容区策略)。系统工作台提交完整布局给 `/layout/validate` 时，[后端](../../backend/storage/layout_config.py)也检查标识、尺寸及成长区冲突。单独的配置值不包含完整布局，不能据此判断页面的渲染策略。
+
 [merge.ts::mergeLayoutConfig](../../frontend/src/layout/merge.ts) 只处理布局旋钮：允许路径来自 `PageLayout.editable`，值通过旋钮校验。page 层以整层候选布局检查，合法路径的值非法或组合后布局不合法时，该层候选不应用；user 层逐项检查，单项失败不影响其他合法项。未开放路径被跳过，schema 不兼容的覆盖被丢弃。结果保留 `sourceMeta`、`perLayerValues` 和 `dropped` 供展示与诊断。
 
 [componentConfig.ts::resolveComponentConfig](../../frontend/src/layout/componentConfig.ts) 先填组件字段默认，再叠加 slot 的代码配置，随后按 page/user 顺序覆盖。每项检查 slot、组件种类、字段定义、实例适用性、代码开放层级、管理员策略及值域；不合法项记录到 `componentDropped`。覆盖粒度是整个字段值，不能假定对象型字段会自动做任意深合并。

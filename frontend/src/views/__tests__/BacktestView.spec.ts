@@ -91,8 +91,6 @@ import * as benchApi from '@/utils/benchmarkEquity'
 import BacktestView from '@/views/BacktestView.vue'
 import AssetProfileSelect from '@/components/asset-search/AssetProfileSelect.vue'
 import AssetSearchDrawer from '@/components/asset-search/AssetSearchDrawer.vue'
-import AssetProfileLabel from '@/components/AssetProfileLabel.vue'
-import AppFilterSelect from '@/components/AppFilterSelect.vue'
 import type { Layers } from '@/api/backtest'
 
 // 合法 Layers fixture（P1-3）：layers 不可为 {}——渲染访问 grades_order/by_grade/base_rate，

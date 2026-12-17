@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import LimitLadderFilters from '../LimitLadderFilters.vue'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { createMemoryHistory, createRouter } from 'vue-router'

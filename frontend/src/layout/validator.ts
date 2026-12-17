@@ -47,12 +47,18 @@ function effectiveMinH(slot: SlotSpec): number {
   return slot.minH ?? COMPONENT_CATALOG[slot.component]?.minH ?? 0
 }
 
+// 与后端 PAGE_KEY_RE / SLOT_ID_RE 保持一致。
+const layoutId = /^[A-Za-z0-9:_-]{1,80}$/
+
 /** 校验一份 PageLayout，返回全部问题（error + warn）。空数组表示完全合规。 */
 export function validateLayout(layout: PageLayout): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const push = (level: ValidationIssue['level'], code: string, message: string, slotId?: string) =>
     issues.push({ level, code, message, slotId })
 
+  if (typeof layout.pageKey !== 'string' || !layoutId.test(layout.pageKey)) {
+    push('error', 'pageKey.invalid', `pageKey 格式非法: ${layout.pageKey}`)
+  }
   // 1. 原型合法
   if (!ARCHETYPES.includes(layout.archetype)) {
     push('error', 'archetype.unknown', `未知布局原型: ${layout.archetype}`)
@@ -64,6 +70,9 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
   }
   const seenIds = new Set<string>()
   for (const slot of layout.slots) {
+    if (typeof slot.id !== 'string' || !layoutId.test(slot.id)) {
+      push('error', 'slot.id.invalid', `插槽 id 格式非法: ${slot.id}`, slot.id)
+    }
     if (seenIds.has(slot.id)) push('error', 'slot.id.duplicate', `重复的 slot id: ${slot.id}`, slot.id)
     seenIds.add(slot.id)
 
@@ -99,6 +108,10 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
     // 操作区不应承载成长主体
     if (slot.growMain && slot.region === 'action') {
       push('error', 'slot.growMain.inAction', `${slot.id} 在操作区不能 growMain`, slot.id)
+    }
+
+    if (slot.growMain && slot.region === 'overlay') {
+      push('error', 'slot.growMain.inOverlay', `${slot.id} 在浮层区不能 growMain`, slot.id)
     }
 
     // 5b. 页面可收紧组件重排能力，但不能把目录中不可重排的组件放宽为可重排。
@@ -146,6 +159,16 @@ export function validateLayout(layout: PageLayout): ValidationIssue[] {
   const growCount = mainSlots.filter((s) => s.growMain).length
   if (growCount > 1) {
     push('error', 'growMain.multiple', `主内容区出现 ${growCount} 个 growMain，至多允许 1 个`)
+  }
+  if (mainSlots.length > 1 && (layout.responsive.allowReflow || growCount)) {
+    for (const { id } of mainSlots) {
+      if (['action', 'footer', 'overlays'].includes(id)) {
+        push('error', 'slot.id.reserved', `主区插槽 ${id} 与 LayoutHost 保留插槽重名`, id)
+      }
+    }
+  }
+  if (layout.responsive.allowReflow && mainSlots.length > 1 && growCount) {
+    push('error', 'reflow.growMain', '多组件重排由 VColumns 分配空间，不能指定顶层 growMain')
   }
   // 列表页不是“若有主表则成长”，而是必须明确唯一主列表。否则渲染器无法区分
   // 主列表内滚与整页滚动，页面很容易退化为由内容高度决定的长页面。
