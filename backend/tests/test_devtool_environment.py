@@ -200,3 +200,42 @@ def test_dev_users_list_guard_fails_closed_before_database_access(
     )
     assert result.returncode != 0
     assert "拒绝执行调试数据操作" in f"{result.stdout}\n{result.stderr}"
+
+
+def test_dev_users_reports_password_source_only(monkeypatch, capsys):
+    from backend import cli
+
+    monkeypatch.setenv("AI_STOCKS_ENV", "test")
+    result = {"tenant_id": "debug", "users": [], "password_source": "local-default"}
+    monkeypatch.setattr("backend.devtools.rbac_test_users.ensure_debug_users", lambda **kw: result)
+    assert cli.main(["dev-users"]) == 0
+    out = capsys.readouterr().out
+    assert "local-default" in out and "本次统一密码=" not in out
+
+
+def test_environment_template_does_not_supply_passwords():
+    template = (PROJECT_ROOT / ".env.local.example").read_text()
+    for key in ("AI_STOCKS_ADMIN_PASSWORD", "AI_STOCKS_TEST_USER_PASSWORD"):
+        assert [line for line in template.splitlines() if line.lstrip("# ").startswith(key + "=")] == [
+            f"# {key}="
+        ]
+
+
+@pytest.mark.parametrize(("command", "service", "effect"), [
+    (["migrate-rbac"], "migrate_rbac", "PG 初始化"),
+    (["migrate-config-storage", "--dry-run"], "migrate_config_storage", "补建 PG 表"),
+])
+def test_migration_preview_discloses_database_preparation(command, service, effect, monkeypatch, capsys):
+    from backend import cli
+
+    def preview(*, dry_run, **_):
+        assert dry_run
+        if service == "migrate_config_storage":
+            tables = ("layout_preset", "layout_page_config", "layout_field_policy", "app_config")
+            return {table: {} for table in tables}
+        return {"_global": {}}
+
+    monkeypatch.setattr(f"backend.services.{service}.{service}", preview)
+    assert cli.main(command) == 0
+    output = capsys.readouterr().out
+    assert effect in output and "未写入" not in output

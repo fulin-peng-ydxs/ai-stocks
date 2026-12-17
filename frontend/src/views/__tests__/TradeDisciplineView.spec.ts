@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus, { ElMessageBox } from 'element-plus'
+import ElementPlus from 'element-plus'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent } from 'vue'
 import TradeDisciplineView from '@/views/TradeDisciplineView.vue'
@@ -17,9 +17,7 @@ import {
 } from '@/composables/useTradeDisciplineSummary'
 
 const listRules = vi.fn()
-const listCheckins = vi.fn()
 const getSummary = vi.fn()
-const getCheckinContext = vi.fn()
 const ensureTradeDates = vi.fn(async () => undefined)
 const tradeDateStatus = { value: 'ready' }
 const layoutHarness = vi.hoisted(() => ({
@@ -33,9 +31,7 @@ const layoutHarness = vi.hoisted(() => ({
 vi.mock('@/api/dict', () => ({ getPublicDictItems: vi.fn(async () => ({ items: [], fallback: false })) }))
 vi.mock('@/api/tradeDiscipline', () => ({
   listTradeDisciplineRules: (...args: unknown[]) => listRules(...args),
-  listTradeDisciplineCheckins: (...args: unknown[]) => listCheckins(...args),
   getTradeDisciplineSummary: (...args: unknown[]) => getSummary(...args),
-  getTradeDisciplineCheckinContext: (...args: unknown[]) => getCheckinContext(...args),
 }))
 vi.mock('@/composables/useTradeDates', async () => {
   const { ref } = await import('vue')

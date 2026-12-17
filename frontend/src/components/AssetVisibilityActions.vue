@@ -139,8 +139,6 @@ function onCommand(command: string | number | object) {
   min-width: 0;
 }
 .asset-visibility-actions__arrow {
-  margin-left: 4px;
   font-size: var(--app-font-size-micro);
-  vertical-align: -1px;
 }
 </style>

@@ -44,7 +44,7 @@ def test_contract_catches_missing_industry():
         assert industry and industry[0][1] is False  # 行业缺失被抓出
 
 
-def test_contract_passes_when_complete():
+def test_contract_passes_when_complete(capsys):
     with DuckDBClient(db_path=":memory:") as c:
         init_db(c)
         c.execute(
@@ -53,6 +53,7 @@ def test_contract_passes_when_complete():
         )
         v = DataVerifier(c)
         v.check_contract()
+        assert v._cur_group in capsys.readouterr().out.splitlines()
         # 基础字段项全部 PASS（无 daily_bar 数据时日线项也为 0 缺失）
         base = [ok for (n, ok, _) in v.results if "基础" in n or "在市股·行业" in n]
         assert all(base)

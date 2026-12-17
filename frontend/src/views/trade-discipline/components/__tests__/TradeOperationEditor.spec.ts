@@ -17,7 +17,7 @@ const version: RuleVersionDetail = {
 describe('TradeOperationEditor', () => {
   it.each([undefined, 'panel', 'none'] as const)('边界模式 %s 复用共享分区，新增成交行为一致', async borderPlacement => {
     const wrapper = mount(TradeOperationEditor, {
-      props: { modelValue: [], version, tradeDate: '2026-10-23', automatic: true, borderPlacement },
+      props: { modelValue: [], version, tradeDate: '2026-10-23', borderPlacement },
       global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } },
     })
     try {
@@ -40,7 +40,7 @@ describe('TradeOperationEditor', () => {
       note: null, display_order: 1, is_st: true, st_as_of_date: '2026-10-26',
       selection_facts: { is_st: isSt, st_as_of_date: '2026-10-23', loss_status: null, st_risk_status: null } }
     const wrapper = mount(TradeOperationEditor, { props: { modelValue: [operation], version,
-      tradeDate: '2026-10-23', automatic: true, disabled: true },
+      tradeDate: '2026-10-23', disabled: true },
       global: { plugins: [ElementPlus], stubs: { StockOptionSelect: true }, directives: { permission: {} } } })
     try {
       await wrapper.get('[data-testid="operation-card-toggle"]').trigger('click')
@@ -61,7 +61,7 @@ describe('TradeOperationEditor', () => {
       price: '10', quantity: '100', amount: '1000', fee: '0',
       operated_at: '2026-10-23T10:00:00', note: null, display_order: 1 }
     const wrapper = mount(TradeOperationEditor, {
-      props: { modelValue: [operation], version: withContent, tradeDate: '2026-10-23', automatic: true },
+      props: { modelValue: [operation], version: withContent, tradeDate: '2026-10-23' },
       global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } },
     })
     await wrapper.get('[data-testid="operation-card-toggle"]').trigger('click')
@@ -86,11 +86,11 @@ describe('TradeOperationEditor', () => {
     expect(wrapper.find('[data-testid="operation-action-check-section"]').exists()).toBe(false)
     wrapper.unmount()
   })
-  it('自动模式拒绝零价零数量，交割单手工金额差异允许继续提交', async () => {
+  it('拒绝零价零数量，交割单手工金额差异允许继续提交', async () => {
     const operation = { event_id: 'fill', stock_code: '600000.SH', stock_name_snapshot: '浦发银行', side: 'buy' as const,
       stock_rule_id: 'stock-1', action_rule_id: 'buy-1', price: '10', quantity: '100', amount: '999.99',
       amount_mode: 'manual' as const, fee: '0', operated_at: '2026-10-23T10:00:00', note: null, display_order: 1 }
-    const wrapper = mount(TradeOperationEditor, { props: { modelValue: [operation], version, tradeDate: '2026-10-23', automatic: true },
+    const wrapper = mount(TradeOperationEditor, { props: { modelValue: [operation], version, tradeDate: '2026-10-23' },
       global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } } })
     const exposed = wrapper.vm as unknown as { validate: () => string | null }
     expect(exposed.validate()).toBeNull()
@@ -127,14 +127,14 @@ describe('TradeOperationEditor', () => {
     await wrapper.setProps({ modelValue: [{ ...model[0], stock_rule_id: 'stock-2' }, model[1]] })
     expect(head().attributes('aria-expanded')).toBe('false')
   })
-  it('逐项不符合会限制单笔履约，换股或换规则默认符合，回显不补选', async () => {
+  it('逐项不符合提示具体条件，换股或换规则默认符合，回显不补选', async () => {
     const rule = { ...version.stock_rules[0], checklist_items: [{ item_id: 'c', category: 'technical' as const, text: '涨幅不超过50%', display_order: 1 }] }
     const withChecklist = { ...version, stock_rules: [rule, { ...rule, detail_id: 'stock-2', name: '另一规则' }] }
     const operation = { stock_code: '000001.SZ', stock_name_snapshot: '平安银行', side: 'buy' as const,
       stock_rule_id: 'stock-1', action_rule_id: 'buy-1', price: null, quantity: null, amount: null,
-      fee: null, operated_at: null, note: null, display_order: 1, compliance_status: 'complied' as const,
+      fee: null, operated_at: null, note: null, display_order: 1,
       checklist_results: [{ item_id: 'c', status: 'unknown' as const }] }
-    const wrapper = mount(TradeOperationEditor, { props: { modelValue: [operation], version: withChecklist, tradeDate: '2026-08-22', showCompliance: true },
+    const wrapper = mount(TradeOperationEditor, { props: { modelValue: [operation], version: withChecklist, tradeDate: '2026-08-22' },
       global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } } })
     await wrapper.get('[data-testid="operation-card-toggle"]').trigger('click')
     const checklist = wrapper.findComponent({ name: 'StockRuleConditionChecklist' })
@@ -142,7 +142,7 @@ describe('TradeOperationEditor', () => {
     checklist.vm.$emit('update:results', [{ item_id: 'c', status: 'no' }])
     await flushPromises()
     const changed = wrapper.emitted('update:modelValue')!.at(-1)![0] as any[]
-    expect(changed[0].compliance_status).toBe('breached')
+    expect(changed[0].checklist_results).toEqual([{ item_id: 'c', status: 'no' }])
     await wrapper.setProps({ modelValue: changed })
     expect(wrapper.text()).toContain('选股条件“涨幅不超过50%”不符合')
     wrapper.findComponent({ name: 'StockOptionSelect' }).vm.$emit('update:modelValue', { code: '000002.SZ', name: '万科A' })
@@ -225,12 +225,12 @@ describe('TradeOperationEditor', () => {
     const limited: RuleVersionDetail = { ...version, stock_rules: [{ ...version.stock_rules[0], loss_filter: 'exclude', st_risk_filter: 'only',
       checklist_items: [{ item_id: 'c', category: 'technical', text: '趋势符合', display_order: 1 }] }] }
     const wrapper = mount(TradeOperationEditor, {
-      props: { modelValue: [], version: limited, tradeDate: '2026-08-22', showCompliance: true },
+      props: { modelValue: [], version: limited, tradeDate: '2026-08-22' },
       global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } },
     })
     await wrapper.get('button[aria-label="添加买入操作"]').trigger('click')
     const created = wrapper.emitted('update:modelValue')!.at(-1)![0] as any[]
-    expect(created[0]).toMatchObject({ loss_status: 'no', st_risk_status: 'yes', compliance_status: 'complied', checklist_results: [{ item_id: 'c', status: 'yes' }] })
+    expect(created[0]).toMatchObject({ loss_status: 'no', st_risk_status: 'yes', checklist_results: [{ item_id: 'c', status: 'yes' }] })
     await wrapper.setProps({ modelValue: [{ ...created[0], stock_code: '000001.SZ', stock_name_snapshot: '平安银行', is_st: false }] })
     const selector = wrapper.findAllComponents({ name: 'ElSelect' }).find((node) => node.attributes('data-testid') === 'operation-loss_status-0')!
     expect(selector.props('modelValue')).toBe('no')
@@ -302,26 +302,23 @@ describe('TradeOperationEditor', () => {
     })
     await wrapper.get('button[aria-label="添加买入操作"]').trigger('click')
     const created = wrapper.emitted('update:modelValue')!.at(-1)![0] as any[]
-    await wrapper.setProps({ modelValue: [{ ...created[0], is_st: true, compliance_status: 'complied', st_risk_status: 'unknown' }] })
+    await wrapper.setProps({ modelValue: [{ ...created[0], is_st: true, st_risk_status: 'unknown' }] })
     await wrapper.setProps({ version: { ...version, version_no: 3, stock_rules: [
       { ...version.stock_rules[0], detail_id: 'stock-v3', st_filter: 'exclude', loss_filter: 'exclude', st_risk_filter: 'only' },
     ] } })
     const rebound = wrapper.emitted('update:modelValue')!.at(-1)![0] as any[]
-    expect(rebound[0]).toMatchObject({ stock_rule_id: 'stock-v3', compliance_status: 'breached', loss_status: 'no', st_risk_status: 'unknown' })
+    expect(rebound[0]).toMatchObject({ stock_rule_id: 'stock-v3', loss_status: 'no', st_risk_status: 'unknown' })
   })
 
-  it('部分履约中已确认ST违规的买入也不能标记已履约', async () => {
+  it('ST违规显示核对提示，成交编辑不提供人工履约评级', async () => {
     const wrapper = mount(TradeOperationEditor, {
-      props: { modelValue: [{ client_key: 'st-violation', stock_code: '000001.SZ', stock_name_snapshot: 'ST股票', side: 'buy', stock_rule_id: 'stock-1', action_rule_id: 'buy-1', is_st: true, price: null, quantity: null, amount: null, fee: null, operated_at: null, note: null, display_order: 1 }], version: { ...version, stock_rules: [{ ...version.stock_rules[0], st_filter: 'exclude' }] }, tradeDate: '2026-08-22', showCompliance: true },
+      props: { modelValue: [{ client_key: 'st-violation', stock_code: '000001.SZ', stock_name_snapshot: 'ST股票', side: 'buy', stock_rule_id: 'stock-1', action_rule_id: 'buy-1', is_st: true, price: null, quantity: null, amount: null, fee: null, operated_at: null, note: null, display_order: 1 }], version: { ...version, stock_rules: [{ ...version.stock_rules[0], st_filter: 'exclude' }] }, tradeDate: '2026-08-22' },
       global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } },
     })
     await wrapper.get('[data-testid="operation-card-toggle"]').trigger('click')
-    const selector = wrapper.findComponent({ name: 'ElSegmented' })
-    expect(selector.props('options')[0].disabled).toBe(true)
-    selector.vm.$emit('update:modelValue', 'complied')
+    expect(wrapper.text()).toContain('ST状态不符合选股条件')
+    expect(wrapper.find('[data-testid="operation-compliance-0"]').exists()).toBe(false)
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
-    selector.vm.$emit('update:modelValue', 'breached')
-    expect((wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[])[0].compliance_status).toBe('breached')
   })
 
   it('用统一业务分区完整包裹操作事实和买卖方向组', () => {
@@ -383,10 +380,13 @@ describe('TradeOperationEditor', () => {
     await wrapper.get('button[aria-label="添加买入操作"]').trigger('click')
     const created = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[]
     expect(created[0]).toMatchObject({ stock_rule_id: 'stock-1', action_rule_id: 'buy-1', side: 'buy' })
+    expect(created[0].event_id).toBeTruthy()
+    expect(created[0]).not.toHaveProperty('compliance_status')
     await wrapper.setProps({ modelValue: [{ ...created[0], stock_code: '000001.SZ', stock_name_snapshot: '平安银行' }] })
     expect(wrapper.get('[data-testid="operation-card-toggle"]').attributes('aria-expanded')).toBe('true')
     expect(wrapper.findComponent({ name: 'StockOptionSelect' }).props('tradeDate')).toBe('2026-08-22')
-    expect(wrapper.findComponent({ name: 'ElSegmented' }).exists()).toBe(false)
+    expect(wrapper.get('[data-testid="operation-action-check-section"]').text()).toContain('买卖规则核对')
+    expect(wrapper.get('[data-testid="operation-context-section"]').text()).not.toContain('履约状态')
     expect(wrapper.get('[data-testid="operation-card-editor"]').text()).toContain('买入规则')
     expect(wrapper.get('[data-testid="operation-context-section"]').text()).toContain('操作依据')
     expect(wrapper.get('[data-testid="operation-trade-section"]').text()).toContain('成交明细')
@@ -402,29 +402,6 @@ describe('TradeOperationEditor', () => {
     await wrapper.get('button[aria-label="添加买入操作"]').trigger('click')
     const created = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[]
     expect(created[0].action_rule_id).toBe('')
-  })
-
-  it('部分履约时逐笔选择状态并在折叠卡展示结果', async () => {
-    const operation = {
-      client_key: 'partial-operation', stock_code: '000001.SZ', stock_name_snapshot: '平安银行',
-      side: 'buy' as const, stock_rule_id: 'stock-1', action_rule_id: 'buy-1',
-      price: null, quantity: null, amount: null, fee: null, operated_at: null,
-      note: null, compliance_status: null, display_order: 1,
-    }
-    const wrapper = mount(TradeOperationEditor, {
-      props: { modelValue: [operation], version, tradeDate: '2026-08-22', showCompliance: true },
-      global: { plugins: [ElementPlus], directives: { permission: {} }, stubs: { StockOptionSelect: true } },
-    })
-
-    expect(wrapper.text()).toContain('履约状态未选择')
-    await wrapper.get('[data-testid="operation-card-toggle"]').trigger('click')
-    wrapper.findComponent({ name: 'ElSegmented' }).vm.$emit('update:modelValue', 'complied')
-    await flushPromises()
-    const changed = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[]
-    expect(changed[0].compliance_status).toBe('complied')
-    await wrapper.setProps({ modelValue: changed })
-    expect(wrapper.text()).toContain('已履约')
-    expect(wrapper.text()).not.toContain('履约状态未选择')
   })
 
   it('成交事实保持十进制字符串并以定点价量计算提示', async () => {

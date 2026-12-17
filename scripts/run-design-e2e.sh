@@ -23,21 +23,7 @@ if [[ -n "${E2E_API_URL:-}" && "${E2E_API_URL}" != "http://127.0.0.1:8000/api" ]
   exit 1
 fi
 
-status_before="$(./start.sh status 2>&1 || true)"
-was_running=0
-owns_backend=0
-runtime_snapshot=""
 pg_fingerprint=""
-if [[ "$status_before" == *"运行中"* ]]; then
-  was_running=1
-  "$PROJECT_ROOT/start.sh" assert-idle
-  runtime_snapshot="$(mktemp "${TMPDIR:-/tmp}/ai-stocks-design-runtime.XXXXXX")"
-  rm -f "$runtime_snapshot"
-  if ! "$PROJECT_ROOT/start.sh" snapshot-runtime "$runtime_snapshot"; then
-    echo "现有后端缺少可信运行档案；请先用 ./start.sh restart 受控重启后再执行设计验收" >&2
-    exit 1
-  fi
-fi
 
 read_pg_fingerprint() {
   local body
@@ -80,36 +66,13 @@ cleanup_backtest_fixture() {
     AI_STOCKS_ENV="$AI_STOCKS_ENV" \
     AI_STOCKS_E2E_WRITE=1 \
     "$PROJECT_ROOT/start.sh" e2e-backtest-run cleanup \
-      --expected-pg-fingerprint "$pg_fingerprint"
-  rm -f "${TMPDIR:-/tmp}/ai-stocks-e2e-backtest-seed.json"
+      --expected-pg-fingerprint "$pg_fingerprint" || return $?
+  rm -f "${TMPDIR:-/tmp}/ai-stocks-e2e-backtest-seed.json" || return $?
   rm -f "${TMPDIR:-/tmp}/ai-stocks-e2e-backtest-seed.lock"
 }
 
-restore_runtime() {
-  local original_exit="$?"
-  local cleanup_exit=0
-  local restore_exit=0
-  trap - EXIT
-  set +e
-  if [[ "$owns_backend" == "1" ]]; then
-    "$PROJECT_ROOT/start.sh" stop --force
-    cleanup_backtest_fixture || cleanup_exit=$?
-    if [[ "$was_running" == "1" ]]; then
-      "$PROJECT_ROOT/start.sh" restore-runtime "$runtime_snapshot" || restore_exit=$?
-    fi
-  fi
-  if [[ -n "$runtime_snapshot" ]]; then
-    rm -f "$runtime_snapshot"
-  fi
-  if [[ "$original_exit" != "0" ]]; then
-    exit "$original_exit"
-  fi
-  if [[ "$cleanup_exit" != "0" || "$restore_exit" != "0" ]]; then
-    exit 1
-  fi
-  exit 0
-}
-trap restore_runtime EXIT
+capture_e2e_backend design
+trap 'finish_e2e_backend cleanup_backtest_fixture' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

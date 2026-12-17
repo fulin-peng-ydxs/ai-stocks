@@ -15,7 +15,7 @@
 - DuckDB 原表不动（保留只读副本兜底）；不可逆点：上线后 PG 产生新数据即无法简单回退。
 
 校验（T3 要求）：
-- dry-run：逐表校验「DuckDB 源列经归属变换后 ⊆ PG 目标列」（字段映射），并报告源行数；不写。
+- dry-run：逐表校验「DuckDB 源列经归属变换后 ⊆ PG 目标列」（字段映射），并报告源行数。会初始化 PG 结构与基础数据，不搬迁用户资产。
 - apply：用实际写入行数(rowcount)统计，迁后核对「PG default 租户行数 == DuckDB 源行数」+ 归属列非空。
 
 入口：migrate_rbac(dry_run=True) 预演；dry_run=False 实迁。

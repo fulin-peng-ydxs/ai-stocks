@@ -259,6 +259,8 @@ export interface QualityIssue {
 }
 export interface QualitySummaryItem { issue_type: string; n: number }
 export interface DataQuality {
+  /** 批量作用域内的待处理总数，不受展示状态和分页影响。 */
+  batch_open_count: number
   summary: QualitySummaryItem[]
   total: number
   page: number

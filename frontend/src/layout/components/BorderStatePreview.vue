@@ -4,7 +4,7 @@ import AppControlRow from '@/components/AppControlRow.vue'
 import AppIconButton from '@/components/AppIconButton.vue'
 import AppCloseButton from '@/components/AppCloseButton.vue'
 import type { ControlRowSize } from '@/components/controlRowSizing'
-import { Refresh } from '@element-plus/icons-vue'
+import { ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { ref } from 'vue'
 import { APP_BOTTOM_FLOATING_FALLBACKS, APP_BOTTOM_FLOATING_PLACEMENT } from '@/utils/floatingPlacement'
 import AppDatePicker from '@/components/AppDatePicker.vue'
@@ -114,8 +114,8 @@ const previewRows = [{ name: '共享字阶与表格行操作', description: '较
       <el-button :class="{ 'is-active': commandPressed }" text :disabled="disabled" :loading="commandLoading">文字命令样板</el-button>
       <el-button :class="{ 'is-active': commandPressed }" text type="info" :disabled="disabled" :loading="commandLoading">info 文字样板</el-button>
       <el-button :class="{ 'is-active': commandPressed }" text bg :disabled="disabled" :loading="commandLoading">带底文字样板</el-button>
-      <el-button :class="{ 'is-active': commandPressed }" data-button-kind="navigation" link :disabled="disabled" :loading="commandLoading">导航链接样板</el-button>
-      <el-button :class="{ 'is-active': commandPressed }" data-button-kind="navigation" link type="info" :disabled="disabled" :loading="commandLoading">info 导航链接样板</el-button>
+      <el-button data-navigation="page" :class="{ 'is-active': commandPressed }" data-button-kind="navigation" link :disabled="disabled" :loading="commandLoading">导航链接样板<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
+      <el-button data-navigation="page" :class="{ 'is-active': commandPressed }" data-button-kind="navigation" link type="info" :disabled="disabled" :loading="commandLoading">info 导航链接样板<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
       <el-button :class="{ 'is-active': commandPressed }" text bg type="danger" :disabled="disabled" :loading="commandLoading">危险命令样板</el-button>
       <el-button :class="{ 'is-active': commandPressed }" type="info" :disabled="disabled" :loading="commandLoading">中性有框样板</el-button>
       <AppIconButton :class="{ 'is-active': commandPressed }" label="无框图标样板" :disabled="disabled" :loading="commandLoading"><Refresh /></AppIconButton>

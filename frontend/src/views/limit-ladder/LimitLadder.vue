@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowRight } from '@element-plus/icons-vue'
 import { formatNumber } from '@/utils/numberFormat'
 import { formatPercent } from '@/utils/marketValue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
@@ -279,12 +280,12 @@ function resetFilters(): void {
             <span>{{ unavailableDescription }}</span>
           </div>
           <template v-if="result?.business_code !== 'NOT_TRADING_DAY'" #extra>
-            <el-button
+            <el-button data-navigation="page"
               v-if="coverageBlocked && canManageData"
               type="primary"
               plain
               @click="$emit('openIngest')"
-            >去补采行情</el-button>
+            >去补采行情<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             <el-button type="primary" @click="$emit('retry')">{{ retryText }}</el-button>
           </template>
         </AppStateBlock>

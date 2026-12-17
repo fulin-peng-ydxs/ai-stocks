@@ -1,4 +1,4 @@
-"""DuckDB 建表 DDL（SDD §4 数据库设计）。
+"""DuckDB 建表 DDL。
 
 约定：
 - 日期统一 DATE；金额单位元；价格存**不复权**原值 + adj_factor，复权价在指标层按需算。
@@ -19,7 +19,7 @@ from backend.storage.duckdb_client import DuckDBClient, get_client
 log = get_logger("storage.ddl")
 
 
-# ── 基础数据表（SDD §4.1）──────────────────────────────────────
+# ── 基础数据表──────────────────────────────────────
 
 # 股票基础信息：ST/股本时变，此处存最新值；时变 ST/股本见 stock_st_status_daily/stock_share_capital_daily
 DDL_STOCK_BASIC = """
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS trade_calendar (
 );
 """
 
-# ── 运维表（SDD §4.6）──────────────────────────────────────────
+# ── 运维表──────────────────────────────────────────
 
 # 数据更新日志（每次采集留痕，支持断点续跑）
 DDL_DATA_UPDATE_LOG = """
@@ -340,7 +340,7 @@ M2_TABLES: dict[str, str] = {
     "indicator_def": DDL_INDICATOR_DEF,
 }
 
-# ── 筛选 / 评分 / 结果表（M3，SDD §4.3/4.4）──────────────────────
+# ── 筛选 / 评分 / 结果表──────────────────────
 # JSON 字段统一以 VARCHAR 存 JSON 字符串（Python json.dumps/loads），不依赖 DuckDB JSON 扩展。
 
 DDL_SCREEN_PROFILE = """
@@ -356,7 +356,7 @@ CREATE TABLE IF NOT EXISTS screen_profile (
 );
 """
 
-# 评分规则方案（v2.0 §7）：技术指标 + 权重(总和100%) + 每指标阈值打分方式(bool/band/linear)。
+# 评分规则方案：技术指标 + 权重(总和100%) + 每指标阈值打分方式(bool/band/linear)。
 # 取代 v1.0 固定 6 维 score_model。
 DDL_SCORE_PROFILE = """
 CREATE TABLE IF NOT EXISTS score_profile (
@@ -412,7 +412,7 @@ CREATE TABLE IF NOT EXISTS score_result (
 );
 """
 
-# 买卖指标方案（v2.0 §6，M2.3）：买入条件 + 卖出条件（指标组合）+ 可选兜底，买卖成对存一条。
+# 买卖指标方案：买入条件 + 卖出条件（指标组合）+ 可选兜底，买卖成对存一条。
 DDL_TRADE_PROFILE = """
 CREATE TABLE IF NOT EXISTS trade_profile (
     id          VARCHAR PRIMARY KEY,
@@ -489,7 +489,7 @@ M3_TABLES: dict[str, str] = {
     "stock_group_member": DDL_STOCK_GROUP_MEMBER,
 }
 
-# ── 可配置布局系统（agent-works/configurable-layout-system M4）──────────────
+# ── 可配置布局系统（agent-works/configurable-layout-system/frontend-layout.md）──────────────
 # 布局配置独立于 app_config：预设、页面层、用户层分表存储，config 为 JSON 字符串。
 DDL_LAYOUT_PRESET = """
 CREATE TABLE IF NOT EXISTS layout_preset (
@@ -546,7 +546,7 @@ M4_TABLES: dict[str, str] = {
     "layout_field_policy": DDL_LAYOUT_FIELD_POLICY,
 }
 
-# ── 回测结果表（M5，SDD §4.5）──────────────────────────────────
+# ── 回测结果表──────────────────────────────────
 # JSON 字段统一以 VARCHAR 存 JSON 字符串。
 
 # 回测任务：一次 run = 一个方案/模型在一段区间的回测
@@ -642,7 +642,7 @@ M5_TABLES: dict[str, str] = {
     "backtest_metrics": DDL_BACKTEST_METRICS,
 }
 
-# ── M2.6 数据管理闭环 + 评分快照（SDD §10/§10.1）────────────────
+# ── M2.6 数据管理闭环 + 评分快照────────────────
 # 异步任务：更新/补数/重算/体检，后台线程执行，前端轮询进度
 DDL_ASYNC_TASK = """
 CREATE TABLE IF NOT EXISTS async_task (
@@ -667,7 +667,7 @@ CREATE TABLE IF NOT EXISTS async_task (
 );
 """
 
-# 评分快照明细：按 日期+方案+版本+code 物化（惰性，§10.1）
+# 评分快照明细：按 日期+方案+版本+code 物化（惰性）
 DDL_SCORE_SNAPSHOT = """
 CREATE TABLE IF NOT EXISTS score_snapshot (
     trade_date      DATE,
@@ -820,7 +820,7 @@ M28_TABLES: dict[str, str] = {
     "scheduled_trigger_event": DDL_SCHEDULED_TRIGGER_EVENT,
 }
 
-# ── 盘感训练（agent-works/market-sense-training/）────────────────
+# ── 盘感训练（agent-works/architecture/market-sense-training.md）────────────────
 # 手动交易训练：盲测 + 逐日揭示 + T+1 真实撮合。一局 = N 回合，每回合 = 一只随机股
 # + 区间内随机起点 + 连续 window_days 个交易日窗口。回合内独立资金账户。
 # 价格口径（防失真）：回合内统一以 start_date 的 adj_factor_clean 为基准（base_factor）做前复权，
@@ -908,8 +908,8 @@ M_TRAINING_TABLES: dict[str, str] = {
     "training_trade": DDL_TRAINING_TRADE,
 }
 
-# ── 板块概念数据（agent-works/concept-industry-board/，R1-R6）──────────────
-# 同花顺板块四块数据（字典/成分/指数/资金流），字段契约按需求 §6.1。
+# ── 板块概念数据（agent-works/architecture/board-collection.md，R1-R6）──────────────
+# 同花顺板块四块数据（字典/成分/指数/资金流），字段定义见下方 DDL。
 DDL_BOARD_DICT = """
 CREATE TABLE IF NOT EXISTS board_dict (
     board_code VARCHAR PRIMARY KEY,        -- 同花顺路径 code（概念 30xxxx / 行业 88xxxx），取数/跳转统一用它
@@ -1023,7 +1023,7 @@ M_STOCK_BOARD_CORRELATION_TABLES: dict[str, str] = {
     "stock_board_correlation_state": DDL_STOCK_BOARD_CORRELATION_STATE,
 }
 
-# ── 连板天梯领域事实（agent-works/limit-up-ladder/，T2）──────────────
+# ── 连板天梯领域事实（agent-works/architecture/limit-ladder.md，T2）──────────────
 
 DDL_STOCK_ST_STATUS_DAILY = """
 CREATE TABLE IF NOT EXISTS stock_st_status_daily (

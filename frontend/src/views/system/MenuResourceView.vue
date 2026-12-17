@@ -7,7 +7,7 @@ import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 // 菜单与功能管理页（多租户 RBAC stage3·T13，R12+R13）。承接 menu-resource-management.html。
 // master-detail：左 AppReorderTree 菜单树 + 右 菜单属性表单(含 IconPicker) + 功能点子表。
 // 菜单是平台级全局唯一源，SideMenu 消费它 + 按角色权限过滤（T15）；功能点是角色授权最小资源单位。
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import AppDataTable from '@/components/AppDataTable.vue'
@@ -890,7 +890,7 @@ const menuPageTitle = useMenuPageTitle()
   border-bottom: none;
 }
 .mr-section h4 { margin: 0 0 12px; font-size: var(--app-font-size-table); color: var(--el-text-color-secondary); font-weight: var(--app-font-weight-section);
-  display: inline-flex; align-items: center; }
+  display: inline-flex; align-items: center; gap: var(--app-space-control-gap); }
 .mr-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--app-space-3) var(--app-space-5); }
 .mr-field { display: flex; align-items: center; gap: var(--app-space-2); }
 .mr-field label { width: 54px; text-align: right; color: var(--el-text-color-regular); font-size: var(--app-font-size-table); flex: none; }

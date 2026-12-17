@@ -2,8 +2,6 @@
 
 本文说明原子指标的分类、定义仓库、参数归一、计算和治理机制，供筛选、评分、买卖方案与回测共同使用。
 
-参考：[方案配置](config-definitions.md) · [选股与榜单](screening-and-board.md) · [回测](backtest.md) · [设计规范](../../DESIGN.md)。
-
 ## 定义边界
 
 技术指标是筛选、评分、买卖方案和回测共同引用的原子计算定义。定义保存在 DuckDB
@@ -62,7 +60,7 @@ key 须以英文字母开头，其余字符只允许英文、数字或下划线�
 
 方案中的指标引用可带 `enabled`。历史记录缺省视为启用；评分权重只统计启用项，筛选和买卖条件在执行前递归裁剪停用叶子与空分组，禁止用固定真/假替代，以免改变 AND、OR、NOT 语义。保存、试算、快照、回测必须消费同一口径，至少保留一个有效计算项。
 
-## 当前通用指标
+## 基础指标的点时口径
 
 - `close`：当日未复权收盘价，作为“股价”基础字段供绝对价格区间筛选和评分使用。
 - `total_mv/float_mv`：指定交易日的总市值/流通市值，作为可直接参与筛选和评分的基础字段；
@@ -73,8 +71,6 @@ key 须以英文字母开头，其余字符只允许英文、数字或下划线�
 - `range_amplitude_pct`：`(HHV(H,N) / LLV(L,N) - 1) × 100`。一年区间振幅使用 `N=240`。
 - `ma/new_high/vol_break/platform_break/ma_up/above_ma`：承载对应固定周期历史 key 的通用定义。
 
-定义表结构调整由 `backend/storage/ddl.py` 幂等执行，SQL 审计副本见
-`agent-works/technical-indicator-governance/indicator-definition-layer-migration.sql`。新增或修改字段后必须执行
-`python -m backend.cli verify-catalog`。
+定义表结构变更遵循[数据库接入流程](../platform/database-lifecycle.md#接入扩展与变更影响)。目录核验 `python -m backend.cli verify-catalog` 须满足[独立 CLI 前提](../../AGENTS.md#独立-cli)。
 
 股本/市值实际值变更登记 `stock_share_capital_daily` 的更新日志，纳入指标缓存和评分快照的输入修订指纹；幂等采集不更新版本。四字段从逐日表读取，不在指标引擎中反算股本。

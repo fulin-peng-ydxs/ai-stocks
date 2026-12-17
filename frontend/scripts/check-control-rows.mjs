@@ -5,6 +5,7 @@ import { parse as parseVue } from 'vue/compiler-sfc'
 import { baseParse } from '@vue/compiler-dom'
 import postcss from 'postcss'
 import ts from 'typescript'
+import { auditInlineAlignment, inlineRules } from './check-inline-alignment.mjs'
 import { scriptAst, walkScript } from './design-source.mjs'
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -72,6 +73,8 @@ function compensatesSpacing(property, value) {
 /** 与构建共用控件尺寸和分段几何门禁；紧凑例外按表格/附属动作角色识别，不按页面放行。 */
 export function auditControlRows(sources) {
   const violations = []
+  const globalRules = sources.filter(item => item.file.endsWith('.css'))
+    .flatMap(({ file, source }) => inlineRules(source, file))
   for (const { file, source } of sources) {
     const report = (line, message) => violations.push(`${file}:${line} ${message}`)
     const rowClasses = new Set(['app-control-row', 'app-tab-toolbar', 'app-advanced-search'])
@@ -192,7 +195,11 @@ export function auditControlRows(sources) {
         inspect(child, inRow || !!slotOwnsRow, inField && !['actions', 'header-actions', 'tail'].includes(slot?.arg?.content), compactRole, inFormItem)
       })
     }
-    if (template) baseParse(template.content).children.forEach(node => inspect(node))
+    if (template) {
+      const tree = baseParse(template.content)
+      tree.children.forEach(node => inspect(node))
+      auditInlineAlignment(tree, styles, globalRules, file, (line, message) => report(template.loc.start.line + line - 1, message))
+    }
     for (const style of styles) {
       if (file === 'components/PageSegmented.vue') continue
       postcss.parse(style.content).walkRules(rule => {
@@ -261,5 +268,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (violations.length) {
     console.error(violations.join('\n'))
     process.exitCode = 1
-  } else console.log('控件共同尺寸与分段宽度检查通过')
+  } else console.log('同行间距与对齐、控件共同尺寸与分段宽度检查通过')
 }

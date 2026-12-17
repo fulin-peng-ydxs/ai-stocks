@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { ArrowRight } from '@element-plus/icons-vue'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
 import AppFormHelp from '@/components/AppFormHelp.vue'
 import AppSelect from '@/components/AppSelect.vue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import AppDialog from '@/components/AppDialog.vue'
 import TradeDatePicker from '@/components/TradeDatePicker.vue'
@@ -48,19 +49,32 @@ const addTargetGid = ref('')
 const addDate = ref('')
 const adding = ref(false)
 
+const removing = ref(false)
+const busy = computed(() => creating.value || adding.value || removing.value)
+const canAssign = computed(() => !busy.value && props.mode === 'assign' && selected.value.length > 0)
+const canAdd = computed(() => canAssign.value && props.groups.length > 0)
+const canSubmitAdd = computed(() => addVisible.value && canAdd.value
+  && props.groups.some(group => group.id === addTargetGid.value))
+const canSubmitCreate = computed(() => createVisible.value && canAssign.value && !!createForm.value.name.trim())
+const canRemove = computed(() => !busy.value && props.mode === 'remove'
+  && !!props.activeGroupId && selected.value.length > 0)
+
 function openCreate(): void {
-  if (!selected.value.length) return
+  if (!canAssign.value) return
   createForm.value = {
     name: '', group_date: props.defaultDate, description: '', color: DEFAULT_STOCK_GROUP_COLOR,
   }
   createVisible.value = true
 }
 
+function clearSubmitted(codes: string[]) {
+  const submitted = new Set(codes)
+  selected.value = selected.value.filter(item => !submitted.has(item.code))
+}
+
 async function submitCreate(): Promise<void> {
-  if (!createForm.value.name.trim()) {
-    ElMessage.warning('请输入分组名')
-    return
-  }
+  if (!canSubmitCreate.value) return
+  const codes = selected.value.map(item => item.code)
   creating.value = true
   try {
     const result = await createGroup({
@@ -68,11 +82,11 @@ async function submitCreate(): Promise<void> {
       group_date: createForm.value.group_date || undefined,
       description: createForm.value.description,
       color: createForm.value.color,
-      codes: selected.value.map((item) => item.code),
+      codes,
     })
-    ElMessage.success(`已创建分组（${selected.value.length} 只）`)
+    ElMessage.success(`已创建分组（${codes.length} 只）`)
     createVisible.value = false
-    selected.value = []
+    clearSubmitted(codes)
     emit('changed', result.id, 'create')
   } finally {
     creating.value = false
@@ -80,28 +94,26 @@ async function submitCreate(): Promise<void> {
 }
 
 function openAdd(): void {
-  if (!selected.value.length) return
+  if (!canAdd.value) return
   addTargetGid.value = props.groups[0]?.id ?? ''
   addDate.value = props.defaultDate
   addVisible.value = true
 }
 
 async function submitAdd(): Promise<void> {
-  if (!addTargetGid.value) {
-    ElMessage.warning('请选择目标分组')
-    return
-  }
+  if (!canSubmitAdd.value) return
+  const target = addTargetGid.value
+  const codes = selected.value.map(item => item.code)
   adding.value = true
   try {
     const result = await addMembers(
-      addTargetGid.value,
-      selected.value.map((item) => item.code),
+      target,
+      codes,
       addDate.value || undefined,
     )
     ElMessage.success(`已加入 ${result.added} 只`)
-    const target = addTargetGid.value
     addVisible.value = false
-    selected.value = []
+    clearSubmitted(codes)
     emit('changed', target, 'add')
   } finally {
     adding.value = false
@@ -109,13 +121,20 @@ async function submitAdd(): Promise<void> {
 }
 
 async function removeFromGroup(): Promise<void> {
-  if (!props.activeGroupId || !selected.value.length) return
-  const count = selected.value.length
-  await removeMembers(props.activeGroupId, selected.value.map((item) => item.code))
-  ElMessage.success(`已移出 ${formatNumber(count, 'count')} 只`)
+  if (!canRemove.value) return
   const target = props.activeGroupId
-  selected.value = []
-  emit('changed', target, 'remove')
+  const codes = selected.value.map(item => item.code)
+  removing.value = true
+  try {
+    await removeMembers(target, codes)
+    ElMessage.success(`已移出 ${formatNumber(codes.length, 'count')} 只`)
+    if (props.activeGroupId === target) {
+      clearSubmitted(codes)
+      emit('changed', target, 'remove')
+    }
+  } finally {
+    removing.value = false
+  }
 }
 </script>
 
@@ -129,7 +148,7 @@ async function removeFromGroup(): Promise<void> {
             v-for="item in selected.slice(0, 30)"
             :key="item.code"
             size="small"
-            closable
+            :closable="!busy"
             @close="selected = selected.filter((entry) => entry.code !== item.code)"
           >
             {{ item.name || item.code }}
@@ -138,19 +157,19 @@ async function removeFromGroup(): Promise<void> {
         </AppScrollArea>
       </div>
       <AppControlRow class="stock-batch-ops">
-        <el-button @click="emit('view')">逐个查看</el-button>
+        <el-button data-navigation="page" @click="emit('view')">逐个查看<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
         <el-button
           v-if="mode === 'remove'"
           v-permission="'stock-group:member-update'"
           type="danger"
           plain
-          @click="removeFromGroup"
+          :loading="removing" :disabled="!canRemove" @click="removeFromGroup"
         >从本组移出</el-button>
         <template v-else>
-          <el-button v-permission="'stock-group:create'" @click="openCreate">存为新分组</el-button>
-          <el-button v-permission="'stock-group:member-update'" @click="openAdd">加入已有分组</el-button>
+          <el-button v-permission="'stock-group:create'" :disabled="!canAssign" @click="openCreate">存为新分组</el-button>
+          <el-button v-permission="'stock-group:member-update'" :disabled="!canAdd" @click="openAdd">加入已有分组</el-button>
         </template>
-        <el-button size="small" text @click="selected = []">清空</el-button>
+        <el-button size="small" text :disabled="busy" @click="selected = []">清空</el-button>
       </AppControlRow>
     </div>
   </el-card>
@@ -177,7 +196,7 @@ async function removeFromGroup(): Promise<void> {
     </div>
     <template #footer>
       <el-button @click="createVisible = false">取消</el-button>
-      <el-button v-permission="'stock-group:create'" type="primary" :loading="creating" @click="submitCreate">创建</el-button>
+      <el-button v-permission="'stock-group:create'" type="primary" :loading="creating" :disabled="!canSubmitCreate" @click="submitCreate">创建</el-button>
     </template>
   </AppDialog>
 
@@ -200,7 +219,7 @@ async function removeFromGroup(): Promise<void> {
     <div class="stock-batch-codes">将加入 {{ formatNumber(selected.length, 'count') }} 只（已在组内的保留原加入日期）</div>
     <template #footer>
       <el-button @click="addVisible = false">取消</el-button>
-      <el-button v-permission="'stock-group:member-update'" type="primary" :loading="adding" @click="submitAdd">加入</el-button>
+      <el-button v-permission="'stock-group:member-update'" type="primary" :loading="adding" :disabled="!canSubmitAdd" @click="submitAdd">加入</el-button>
     </template>
   </AppDialog>
 </template>

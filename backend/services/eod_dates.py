@@ -51,6 +51,19 @@ def is_open_day(client, day: date) -> bool:
     raise DataSourceError(f"交易日历未覆盖{day}，无法确认EOD采集日期")
 
 
+def has_open_days(client, start: date, end: date) -> bool:
+    """只有已覆盖且全程无开市记录的区间才能豁免空行情。"""
+    if start == end:
+        return is_open_day(client, start)
+    if not client.query_df(
+        "SELECT 1 FROM trade_calendar WHERE is_open AND trade_date BETWEEN ? AND ? LIMIT 1",
+        [start, end],
+    ).empty:
+        return True
+    # 仅含开市日的日历也可通过首尾边界确认覆盖。任一端未知时保留异常。
+    return is_open_day(client, start) or is_open_day(client, end)
+
+
 def latest_open_day(client, through: date) -> date:
     """从已入库日历选择开市日，缺少事实时明确失败。"""
     value = client.query_df(

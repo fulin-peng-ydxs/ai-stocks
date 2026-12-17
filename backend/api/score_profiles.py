@@ -1,4 +1,4 @@
-"""评分规则方案 API（v2.0 §7）——CRUD + 版本 + 按方案试算榜单。"""
+"""评分规则方案 API——CRUD + 版本 + 按方案试算榜单。"""
 
 from __future__ import annotations
 
@@ -192,7 +192,7 @@ def run_score_profile(body: dict) -> ApiResponse:
     """按评分方案的 ST 母集对某交易日全市场打分排序，返回 Top N。
 
     body: {profile_id | items+grade_thresholds, run_date?, top?}
-    - 已保存方案(profile_id)：走**评分快照层**（§10.1，命中即用/失效重算），与各评分入口同一缓存口径。
+    - 已保存方案(profile_id)：走**评分快照层**（命中即用/失效重算），与各评分入口同一缓存口径。
     - 未保存方案(inline items)：无版本可缓存，当场实时算（配置页编辑试算）。
     """
     from backend.scoring.snapshot import ScoreSnapshotRepo, score_day

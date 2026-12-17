@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useRowCommands } from '@/composables/useCommandGuard'
+import { hasPermission } from '@/utils/permission'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
 import AppTableCard from '@/components/AppTableCard.vue'
@@ -9,7 +12,7 @@ import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 import AppTableColumn from '@/components/AppTableColumn.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/constants/pagination'
 import AppSearchInput from '@/components/AppSearchInput.vue'
@@ -215,6 +218,7 @@ async function load() {
       sort_order: sortOrder.value,
     })
     if (!userListRequest.isCurrent(requestId)) return
+    minPasswordLength.value = res.min_password_len ?? 8
     list.value = res.items
     total.value = res.total
   } catch {
@@ -347,39 +351,66 @@ async function save() {
 }
 
 // ── 重置密码弹窗 ──
+const minPasswordLength = ref(8)
+const passwordHint = computed(() => `至少 ${minPasswordLength.value} 位，含字母与数字`)
+function passwordError(value: string) {
+  if (Array.from(value).length < minPasswordLength.value) return passwordHint.value
+  return /\p{L}/u.test(value) && /\p{Nd}/u.test(value) ? '' : '密码需同时包含字母和数字'
+}
 const resetVisible = ref(false)
 const resetTarget = ref<AdminUser | null>(null)
 const resetForm = ref<{ pwd: string; confirm: string }>({ pwd: '', confirm: '' })
-const resetting = ref(false)
+const resetting = computed(() => !!resetTarget.value && commands.active(resetTarget.value, 'reset'))
 function openReset(row: AdminUser) {
-  if (isTenantAdminBlocked(row)) return
+  if (!commands.can(row, 'reset')) return
   resetTarget.value = row
   resetForm.value = { pwd: '', confirm: '' }
   resetVisible.value = true
 }
+const canResetPassword = computed(() => resetVisible.value && resetTarget.value
+  && commands.can(resetTarget.value, 'reset')
+  && !passwordError(resetForm.value.pwd) && resetForm.value.pwd === resetForm.value.confirm)
 async function confirmReset() {
-  if (!resetTarget.value) return
-  if (!resetForm.value.pwd) { ElMessage.warning('请填写新密码'); return }
-  if (resetForm.value.pwd !== resetForm.value.confirm) { ElMessage.warning('两次输入的密码不一致'); return }
-  resetting.value = true
-  try {
-    await resetUserPassword(resetTarget.value.id, resetForm.value.pwd)
-    ElMessage.success('密码已重置，该用户需重新登录')
-    resetVisible.value = false
-  } catch { /* 强度不足等由拦截器弹出 */ } finally { resetting.value = false }
+  if (!resetTarget.value || !canResetPassword.value) return
+  const target = resetTarget.value
+  await commands.run(target, 'reset', async () => {
+    try {
+      await resetUserPassword(target.id, resetForm.value.pwd)
+      ElMessage.success('密码已重置，该用户需重新登录')
+      resetVisible.value = false
+    } catch { /* 拦截器弹错，保留输入 */ }
+  })
 }
 
 // ── 行内启停 / 删除 ──
-async function changeStatus(row: AdminUser, status: string, verb: string) {
-  try {
-    if (status !== 'active') {
-      await ElMessageBox.confirm(`确认${verb}用户「${row.account}」？${verb}后该用户将立即无法访问。`,
-        verb, { confirmButtonType: 'danger', type: 'warning' })
+const confirmation = useScopedConfirmation()
+const commands = useRowCommands<AdminUser>(
+  row => !loading.value && !loadError.value && !saving.value && list.value.includes(row),
+  (row, action) => {
+    if (isTenantAdminBlocked(row)) return false
+    const permission = action === 'reset' ? 'user:reset-password' : action === 'delete' ? 'user:delete' : 'user:disable'
+    if (!hasPermission(auth.role, auth.permissions, permission)) return false
+    switch (action) {
+      case 'reset': return true
+      case 'delete': return !isSelfUser(row)
+      case 'disable': return !isSelfUser(row) && row.status === 'active'
+      case 'enable': return row.status === 'disabled'
+      case 'unlock': return row.status === 'locked'
+      default: return false
     }
-    await setUserStatus(row.id, status)
-    ElMessage.success(`已${verb}`)
-    await load()
-  } catch (e) { if (e === 'cancel') return /* 其余错误由拦截器弹出 */ }
+  },
+)
+async function changeStatus(row: AdminUser, action: 'disable' | 'enable' | 'unlock') {
+  const verb = { disable: '禁用', enable: '启用', unlock: '解锁' }[action]
+  await commands.run(row, action, async () => {
+    try {
+      await setUserStatus(row.id, action === 'disable' ? 'disabled' : 'active')
+      ElMessage.success(`已${verb}`)
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, action === 'disable' ? () => confirmation.confirm(
+    `确认禁用用户「${row.account}」？禁用后该用户将立即无法访问。`, verb,
+    { confirmButtonType: 'danger', type: 'warning' }) : undefined)
 }
 function isSelfUser(row: AdminUser): boolean {
   return row.id === auth.user?.id
@@ -388,13 +419,14 @@ function isTenantAdminBlocked(row: AdminUser): boolean {
   return !isSystem.value && !!row.roles?.includes('system')
 }
 async function removeUser(row: AdminUser) {
-  try {
-    await ElMessageBox.confirm(`确认删除用户「${row.account}」？该操作不可恢复。`, '删除用户',
-      { type: 'warning', confirmButtonText: '删除', confirmButtonType: 'danger' })
-    await deleteUser(row.id)
-    ElMessage.success('已删除')
-    await load()
-  } catch (e) { if (e === 'cancel') return }
+  await commands.run(row, 'delete', async () => {
+    try {
+      await deleteUser(row.id)
+      ElMessage.success('已删除')
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, () => confirmation.confirm(`确认删除用户「${row.account}」？该操作不可恢复。`, '删除用户',
+    { type: 'warning', confirmButtonText: '删除', confirmButtonType: 'danger' }))
 }
 
 function userRowActions(row: AdminUser): AppRowAction[] {
@@ -410,7 +442,7 @@ function userRowActions(row: AdminUser): AppRowAction[] {
       key: 'edit',
       label: '编辑',
       permission: 'user:update',
-      disabled: tenantAdminBlocked,
+      disabled: tenantAdminBlocked || commands.busy.value,
       tooltip: blockedTitle,
       onClick: () => openEdit(row),
     },
@@ -418,8 +450,9 @@ function userRowActions(row: AdminUser): AppRowAction[] {
       key: 'reset',
       label: '重置密码',
       permission: 'user:reset-password',
-      disabled: tenantAdminBlocked,
       tooltip: blockedTitle,
+      disabled: !commands.can(row, 'reset'),
+      loading: commands.active(row, 'reset'),
       onClick: () => openReset(row),
     },
     {
@@ -428,9 +461,10 @@ function userRowActions(row: AdminUser): AppRowAction[] {
       type: 'danger',
       permission: 'user:disable',
       visible: row.status === 'active',
-      disabled: self || tenantAdminBlocked,
       tooltip: blockedTitle,
-      onClick: () => changeStatus(row, 'disabled', '禁用'),
+      disabled: !commands.can(row, 'disable'),
+      loading: commands.active(row, 'disable'),
+      onClick: () => changeStatus(row, 'disable'),
     },
     {
       key: 'enable',
@@ -438,9 +472,10 @@ function userRowActions(row: AdminUser): AppRowAction[] {
       type: 'success',
       permission: 'user:disable',
       visible: row.status === 'disabled',
-      disabled: tenantAdminBlocked,
       tooltip: blockedTitle,
-      onClick: () => changeStatus(row, 'active', '启用'),
+      disabled: !commands.can(row, 'enable'),
+      loading: commands.active(row, 'enable'),
+      onClick: () => changeStatus(row, 'enable'),
     },
     {
       key: 'unlock',
@@ -448,18 +483,20 @@ function userRowActions(row: AdminUser): AppRowAction[] {
       type: 'success',
       permission: 'user:disable',
       visible: row.status === 'locked',
-      disabled: tenantAdminBlocked,
       tooltip: blockedTitle,
-      onClick: () => changeStatus(row, 'active', '解锁'),
+      disabled: !commands.can(row, 'unlock'),
+      loading: commands.active(row, 'unlock'),
+      onClick: () => changeStatus(row, 'unlock'),
     },
     {
       key: 'delete',
       label: '删除',
       type: 'danger',
       permission: 'user:delete',
-      disabled: self || tenantAdminBlocked,
       tooltip: blockedTitle,
       placement: 'more',
+      disabled: !commands.can(row, 'delete'),
+      loading: commands.active(row, 'delete'),
       onClick: () => removeUser(row),
     },
   ]
@@ -656,7 +693,7 @@ const menuPageTitle = useMenuPageTitle()
           </el-form-item>
           <el-form-item v-if="!isEdit" label="初始密码" required>
             <el-input v-model="form.password" type="password" show-password
-                      placeholder="≥8 位，含字母与数字" />
+                      :placeholder="passwordHint" />
           </el-form-item>
           <el-form-item label="邮箱">
             <el-input v-model="form.email" placeholder="选填" />
@@ -717,17 +754,18 @@ const menuPageTitle = useMenuPageTitle()
           <el-form-item label="账号">
             <span>{{ resetTarget?.account }}</span>
           </el-form-item>
-          <el-form-item label="新密码" required>
+          <el-form-item label="新密码" required :error="resetForm.pwd && passwordError(resetForm.pwd)">
             <el-input v-model="resetForm.pwd" type="password" show-password
-                      placeholder="≥8 位，含字母与数字" />
+                      :placeholder="passwordHint" />
           </el-form-item>
-          <el-form-item label="确认" required>
+          <el-form-item label="确认" required
+            :error="resetForm.confirm && resetForm.confirm !== resetForm.pwd ? '两次输入的密码不一致' : ''">
             <el-input v-model="resetForm.confirm" type="password" show-password placeholder="再次输入" />
           </el-form-item>
         </AppForm>
         <template #footer>
           <el-button @click="resetVisible = false">取消</el-button>
-          <el-button type="primary" :loading="resetting" @click="confirmReset">重置密码</el-button>
+          <el-button type="primary" :loading="resetting" :disabled="!canResetPassword" @click="confirmReset">重置密码</el-button>
         </template>
       </AppDialog>
 

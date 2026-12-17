@@ -1,4 +1,4 @@
-"""异步任务执行器（SDD §10，M2.6 + M2.8-B）——数据更新/补数/指定采集/重算/体检/修复后台跑。
+"""异步任务执行器——数据更新/补数/指定采集/重算/体检/修复后台跑。
 
 本地单用户：任务在守护线程里执行，复用 IngestionService / DataVerifier / DataIntegrityReport。
 DuckDB 单连接 + RLock 串行化 SQL，线程安全；长任务在 SQL 之间释放锁，不阻塞轻请求。
@@ -26,13 +26,18 @@ from typing import ClassVar
 from backend.common.exceptions import ConflictError
 from backend.common.logging import get_logger
 from backend.common.timeutil import shanghai_now_naive
-from backend.services.collection_quality import collection_summary
+from backend.services.collection_quality import collection_failed, collection_summary
 from backend.services.quality_repair_feedback import (
     ensure_repair_collection,
     readable_repair_reason,
     repair_failure_reason,
 )
 from backend.services.quality_repair_sources import repair_source_scope
+from backend.services.stock_ingest import (
+    normalize_ingest_concurrency,
+    normalize_stock_task_params,
+    stored_collection_params,
+)
 from backend.services.task_progress import TaskProgressScope
 from backend.storage.duckdb_client import get_client
 from backend.storage.task_runtime import (
@@ -412,16 +417,16 @@ class AsyncTaskService:
         if task_type == "intraday_ingest":
             from backend.services.intraday_contract import normalize_intraday_params
             params = normalize_intraday_params(params)
-        if task_type == "stock_ingest":
-            from backend.services.stock_ingest import normalize_stock_ingest_params
-
-            params = normalize_stock_ingest_params(params)
+        params = normalize_stock_task_params(task_type, params)
         if task_type == "board":
             from backend.services.board_ingest import (
                 normalize_board_date_range,
                 normalize_board_force_current_day,
+                normalize_board_scope,
             )
 
+            normalize_board_scope(params.get("codes"), params.get("limit"))
+            _concurrency(params)
             mode = str(params.get("mode") or "update")
             force_current_day = normalize_board_force_current_day(
                 mode, params.get("force_current_day"),
@@ -493,7 +498,9 @@ class AsyncTaskService:
             if isinstance(t.get("result"), dict) else None
         if t["status"] == "failed" and not checkpoint:
             raise ValueError("失败任务没有可用 checkpoint，请重新创建任务")
-        params = t.get("params") or {}
+        params = normalize_stock_task_params(
+            task_type, stored_collection_params(task_type, t.get("params") or {}),
+        )
         pending_message = "重试未完成项排队…" if t["status"] == "failed" else "继续任务排队…"
         storage_lock = (
             self.c.task_create_transaction()
@@ -851,14 +858,8 @@ def _mark_snapshots_stale() -> int:
 
 
 def _concurrency(params: dict) -> int | None:
-    """从 params 读「采集并发数」并钳到 1~16；缺省返回 None（落回全局默认并发）。
-
-    定时任务可按任务覆盖全局 datasource.update_concurrency；手动任务也能带此参数。
-    """
-    c = params.get("concurrency")
-    if c in (None, "", 0):
-        return None
-    return max(1, min(int(c), 16))
+    value = params.get("concurrency")
+    return None if value in (None, "") else normalize_ingest_concurrency(value)
 
 
 def _call_with_ctx(fn, *args, ctx: TaskContext, **kwargs):
@@ -881,8 +882,8 @@ def _h_update(params: dict, ctx: TaskContext) -> dict:
     res = IngestionService().update(codes=params.get("codes"), concurrency=_concurrency(params), ctx=ctx)
     if res.get("skipped"):
         return {"message": "主源当日数据未就绪，本次增量未执行", "ingest": res}
-    return {"message": f"更新{'部分完成' if res.get('stage_failures') or res.get('fail') else '完成'}：{collection_summary(res)}",
-            "ok": not (res.get("stage_failures") or res.get("fail")), "ingest": res}
+    return {"message": f"更新{'部分完成' if collection_failed(res) else '完成'}：{collection_summary(res)}",
+            "ok": not collection_failed(res), "ingest": res}
 
 
 def _h_backfill(params: dict, ctx: TaskContext) -> dict:
@@ -891,7 +892,7 @@ def _h_backfill(params: dict, ctx: TaskContext) -> dict:
     ctx.progress(0.1, "历史补数中（可能较久）…")
     res = IngestionService().backfill(codes=params.get("codes"), years=params.get("years"),
                                       concurrency=_concurrency(params), ctx=ctx)
-    failed = bool(res.get("fail") or res.get("stage_failures"))
+    failed = collection_failed(res)
     return {"message": f"补数{'部分完成' if failed else '完成'}：{collection_summary(res)}",
             "ok": not failed, "ingest": res}
 
@@ -911,7 +912,7 @@ def _h_ingest_date(params: dict, ctx: TaskContext) -> dict:
     ctx.progress(0.1, f"采集 {start}~{end} 行情…")
     res = IngestionService().ingest_date(start, end, codes=params.get("codes"),
                                          concurrency=_concurrency(params), ctx=ctx)
-    failed = bool(res.get("fail") or res.get("stage_failures"))
+    failed = collection_failed(res)
     return {"message": f"指定采集{'部分完成' if failed else '完成'}：{collection_summary(res)}",
             "ok": not failed, "ingest": res}
 
@@ -931,7 +932,7 @@ def _h_ingest_codes(params: dict, ctx: TaskContext) -> dict:
             "ingest": res,
         }
     return {"message": f"指定股票采集结果：{collection_summary(res)}",
-            "ok": not (res.get("stage_failures") or res.get("fail")), "ingest": res}
+            "ok": not collection_failed(res), "ingest": res}
 
 
 class _RepairCollectionContext:
@@ -1186,8 +1187,15 @@ def _h_stock_ingest(params: dict, ctx: TaskContext) -> dict:
     summary = collection_summary(result)
     message = f"{label}完成：{summary}"
     payload = {"message": message, "recipe": recipe, "ingest": result}
-    if fail or result.get("stage_failures"):
+    if collection_failed(result):
         payload["message"] = f"{label}部分完成（行情失败 {fail} 项，子阶段失败 {len(result.get('stage_failures', {}))} 项，可重试未完成项）"
+        missing = result.get("stage_failures", {}).get("stock_scope")
+        if missing:
+            examples = "、".join(missing["codes"][:5])
+            payload["message"] = (
+                f"{label}指定 {missing['requested']} 只，匹配 {missing['matched']} 只，"
+                f"未匹配 {missing['failed']} 只（{examples}）。请核对范围后重新创建任务"
+            )
         payload["ok"] = False
         ctx.log(payload["message"], "warn")
         return payload
@@ -1229,7 +1237,9 @@ def _h_rebuild_price_factors(params: dict, ctx: TaskContext) -> dict:
     if references and (references["errors"] or references["unmatched"]):
         return {"message": f"参考价核验未完成，保留原因子待重试：{references}", "ok": False, "references": references}
     res = ing.rebuild_price_factors(codes=codes, ctx=ctx)
-    return {"message": f"价格因子重算完成：{res}", "ok": not res.get("fail"), "rebuild": res, "references": references}
+    failed = collection_failed(res)
+    return {"message": f"价格因子重算{'存在失败项' if failed else '完成'}：{res}",
+            "ok": not failed, "rebuild": res, "references": references}
 
 
 def _h_verify(params: dict, ctx: TaskContext) -> dict:
@@ -2310,14 +2320,11 @@ def _h_board(params: dict, ctx: TaskContext) -> dict:
     from backend.services.board_ingest import (
         normalize_board_date_range,
         normalize_board_force_current_day,
+        normalize_board_scope,
         normalize_board_stages,
     )
     from backend.services.ingest import IngestionService
-    # codes 兼容数组与逗号分隔字符串（对齐 only 参数的处理，避免字符串被逐字符拆散）
-    raw_codes = params.get("codes") or []
-    if isinstance(raw_codes, str):
-        raw_codes = [x for x in raw_codes.split(",") if x.strip()]
-    spec_codes = [str(x).strip() for x in raw_codes if str(x).strip()]
+    spec_codes = normalize_board_scope(params.get("codes"), params.get("limit"))
     if spec_codes:
         ctx.log(f"板块采集指定 {len(spec_codes)} 个板块：{spec_codes[:5]}{'…' if len(spec_codes) > 5 else ''}")
     else:

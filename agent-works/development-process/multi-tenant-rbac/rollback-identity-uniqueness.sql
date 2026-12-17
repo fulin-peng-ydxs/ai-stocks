@@ -1,0 +1,10 @@
+-- 独立用途：专项回滚
+-- 执行条件：已回退应用、停写并备份 PG，确认需要恢复旧邮箱索引，以下注释无法撤销已规范化的字段值。
+-- 回滚（需单独确认后执行）：
+-- DROP INDEX IF EXISTS uq_sys_tenant_name_normalized;
+-- DROP INDEX IF EXISTS uq_sys_role_name_normalized;
+-- DROP INDEX IF EXISTS uq_sys_role_code_normalized;
+-- DROP INDEX IF EXISTS uq_sys_menu_code_normalized;
+-- DROP INDEX IF EXISTS uq_sys_user_account_normalized;
+-- DROP INDEX IF EXISTS uq_sys_user_email_normalized;
+-- CREATE UNIQUE INDEX IF NOT EXISTS idx_sys_user_email ON sys_user (email) WHERE email IS NOT NULL;

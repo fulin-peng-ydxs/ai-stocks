@@ -106,14 +106,15 @@ const resourceStats = computed(() => {
         :id="resourceToggleId"
         class="pt-resource-trigger"
         text
-        size="small"
         :aria-expanded="resourcesOpen"
         :aria-controls="resourceRegionId"
         :aria-label="`${node.label}功能权限 ${resourceStats.selected}/${resourceStats.total}`"
         @click="resourcesOpen = !resourcesOpen"
       >
-        功能权限 {{ formatNumber(resourceStats.selected, 'count') }}/{{ formatNumber(resourceStats.total, 'count') }}
-        <el-icon class="pt-resource-caret" :class="{ open: resourcesOpen }"><ArrowDown /></el-icon>
+        <span class="app-inline-info app-inline-info--nowrap">
+          功能权限 {{ formatNumber(resourceStats.selected, 'count') }}/{{ formatNumber(resourceStats.total, 'count') }}
+          <el-icon class="pt-resource-caret" :class="{ open: resourcesOpen }"><ArrowDown /></el-icon>
+        </span>
       </el-button>
       <span v-else class="pt-summary">无功能点</span>
     </div>
@@ -170,7 +171,6 @@ const resourceStats = computed(() => {
   transform: rotate(-90deg);
 }
 .pt-resource-caret {
-  margin-left: 3px;
   transform: rotate(-90deg);
 }
 .pt-resource-caret.open {

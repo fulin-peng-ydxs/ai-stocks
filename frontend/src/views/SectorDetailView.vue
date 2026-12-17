@@ -469,7 +469,7 @@ onMounted(async () => {
     <template #action>
       <div class="lh-action detail-action">
         <div class="detail-nav">
-          <el-button data-button-kind="navigation" :icon="ArrowLeft" link data-testid="sector-detail-back" @click="returnToSource">
+          <el-button data-navigation="back" data-button-kind="navigation" :icon="ArrowLeft" link data-testid="sector-detail-back" @click="returnToSource">
             {{ returnLabel }}
           </el-button>
           <AppControlRow class="detail-actions">
@@ -732,6 +732,7 @@ onMounted(async () => {
         v-model="settingsOpen"
         title="板块详情"
         page-key="sectors-detail"
+        :resettable-session="!!chartPreferences.draftRatios.value"
         :dirty="pageDirty"
         :config="drawerConfig"
         :business-visible="true"

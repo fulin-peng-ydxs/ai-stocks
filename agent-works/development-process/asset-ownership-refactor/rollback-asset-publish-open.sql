@@ -1,0 +1,62 @@
+-- 独立用途：专项回滚
+-- 执行条件：PG 发布授权需恢复旧角色基线，已确认人工授权差异和备份，仅在正式回滚入口不可用时复核下方注释。
+-- normal 撤销全部发布码，tenant_admin 恢复租户发布权限并撤销全体发布权限。不会保留后续人工增删。
+-- ========== 回滚：确定性恢复 C4 前默认策略（marker 缺失则 no-op）==========
+-- BEGIN;
+--
+-- SELECT pg_advisory_xact_lock(8410010002);
+--
+-- DO $$
+-- DECLARE
+--     v_changed integer := 0;
+--     v_n integer;
+-- BEGIN
+--     IF NOT EXISTS (SELECT 1 FROM app_config WHERE key = 'migration.asset_publish_open_v2') THEN
+--         RETURN;  -- 未应用，整段 no-op
+--     END IF;
+--
+--     -- normal：C4 前无发布码 → 删全部 8
+--     DELETE FROM sys_role_resource
+--     WHERE role_id = 'normal'
+--       AND resource_id IN (
+--         'score-profile:publish-tenant', 'screen-profile:publish-tenant',
+--         'trade-profile:publish-tenant', 'backtest:publish-tenant',
+--         'score-profile:publish-public', 'screen-profile:publish-public',
+--         'trade-profile:publish-public', 'backtest:publish-public'
+--       );
+--     GET DIAGNOSTICS v_n = ROW_COUNT; v_changed := v_changed + v_n;
+--
+--     -- tenant_admin：C4 前仅有 4 个 tenant 发布码 → 删 4 个 public
+--     DELETE FROM sys_role_resource
+--     WHERE role_id = 'tenant_admin'
+--       AND resource_id IN (
+--         'score-profile:publish-public', 'screen-profile:publish-public',
+--         'trade-profile:publish-public', 'backtest:publish-public'
+--       );
+--     GET DIAGNOSTICS v_n = ROW_COUNT; v_changed := v_changed + v_n;
+--
+--     -- tenant_admin：补齐 4 个 tenant 发布码到基线（若迁移期间被人工移除也一并恢复）
+--     INSERT INTO sys_role_resource (role_id, resource_id)
+--     SELECT 'tenant_admin', c.code
+--     FROM (VALUES
+--         ('score-profile:publish-tenant'), ('screen-profile:publish-tenant'),
+--         ('trade-profile:publish-tenant'), ('backtest:publish-tenant')
+--     ) AS c(code)
+--     ON CONFLICT DO NOTHING;
+--     GET DIAGNOSTICS v_n = ROW_COUNT; v_changed := v_changed + v_n;
+--
+--     IF v_changed > 0 THEN
+--         UPDATE sys_user u SET perm_ver = perm_ver + 1
+--         WHERE EXISTS (
+--             SELECT 1 FROM sys_user_role ur
+--             WHERE ur.user_id = u.id AND ur.role_id IN ('normal', 'tenant_admin')
+--         );
+--     END IF;
+--
+--     -- tombstone：留 marker 但标记已回滚，使正向迁移重启后 no-op、发布权不被自动复活
+--     -- （若 DELETE marker，当前版本重启→init 重跑正向迁移→marker 缺失→重新授权，回滚被反向覆盖）。
+--     UPDATE app_config SET value = '{"applied":false,"rolled_back":true}', updated_at = now()
+--     WHERE key = 'migration.asset_publish_open_v2';
+-- END $$;
+--
+-- COMMIT;

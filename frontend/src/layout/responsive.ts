@@ -1,8 +1,8 @@
 /**
- * 自适应策略模型（P8 / R1）——把"代码内响应式规则 + 浏览器肉眼验证"升级为
+ * 自适应策略模型——把"代码内响应式规则 + 浏览器肉眼验证"升级为
  * 受控、可命名、可摘要、可校验的策略层。
  *
- * 设计原则（plan.md §17.2 / §6.4）：受控策略而非自由布局编辑器。
+ * 设计原则：受控策略而非自由布局编辑器。
  *   - 代码红线（不可配）：页面外壳永不整页滚动、主表优先内滚、禁止视口硬编码高度、单大表不靠多列重排解决高度。
  *     这些由 validator + 契约测试 + LayoutHost「由构造即合规」强制，不在本文件开放。
  *   - 受控策略（可命名/可摘要/有限调整）：页面响应式画像（ResponsiveProfile）、各设备档位列数、
@@ -14,7 +14,7 @@ import { COMPONENT_CATALOG } from './components'
 import type { PageLayout, SlotSpec } from './schema'
 import type { ResponsiveProfile } from './pageRegistry'
 
-/** 三类页面响应式策略的统一命名与说明（plan.md §17.3）。 */
+/** 三类页面响应式策略的统一命名与说明。 */
 export const RESPONSIVE_PROFILES: Record<ResponsiveProfile, { label: string; desc: string }> = {
   'single-column': { label: '单列内滚', desc: '始终单列，富余高度交给主体内部滚动（列表/详情主区单组件）。' },
   'safe-reflow': { label: '安全重排', desc: '仅在满足各组件最低宽度时，允许无强阅读顺序的平级块重排多列（仪表盘类）。' },
@@ -25,7 +25,7 @@ export function responsiveProfileLabel(p: ResponsiveProfile): string {
   return RESPONSIVE_PROFILES[p]?.label ?? p
 }
 
-/** 设备档位（plan.md §17.3）：项目响应式验收基线。 */
+/** 设备档位：项目响应式验收基线。 */
 export interface DeviceTier {
   key: 'small' | 'laptop' | 'desktop'
   label: string
@@ -84,7 +84,7 @@ export interface ResponsiveSummary {
 
 /**
  * 派生一份页面响应式摘要：策略命名/说明 + 三档列数 + 可重排/不可重排 slot 分类。
- * 供页面布局工作台「响应式摘要」面板展示（plan.md §17.4.1 / §17.6）。
+ * 供页面布局工作台「响应式摘要」面板展示。
  */
 export function describeResponsive(layout: PageLayout, profile: ResponsiveProfile): ResponsiveSummary {
   const info = RESPONSIVE_PROFILES[profile] ?? { label: profile, desc: '' }

@@ -1,10 +1,39 @@
 import { expect, test } from '@playwright/test'
+import { rowAction } from './helpers/rowActions'
 import { loginAsDebugUser } from './helpers/auth'
 
 test.describe('列表操作组件', () => {
   test.beforeEach(async ({ page, request }) => {
     await loginAsDebugUser(page, request, 'debug_system')
     await page.goto('/system/users')
+  })
+
+  test('重置密码按服务端策略和两次输入联动，取消不提交', async ({ page }) => {
+    const writes: string[] = []
+    page.on('request', request => {
+      if (request.url().endsWith('/reset-password')) writes.push(request.method())
+    })
+    const actions = page.getByTestId('user-row-actions-debug_system')
+    await expect(actions).toBeVisible()
+    await (await rowAction(page, actions, '重置密码')).click()
+    const dialog = page.getByRole('dialog', { name: '重置密码' })
+    const submit = dialog.getByRole('button', { name: '重置密码', exact: true })
+    const password = dialog.getByPlaceholder(/至少 .* 位，含字母与数字/)
+    const confirm = dialog.getByPlaceholder('再次输入')
+    await expect(submit).toBeDisabled()
+    const length = Number((await password.getAttribute('placeholder'))?.match(/\d+/)?.[0])
+    expect(length).toBeGreaterThan(0)
+    const letters = 'x'.repeat(length)
+    await password.fill(letters)
+    await confirm.fill(letters)
+    await expect(submit).toBeDisabled()
+    await password.fill(letters + '1')
+    await expect(submit).toBeDisabled()
+    await confirm.fill(letters + '1')
+    await expect(submit).toBeEnabled()
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await expect(dialog).toBeHidden()
+    expect(writes).toEqual([])
   })
 
   test('更多菜单无布局跳动并支持 Escape 与点击外部关闭', async ({ page }) => {

@@ -14,7 +14,7 @@ for (const file of dependencyPatchFiles) {
   dependencyPatchFingerprint.update(readFileSync(new URL(`./patches/${file}`, import.meta.url)))
 }
 
-// 开发期把 /api 转发到 FastAPI（SDD §13.2）
+// 开发期把 /api 转发到 FastAPI
 export default defineConfig({
   plugins: [vue()],
   resolve: {

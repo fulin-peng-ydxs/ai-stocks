@@ -1,5 +1,5 @@
 /**
- * 组件预览映射完整性（P6）——保证「系统组件」库里每个登记组件都有可视化预览原型，
+ * 组件预览映射完整性——保证「系统组件」库里每个登记组件都有可视化预览原型，
  * 不会出现"目录里有、预览渲染不出来"的缺口。
  */
 import { describe, expect, it } from 'vitest'
@@ -12,7 +12,7 @@ const ARCHETYPES = new Set([
   'form', 'feedback', 'overlay', 'tabs', 'detail', 'master', 'structure',
 ])
 
-describe('组件预览映射完整性（P6）', () => {
+describe('组件预览映射完整性', () => {
   it('四态契约只有 ready / loading / empty / error', () => {
     expect(COMPONENT_STATES).toEqual(['ready', 'loading', 'empty', 'error'])
   })

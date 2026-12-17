@@ -156,6 +156,7 @@ describe('StockAnalysisPanel', () => {
     await flushPromises()
     const workspace = wrapper.findComponent({ name: 'StockChartWorkspace' })
     const quote = () => wrapper.get('[data-testid="stock-analysis-quote"]')
+    expect(quote().classes()).toContain('stock-quote-summary--adaptive')
     expect(quote().text()).toContain('10.50')
     expect(workspace.props('showKlineTooltip')).toBe(false)
     expect(workspace.props('rangeDays')).toBe(120)
@@ -164,6 +165,12 @@ describe('StockAnalysisPanel', () => {
 
     workspace.vm.$emit('activeBarChange', { ...bar, date: '2026-08-06', close: 9.5 })
     workspace.vm.$emit('measurementSummaryChange', { label: '截止涨幅', value: '+4.00%', tone: 'up' })
+    await flushPromises()
+    await wrapper.setProps({
+      active: { ...wrapper.props('active')! },
+      items: [...wrapper.props('items')],
+      compareMetrics: [...wrapper.props('compareMetrics')],
+    })
     await flushPromises()
     expect(quote().text()).toContain('9.50')
     expect(quote().text()).toContain('+4.00%')
@@ -199,7 +206,18 @@ describe('StockAnalysisPanel', () => {
     const wrapper = mountPanel()
     await flushPromises()
 
+    const trigger = wrapper.get('[data-testid="compare-chart-toggle-operations"]')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="stock-analysis-benchmark"]').exists()).toBe(false)
+    await trigger.trigger('click')
+    await flushPromises()
     expect(wrapper.get('[data-testid="stock-analysis-benchmark"]').text()).toContain('中证 500')
+    expect(wrapper.get('[data-testid="stock-compare-range"]').text()).toContain('60日')
+    expect(wrapper.get('[aria-label="走势对比图表操作"]').element.closest('.stock-analysis-panel')).toBe(wrapper.element)
+    await wrapper.setProps({ compareMetric: 'roll_30d' })
+    expect(wrapper.find('[data-testid="stock-compare-range"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="stock-analysis-benchmark"]').exists()).toBe(true)
+    await wrapper.setProps({ compareMetric: 'cum' })
     expect(stockApi.getStockBenchmarkBars).toHaveBeenCalledWith(
       '000905.SH',
       expect.objectContaining({ lookback: 61, end: '2026-08-07' }),

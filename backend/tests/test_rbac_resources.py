@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T8：功能点管理 API（R13）。
 
-覆盖 §6.8：require_system 守卫(403) / 按菜单列举 / CRUD / code 全局唯一不可复用 / 内置保护
+覆盖：require_system 守卫(403) / 按菜单列举 / CRUD / code 全局唯一不可复用 / 内置保护
 (不可删·code 不可改) / **删除·改 code → 引用用户 perm_ver 自增** / 可被角色勾选(role_count)。
 
 真实 PG + Redis + create_app()。资源类 bump 连带失效全部 system 用户（含真实 admin）；env teardown

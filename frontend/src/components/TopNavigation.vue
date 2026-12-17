@@ -265,7 +265,10 @@ function descendantLeaves(
 }
 .secondary-context {
   flex: none;
-  margin-right: var(--app-space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding-inline-end: var(--app-space-2);
   color: var(--chrome-text-muted);
   font-family: var(--app-nav-font-family);
   font-size: var(--app-nav-meta-font-size);
@@ -277,8 +280,6 @@ function descendantLeaves(
   display: inline-block;
   width: 1px;
   height: var(--app-nav-meta-font-size);
-  margin-left: var(--app-space-3);
-  vertical-align: -2px;
   background: var(--chrome-border-strong);
 }
 .secondary-entry {

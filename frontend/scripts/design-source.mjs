@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse as parseSfc } from '@vue/compiler-sfc'
 import { baseParse } from '@vue/compiler-dom'
@@ -61,6 +61,106 @@ export function walkScript(node, visit) {
   ts.forEachChild(node, child => walkScript(child, visit))
 }
 
+/** Vue 默认导出的本地绑定，包含 import { default as Alias }，排除类型导入。 */
+export function vueDefaultBindings(node) {
+  if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)
+    || !node.moduleSpecifier.text.endsWith('.vue')) return []
+  const clause = node.importClause
+  if (!clause || clause.isTypeOnly) return []
+  const names = clause.name ? [clause.name.text] : []
+  const bindings = clause.namedBindings
+  if (bindings && ts.isNamedImports(bindings)) {
+    for (const item of bindings.elements) {
+      if (!item.isTypeOnly && item.propertyName?.text === 'default') names.push(item.name.text)
+    }
+  }
+  return names
+}
+
+// 生产入口和消费清单共享模块解析，类型引用不产生运行时依赖。
+function localModule(file, specifier) {
+  const path = specifier.startsWith('@/') ? posix.normalize(specifier.slice(2))
+    : specifier.startsWith('.') ? posix.join(posix.dirname(file), specifier) : ''
+  return path && !path.startsWith('../') ? path : null
+}
+
+function runtimeModule(node) {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause
+    const named = clause?.namedBindings
+    if (clause?.isTypeOnly || (!clause?.name && named && ts.isNamedImports(named)
+      && named.elements.length && named.elements.every(item => item.isTypeOnly))) return
+  } else if (ts.isExportDeclaration(node)) {
+    const named = node.exportClause
+    if (node.isTypeOnly || (named && ts.isNamedExports(named)
+      && named.elements.length && named.elements.every(item => item.isTypeOnly))) return
+  } else return
+  if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) return node.moduleSpecifier.text
+}
+
+function visitImports(file, source, includeLazy, visit) {
+  for (const script of sourceParts(file, source).scripts) {
+    const ast = scriptAst(file, script)
+    for (const node of ast.statements) {
+      const specifier = runtimeModule(node)
+      const path = specifier && localModule(file, specifier)
+      if (path) visit(path, node)
+    }
+    if (includeLazy) walkScript(ast, node => {
+      if (!ts.isCallExpression(node) || node.expression.kind !== ts.SyntaxKind.ImportKeyword
+        || !node.arguments.length || !ts.isStringLiteralLike(node.arguments[0])) return
+      const path = localModule(file, node.arguments[0].text)
+      if (path) visit(path, null)
+    })
+  }
+}
+
+/** 默认组件绑定用于模板核对，清单另计可静态定位的懒加载。 */
+export function vueDependencies(file, source, { includeLazy = false } = {}) {
+  const dependencies = new Map()
+  if (!source.includes('.vue')) return dependencies
+  visitImports(file, source, includeLazy, (path, node) => {
+    if (!path.endsWith('.vue')) return
+    const names = node ? vueDefaultBindings(node) : []
+    if (node && !names.length) return
+    if (!dependencies.has(path)) dependencies.set(path, new Set())
+    for (const name of names) dependencies.get(path).add(name)
+  })
+  return dependencies
+}
+
+/** 从应用入口追踪生产模块，孤立子树和互相引用的组件不能为彼此提供入口。 */
+export function unreachableVueFiles(sources, entry = 'main.ts') {
+  const files = new Map(sources.map(({ file, source }) => [file, source]))
+  if (!files.has(entry)) throw new Error(`缺少生产入口：${entry}`)
+  const reachable = new Set([entry])
+  for (const file of reachable) {
+    visitImports(file, files.get(file), true, path => {
+      const target = [path, path + '.ts', path + '/index.ts'].find(candidate => files.has(candidate))
+      if (target) reachable.add(target)
+      else if (path.endsWith('.vue')) throw new Error(`${file} 引用不存在的组件：${path}`)
+    })
+  }
+  return [...files.keys()].filter(file => file.endsWith('.vue') && !reachable.has(file)).sort()
+}
+
+/** 同一文件内核对导入和模板标签，防止注释或另一个文件的同名标签被误认。 */
+export function vueComponentUsage(file, source) {
+  const imports = vueDependencies(file, source)
+  const targets = new Map()
+  for (const [path, aliases] of imports) {
+    for (const alias of aliases) targets.set(canonicalName(alias), path)
+  }
+  const rendered = new Map()
+  walkTemplate(sourceParts(file, source).template, node => {
+    const path = targets.get(canonicalName(node.tag))
+    if (!path) return
+    if (!rendered.has(path)) rendered.set(path, [])
+    rendered.get(path).push(node)
+  })
+  return { imports: new Set(imports.keys()), rendered }
+}
+
 export function literalStrings(node) {
   const strings = []
   walkScript(node, item => {
@@ -108,10 +208,9 @@ export function auditComponentEntries(sources, inspect) {
       walkScript(ast, node => {
         if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return
         const moduleName = node.moduleSpecifier.text
-        if (moduleName.endsWith('.vue') && !node.importClause?.isTypeOnly) {
-          const name = moduleName.split('/').at(-1).slice(0, -4)
-          const local = node.importClause?.name?.text
-          if (local) aliases.set(local, name)
+        if (moduleName.endsWith('.vue') && runtimeModule(node)) {
+          const name = posix.basename(moduleName, '.vue')
+          for (const local of vueDefaultBindings(node)) aliases.set(local, name)
           report(name)
         }
         if (!/^element-plus(?:\/|$)/.test(moduleName) || node.importClause?.isTypeOnly) return

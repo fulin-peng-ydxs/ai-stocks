@@ -299,8 +299,10 @@ onBeforeUnmount(() => {
             :data-testid="testId ? `${testId}-more` : undefined"
             @click.stop
           >
-            {{ moreLabel }}
-            <el-icon class="app-row-actions__more-icon"><ArrowDown /></el-icon>
+            <span class="app-inline-info app-inline-info--nowrap">
+              {{ moreLabel }}
+              <el-icon class="app-row-actions__more-icon"><ArrowDown /></el-icon>
+            </span>
           </el-button>
         </template>
         <div
@@ -362,8 +364,10 @@ onBeforeUnmount(() => {
           text
           size="small"
         >
-          {{ moreLabel }}
-          <el-icon class="app-row-actions__more-icon"><ArrowDown /></el-icon>
+          <span class="app-inline-info app-inline-info--nowrap">
+            {{ moreLabel }}
+            <el-icon class="app-row-actions__more-icon"><ArrowDown /></el-icon>
+          </span>
         </el-button>
       </span>
     </span>
@@ -388,7 +392,6 @@ onBeforeUnmount(() => {
 }
 
 .app-row-actions__more-icon {
-  margin-left: 2px;
   font-size: var(--app-icon-size-xs);
 }
 

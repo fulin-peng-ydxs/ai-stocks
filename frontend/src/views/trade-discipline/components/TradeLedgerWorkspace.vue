@@ -33,7 +33,7 @@ import { getErrorMessage } from '@/utils/error'
 import { hasPermission } from '@/utils/permission'
 import { useAuthStore } from '@/stores/auth'
 import { useStockSet } from '@/stores/stockSet'
-import { checkinAssessmentLabel, checkinAssessmentTagType } from '@/utils/tradeDisciplineAssessment'
+import { checkinAssessmentLabel, checkinAssessmentOptions, checkinAssessmentTagType } from '@/utils/tradeDisciplineAssessment'
 import { decimalToMinorUnits, formatMinorUnits, multiplyToMinorUnits } from '@/utils/fixedDecimal'
 import { manualConditionDefaults, checklistDefaults } from '@/utils/tradeDisciplineConditions'
 import type { CheckinAssessment, CheckinOperation, RuleVersionDetail, StockOption, TradeDisciplineRule } from '@/api/tradeDiscipline'
@@ -108,9 +108,7 @@ const historyStock = ref<StockOption | null>(null)
 const historyRule = ref('')
 const includeWithdrawn = ref(false)
 const historyDates = ref<[string, string] | null>(null)
-const assessmentOptions = ['complied', 'partial', 'breached', 'pending'].map(value => ({
-  value, label: value === 'pending' ? '待核对' : checkinAssessmentLabel(value as CheckinAssessment),
-}))
+const assessmentOptions = [...checkinAssessmentOptions, { value: 'pending', label: '待核对' }]
 const filterRuleOptions = computed(() => (props.ruleOptions?.length ? props.ruleOptions : rules.value.map(rule => ({ id: rule.rule_id, name: rule.name })))
   .map(rule => ({ value: rule.id, label: rule.name || '未命名规则' })))
 function columnVisible(key: string) { return !props.hiddenColumns?.includes(key) }
@@ -645,7 +643,7 @@ defineExpose({ isDirty: dirty, requestLeave, load, startAmend, reload: loadHisto
                   </template>
                   <div class="ledger-section">
                     <section v-for="rule in activeEntryRules" :key="rule.rule_id" class="ledger-section">
-                      <TradeOperationEditor border-placement="none" :section-title="rule.name" :ref="editor => setOperationEditor(rule.rule_id, editor)" :model-value="groupOperations(rule.rule_id)" :version="rule" :trade-date="tradeDate" :disabled="disabled" automatic :condition-panel-defaults="conditionPanelDefaults" @update:model-value="updateGroup(rule.rule_id, $event)" />
+                      <TradeOperationEditor border-placement="none" :section-title="rule.name" :ref="editor => setOperationEditor(rule.rule_id, editor)" :model-value="groupOperations(rule.rule_id)" :version="rule" :trade-date="tradeDate" :disabled="disabled" :condition-panel-defaults="conditionPanelDefaults" @update:model-value="updateGroup(rule.rule_id, $event)" />
                     </section>
                   </div>
                 </TradeDisciplineSectionPanel>
@@ -747,7 +745,7 @@ defineExpose({ isDirty: dirty, requestLeave, load, startAmend, reload: loadHisto
           <p>财报月份交易限制：{{ rule.restrict_financial_report_months ? financialReportMonthRestrictionText : '未启用' }}</p>
           <p v-for="stockRule in rule.stock_rules" :key="stockRule.detail_id!">{{ stockRule.name }}：{{ stockRule.content }} {{ stockRule.checklist_items?.map(i => i.text).join('；') }}</p>
           <p v-for="actionRule in rule.action_rules" :key="actionRule.detail_id!">{{ actionRule.name }}：{{ actionRule.content }}</p>
-          <TradeOperationEditor v-if="detailRuleIds.includes(rule.rule_id) && detailSnapshot" :model-value="ledgerOperationsForRule(detailSnapshot.events, rule.rule_id)" :version="rule" :trade-date="detailSnapshot.trade_date" :condition-panel-defaults="conditionPanelDefaults" automatic disabled />
+          <TradeOperationEditor v-if="detailRuleIds.includes(rule.rule_id) && detailSnapshot" :model-value="ledgerOperationsForRule(detailSnapshot.events, rule.rule_id)" :version="rule" :trade-date="detailSnapshot.trade_date" :condition-panel-defaults="conditionPanelDefaults" disabled />
         </el-collapse-item>
       </el-collapse>
     </AppDetailDrawer>

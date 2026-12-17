@@ -2,8 +2,6 @@
 
 本文说明连板天梯的识别、按需物化、缓存失效、任务治理及页面消费。
 
-参考：[ST 与市场规则](st-status.md) · [走势关联](stock-board-correlation.md) · [任务运行态](task-runtime.md) · [设计规范](../../DESIGN.md)。
-
 ## 模块定位
 
 连板天梯是「最新行情」下的 EOD 市场复盘模块。它按交易日识别收盘涨停股票，以连续涨停高度组织天梯，并把窗口活跃度、走势相关热点、个股行情分析、任务治理和权限审计串成一条闭环。
@@ -19,7 +17,7 @@
 | 连板计算 | 批量加载行情；连续板回溯到中断或上市边界，不受 60 日窗口截断 | `backend/services/limit_ladder_calculator.py` |
 | 快照发布 | coverage 门禁、不可变版本、四档窗口指标冻结、状态指针原子切换 | `backend/services/limit_ladder_snapshot.py` |
 | 查询读模型 | 读池查询与单写状态切换分离；统一筛选、摘要、热点、短历史字段、CSV 和同日走势冠军合并 | `backend/services/limit_ladder_query.py` |
-| 日期任务协调 | 查询首算、显式失效后的按需刷新、兼容管理 API 重算共享同日活动命令 | `backend/services/limit_ladder_task_coordinator.py`、`backend/storage/limit_ladder_task_repository.py` |
+| 日期任务协调 | 天梯快照首算、显式失效后的按需刷新、兼容管理 API 重算共享同日活动命令 | `backend/services/limit_ladder_task_coordinator.py`、`backend/storage/limit_ladder_task_repository.py` |
 | 执行与审计 | PG 保存任务进度/日志、日期协调账本和可靠审计 outbox；DuckDB 保存天梯快照 | `backend/services/async_task.py`、`backend/storage/pg_ddl.py` |
 | 页面 | 主从工作台、天梯卡片、热点、设置、窄屏抽屉和详情返回 | `frontend/src/views/LimitLadderView.vue`、`frontend/src/views/limit-ladder/` |
 
@@ -57,7 +55,13 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 
 1. `GET /api/limit-ladder/{trade_date}` 校验交易日和筛选参数。
 2. 查询入口用逻辑只读池检查规则版本、日期状态及截至 T 日的已发布 ST 输入版本；pending 失效事件补偿和版本失配后的 `invalid` 状态切换显式走进程内唯一 DuckDB 写连接。版本为空或变化时只处理当前 T 日，不扫描其它日期。
-3. 首次无快照或当前快照失效时调用 `ensure_date_task()`；失效快照先重查 coverage，只有上游已完整时才自动刷新。同日已有 `requested/running` 命令则直接复用。其它 DuckDB 写任务繁忙时，PG 命令保持 `requested`，不占用运行态写槽位、不产生失败审计；查询与状态接口返回 `SNAPSHOT_WAITING/waiting`，附首次请求时间、绝对期限、已等待/剩余秒数和阻塞任务的类型、状态、进度安全摘要。协调器每 30 秒、查询重试时按请求顺序尝试派发；共享写创建事务优先保留最早的有效天梯请求，新建写任务、调度任务和续跑均不能插队，PG-only 与只读任务不受影响。重启不会续期；期限届满后标记 `failed/limit_ladder_queue_timeout`，公开为 `SNAPSHOT_QUEUE_TIMEOUT/queue_timeout`，不再自动执行或循环重建。过期意图即使尚未对账，也不再预留写槽位；截止前已接受的运行任务继续幂等复用。普通首次物化/失效刷新超时后，用户点击“重新排队”通过同一 GET 的 `retry_queue=true` 显式新建命令；普通读取不续期，管理员重算请求仍只能通过 system-only 重算入口重试。`partial/failed` 等未就绪终态直接返回原因，真正的任务启动失败从最新 PG 命令返回并停止自动重建；升级前被错误登记为失败的写槽位冲突允许重新请求。ST 批次处于 `refreshing/failed` 时保留旧指针但返回 `ST_STATUS_NOT_READY`，不创建重算任务。
+3. 首次无快照或当前快照失效时调用 `ensure_date_task()`；失效快照先重查 coverage，只有上游已完整时才自动刷新。同日已有 `requested/running` 命令则直接复用。
+   - **等待**　其它 DuckDB 写任务繁忙时，PG 命令保持 `requested`，不占用运行态写槽位、不产生失败审计；查询与状态接口返回 `SNAPSHOT_WAITING/waiting`，附首次请求时间、绝对期限、已等待/剩余秒数和阻塞任务的类型、状态、进度安全摘要。
+   - **派发**　协调器每 30 秒、查询重试时按请求顺序尝试派发；共享写创建事务优先保留最早的有效天梯请求，新建写任务、调度任务和续跑均不能插队，PG-only 与只读任务不受影响。
+   - **超时**　重启不会续期；期限届满后标记 `failed/limit_ladder_queue_timeout`，公开为 `SNAPSHOT_QUEUE_TIMEOUT/queue_timeout`，不再自动执行或循环重建。过期意图即使尚未对账，也不再预留写槽位；截止前已接受的运行任务继续幂等复用。
+   - **重新排队**　普通首次物化/失效刷新超时后，用户点击“重新排队”通过同一 GET 的 `retry_queue=true` 显式新建命令；普通读取不续期，管理员重算请求仍只能通过 system-only 重算入口重试。
+   - **失败与兼容**　`partial/failed` 等未就绪终态直接返回原因，真正的任务启动失败从最新 PG 命令返回并停止自动重建；升级前被错误登记为失败的写槽位冲突允许重新请求。
+   - **ST 未就绪**　ST 批次处于 `refreshing/failed` 时保留旧指针但返回 `ST_STATUS_NOT_READY`，不创建重算任务。
 4. PG 中的 `limit_ladder_recompute` 运行态驱动执行器完成 DuckDB coverage、计算和原子发布。
 5. 写任务繁忙期间页面以最长 12 秒的退避间隔跟踪持久化请求，遵守服务端绝对排队期限，离开页面后停止轮询；即使查询迟迟未返回，页面也会在期限到达后停止等待并保留状态确认入口。排队时间不计入真正计算的时限：天梯快照计算和同日走势相关首次计算各设置 120 秒硬截止，同一阶段后台更换 `command_id/task_id` 不得重置截止时间。成功后读取新版本，失败、未就绪或中断时停止等待，保留最后成功快照并显示原因和恢复动作。
 
@@ -109,18 +113,13 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 
 任务执行事实位于 PostgreSQL `async_task/task_log`；DuckDB 同名旧表仅作为迁移回滚源冻结保留。天梯快照仍全部位于 DuckDB，服务层分别查询后关联，禁止跨库 JOIN。
 
-## 页面使用说明
+## 查询一致性与故障处理
 
-- 入口：菜单「最新行情 → 连板天梯」，路由 `/limit-ladder`。
-- 默认：最新完整交易日、31 日窗口、主/科/创全选、忽略 ST。
-- 筛选：日期、统计窗口及筛选操作栏独立置于页面 action 区，位于主从工作台上方；不嵌入天梯分层或随走势分析栏收窄。领域操作栏由 `LimitLadderFilters` 承载，继续复用公共高级搜索与排序控件。
-- 热点：行业与概念均按每股唯一的天梯交易日同日走势相关冠军计数；点击热点筛选当前天梯。同日相关快照缺失时，按整份天梯股票范围排队首次计算并自动刷新，等待期间归入未分类，不借用其它日期冠军。同日筛选刷新保留热点入口和焦点，热点数量明确标为上次结果，旧摘要和内容由加载态接管；跨日、错误或无权限不展示旧热点。
-- 卡片：显示名称/代码、窗口板数、累计涨幅、ST/一字板、上市板块、走势相关行业和概念；接口的连板高度保持一级分层，所属板块、所属行业、所属概念、累计涨幅、累计涨停只在每层内部按个人默认的升序或降序做稳定二级排序；概念链接直接进入板块行情，不重复触发热点筛选。
-- 分析：桌面右侧复用股票分析；768px 窄屏使用页面内全屏 `PageDrawer`。分析默认模式、分析区显隐、对比指数、周期和指标登记在 `analysis` 图表 slot 的 `stockAnalysis` 组件配置；辅助图表与高度比例登记在同一 slot 的 `stockChart`，K 线快捷范围登记为图表组件字段并由专用全局偏好跨页面共享，抽屉统一在组件设置中渲染。复权口径、默认查询和卡片排序仍属于业务选项。组件默认值单向投影到当前会话，主区临时修改不反写默认。普通页面状态不写入 URL；个股与板块详情返回使用按身份隔离的当前 Tab 页面会话，一次性恢复交易日、筛选、层内排序、选中股票和卡片锚点。
-- 滚动：筛选工具栏、摘要和热点固定，梯级在成长区内独立滚动；热点默认收敛，展开后限制高度并在热点区内部滚动。窄屏或低高度窗口默认收起热点，可通过摘要区的“展开热点”查看。
-- 初始化态：个人偏好和可用交易日尚未完成加载时保持统一骨架，不把尚未发起快照请求的 `result=null` 渲染成无快照失败态。
-- 权限态：页面 403 使用 permission 状态并提示联系管理员，不提供无意义重试。
-- 任务态：写任务繁忙时显示“天梯计算已排队”，说明当前数据任务完成后自动执行，无需重复提交；有旧快照时保留卡片供核对。计算中明确显示最长等待时间；已有最后成功快照进入重算时，继续展示该版本及生成时间，并明确提示“计算完成后将自动刷新”。ST 刷新未发布时同样可保留旧卡片供核对，但页面明确说明它不是当前有效结果且不自动发起重算。存在未解释行情缺口时，有数据任务权限的用户先前往「数据采集」补齐数据，再返回本页显式「重算当日」，也可在调度中配置补采与天梯失效的依赖。页头和计算失败态均保留 system-only「重算当日」，只作用于当前选择日期；跨日期批量失效仍进入「结果维护」。
+- 默认取最新完整交易日、31 日窗口、主板及科创板和创业板，排除 ST。连板高度固定为一级分层，板块、行业、概念、累计涨幅或累计涨停只在层内按个人偏好稳定排序。导出仅允许与当前日期和条件匹配的已发布非空结果。
+- 行业和概念热点分别按每股在业务日的唯一有效冠军统计。当日已计算但样本不足时，[历史回退](stock-board-correlation.md#样本不足时沿用历史结果)同时作用于热点与筛选，须标明来源。缺同日快照时按整份天梯请求[走势关联首次计算](stock-board-correlation.md#空结果与首次计算)，缺档股票暂归未分类，禁止借用历史冠军。只有任务已创建且仍待执行或执行中才轮询刷新。写槽被占用且未创建任务时返回部分结果，须在写槽释放后重新读取或显式维护。进入板块详情不能触发热点筛选。同日刷新可保留热点焦点，数量须标为上次结果，跨日、出错或无权限清空旧热点。
+- `analysis` 下的 `stockAnalysis` 管理分析与指标，`stockChart` 管理辅助图和高度。K 线快捷范围全局共享，复权、查询和排序属于业务选项。临时调整不回写默认值。详情返回按身份和当前 Tab 一次性恢复交易日、筛选、排序、选股与锚点，普通状态不写 URL。
+- 偏好和交易日未就绪时不判定缺快照。403 不重试。天梯快照计算遇写槽繁忙时持久化排队，提示最长等待时间。重算中保留最后成功版本与生成时间并自动刷新。ST 刷新未发布时旧版仅供核对，标明失效且不自动重算。
+- 遇到未解释行情缺口，先由有权限者补采，再由 system 显式重算所选日。跨日只批量失效，可将失效调度设为补采的下游。
 
 ## API 与权限
 
@@ -138,14 +137,11 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 
 本模块没有新增环境变量或外部服务。YAML 启动基线 `limit_ladder.queue_timeout_sec` 默认 900 秒（15 分钟），范围 30～86400 秒；共享写门禁与日期协调器统一消费该值。修改后按环境配置入口 reload 或重启生效，已有等待请求仍以原始创建时间计算期限，不从配置变更时重新计时；不新增 Web 配置覆盖项。`limit_ladder_invalidate` 是面向用户的可调度结果维护任务；`limit_ladder_recompute` 仍是查询按需物化的内部任务类型，不出现在调度任务类型中。
 
-结构以双库 DDL 为准；审计副本为 [行情结构](../limit-up-ladder/limit-ladder-schema.sql)、[协调与审计](../limit-up-ladder/limit-ladder-audit-ledger.sql) 和 [权限补缺](../limit-up-ladder/limit-ladder-rbac.sql)。升级前核对目标状态和幂等条件：
+常规部署按[数据库升级流程](../platform/database-lifecycle.md#接入扩展与变更影响)核对目标、停服并备份两库，使用正式初始化入口完成结构和 seed 更新。发布后端与 `frontend/dist` 后重新登录，使用 system 首算完整交易日，再用普通角色验证只读页面。
 
-1. 停止后端并备份 DuckDB、PostgreSQL。
-2. 执行 `limit-ladder-schema.sql`、`limit-ladder-audit-ledger.sql`、`limit-ladder-rbac.sql`。
-3. 发布后端与 `frontend/dist`，重新登录刷新权限版本。
-4. system 首算完整交易日，再用普通角色验证只读页面。
+仅当旧 PG 库需记录本次实际创建的对象及授权以支持精确撤销时，启用前按授权依次核对[协调与审计迁移](../development-process/limit-up-ladder/limit-ladder-audit-ledger.sql)和[权限迁移](../development-process/limit-up-ladder/limit-ladder-rbac.sql)。这两份专项账本无法事后推断。
 
-代码回退默认保留 DuckDB 事实。永久撤销 PG 对象时使用 `rollback-limit-ladder.sql`；pending 审计、外部授权引用或共享字段复用会触发 fail-closed。
+代码回退默认保留 DuckDB 事实。永久撤销 PG 对象需具备两份账本并满足[专项回滚](../development-process/limit-up-ladder/rollback-limit-ladder.sql)的确认条件。存在未完成审计、账本外授权或共享字段复用时停止。
 
 ## 验证入口
 
@@ -155,7 +151,7 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 | 代表性规模 | `python -m backend.devtools.benchmark_limit_ladder_pipeline` |
 | 页面组件与状态 | `frontend/src/views/limit-ladder/__tests__/` |
 | 页面交互 | `frontend/e2e/limit-ladder*.spec.ts` |
-| SQL 结构与回滚边界 | 双库 DDL、上述审计副本及 `rollback-limit-ladder.sql` |
+| SQL 结构与回滚边界 | 双库 DDL 与[专项迁移和回滚](#配置部署与回滚) |
 | 设计契约 | `cd frontend && AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design` |
 
 验证入口不代表已执行；具体结果、环境与未验证范围由当次交付说明，不以开发阶段报告作为当前运行事实。
@@ -166,8 +162,8 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 | --- | --- | --- | --- |
 | 中 | Baostock 是第三方运行事实源 | 源端纠错或临时不可用会阻断新快照 | 保存来源与变更历史；批量刷新完整发布、失败关闭业务门；交易所规则单独以官方文件维护 |
 | 中 | 正式数据副本尚未完成迁移与恢复演练 | 正式环境锁等待、耗时和资源峰值未知 | 上线前按 SQL 演练文档复演并记录备份恢复耗时 |
-| 低 | 天梯日缺少同日走势相关快照 | 等待期间对应行业/概念暂显示未分类或“—” | 查询只排队异步首次任务、不在请求内同步计算；页面轮询同一业务接口，不借用其它日期结果 |
-| 低 | DuckDB 单写者限制 | 首算或重算可能排队 | 统一异步任务和同日活动命令；页面展示处理态，不以同步长请求阻塞 |
+| 低 | 天梯日缺少同日走势相关快照 | 等待期间对应行业/概念暂显示未分类或“—” | 请求线程只尝试创建任务，按[首次计算状态](stock-board-correlation.md#空结果与首次计算)决定是否轮询 |
+| 低 | DuckDB 单写者限制 | 天梯快照首算或重算可能排队 | 统一异步任务和同日活动命令；页面展示处理态，不以同步长请求阻塞 |
 
 ## 特殊交易日事实维护
 
@@ -189,5 +185,5 @@ DuckDB 与 PostgreSQL 不做跨库 JOIN。协调器通过不可变 `command_id`�
 
 更正用相同代码/日期提交正确来源和说明；撤销提交 `active:false` 并填写撤销原因，再重算受影响日期。
 任务参数/日志保存维护请求，表中保留最近任务与公告来源。参考表非每日连续数据，鲜活度和现有质量问题统计显式不适用；输入合法性由维护服务强校验。
-DDL 由 `backend/storage/ddl.py` 初始化，SQL 归档为 `agent-works/limit-up-ladder/stock-special-trading-day.sql`。
+特殊交易日结构由 [DuckDB DDL](../../backend/storage/ddl.py) 初始化。
 此入口复用系统级 `data-task:manage` 守卫与任务审计，无新增业务端点或页面；天梯重算仍用 `limit-ladder:recompute`。

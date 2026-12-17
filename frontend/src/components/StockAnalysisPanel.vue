@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { ANALYSIS_MODE_OPTIONS, STOCK_COMPARE_RANGE_OPTIONS } from '@/utils/analysisOptions'
 import { formatNumber } from '@/utils/numberFormat'
 import { formatMarketPercent, marketValueClass } from '@/utils/marketValue'
-import AppSelect from '@/components/AppSelect.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Bar, IndicatorRow } from '@/api/stocks'
 import { getBars, getIndicators } from '@/api/stocks'
@@ -9,14 +9,13 @@ import { getStockBenchmarkBars } from '@/api/stocks'
 import CompareQueueRail from '@/components/CompareQueueRail.vue'
 import type { CompareQueueItem } from '@/components/CompareQueueRail.vue'
 import MarketCompareMetricStrip from '@/components/MarketCompareMetricStrip.vue'
-import MarketBenchmarkSelect from '@/components/MarketBenchmarkSelect.vue'
+import CompareChartOperations from '@/components/stock-chart/CompareChartOperations.vue'
 import type { MarketMetricStripItem } from '@/components/MarketCompareMetricStrip.vue'
 import AppAsyncRegion from '@/components/AppAsyncRegion.vue'
 import AppStateBlock from '@/components/AppStateBlock.vue'
-import StockQuoteSummary from '@/components/stock-chart/StockQuoteSummary.vue'
-import { useKlineHeaderQuote } from '@/composables/useKlineHeaderQuote'
+import MarketAnalysisQuote from '@/components/stock-chart/MarketAnalysisQuote.vue'
+import { useAnalysisHeaderQuote } from '@/composables/useKlineHeaderQuote'
 import KlineRangeSelect from '@/components/KlineRangeSelect.vue'
-import { formatDateOnly } from '@/utils/dateTime'
 import MarketAnalysisHeader from '@/components/MarketAnalysisHeader.vue'
 import PageSegmented from '@/components/PageSegmented.vue'
 import StockCompareChart from '@/components/StockCompareChart.vue'
@@ -28,7 +27,6 @@ import type { StockChartWorkspaceSample } from '@/components/stock-chart/workspa
 import { useDefaultedSessionValue } from '@/composables/useDefaultedSessionValue'
 import { ALL_DAYS } from '@/composables/useKlinePrefs'
 import { useStockIntradayDrilldown } from '@/composables/useStockIntradayDrilldown'
-import { STOCK_COMPARE_RANGES } from '@/composables/useStockAnalysisSession'
 import type { AuxiliaryChartType } from '@/composables/useStockChartPreferences'
 import { getErrorMessage } from '@/utils/error'
 import {
@@ -88,14 +86,7 @@ const emit = defineEmits<{
   workspaceResize: [sample: StockChartWorkspaceSample | undefined]
 }>()
 
-const MODE_OPTIONS: { label: string; value: 'compare' | 'kline' }[] = [
-  { label: '走势对比', value: 'compare' },
-  { label: 'K线', value: 'kline' },
-]
-const COMPARE_RANGE_OPTIONS = STOCK_COMPARE_RANGES.map((value) => ({
-  value,
-  label: value === ALL_DAYS ? '全部' : `${value}日`,
-}))
+const analysisHost = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const error = ref('')
 const partialErrors = ref<Record<string, string>>({})
@@ -108,13 +99,6 @@ const klineWarmupBars = ref<Bar[]>([])
 const klineIndicators = ref<IndicatorRow[]>([])
 const klineIndicatorPeriod = ref<KlinePeriod>('day')
 const loadedKlineCode = ref('')
-const {
-  activeBar: chartActiveBar, supplement: chartMeasurementSummary,
-  quoteWindow: chartQuoteWindow, summary: headerSummary, widths: headerQuoteWidths,
-} = useKlineHeaderQuote(klineBars, () => `${props.active?.code}:${props.mode}:${props.klinePeriod}`)
-// 保留旧图等待新对象时，不把旧行情挂到新对象的身份区下。
-const headerQuoteReady = computed(() => !loading.value && !error.value
-  && loadedKlineCode.value === props.active?.code && headerSummary.value !== null)
 const loadedCompareActiveCode = ref('')
 const loadedCompareItems = ref<StockAnalysisItem[]>([])
 const retainSelectionContent = ref(false)
@@ -181,6 +165,15 @@ const adjustLabel = computed(() => (
     : activeAdjustMode.value === 'qfq' ? '前复权' : '不复权'
 ))
 
+const {
+  activeBar: chartActiveBar, supplement: chartMeasurementSummary,
+  quoteWindow: chartQuoteWindow, quote: headerQuote,
+} = useAnalysisHeaderQuote(klineBars, () => ({
+  label: adjustLabel.value,
+  code: props.active?.code, loadedCode: loadedKlineCode.value,
+  mode: props.mode, period: props.klinePeriod, loading: loading.value, error: error.value,
+}))
+
 function formatPercent(value: number | null): string {
   return formatMarketPercent(value)
 }
@@ -192,7 +185,7 @@ function percentTone(value: number | null): 'up' | 'down' | 'muted' | 'neutral' 
 const metricStripItems = computed<MarketMetricStripItem[]>(() => props.compareMetrics.map((metric) => {
   const window = priceMetricWindow(metric, props.compareRange)
   const value = priceReturn(activeSeries.value, window, calendarPoints.value)
-  const rangeLabel = COMPARE_RANGE_OPTIONS.find((option) => option.value === props.compareRange)?.label
+  const rangeLabel = STOCK_COMPARE_RANGE_OPTIONS.find((option) => option.value === props.compareRange)?.label
   return {
     key: metric,
     label: metric === 'cum'
@@ -370,21 +363,22 @@ function updateCompareMetric(value: string): void {
   }
 }
 
+// 分栏重排可能重建同值对象和数组，只有查询参数变化才重新加载。
 watch(
-  () => [
-    props.mode,
-    props.active?.code ?? '',
-    props.items.map((item) => item.code).join(','),
-    props.endDate ?? '',
-    props.compareRange,
-    props.compareMetric,
-    props.compareMetrics.join(','),
-    props.benchmarkCode,
-    props.klineRange,
-    props.klinePeriod,
-    activeAdjustMode.value,
-    props.refreshRevision,
-    props.selectionRevision,
+  [
+    () => props.mode,
+    () => props.active?.code ?? '',
+    () => props.items.map((item) => item.code).join(','),
+    () => props.endDate ?? '',
+    () => props.compareRange,
+    () => props.compareMetric,
+    () => props.compareMetrics.join(','),
+    () => props.benchmarkCode,
+    () => props.klineRange,
+    () => props.klinePeriod,
+    () => activeAdjustMode.value,
+    () => props.refreshRevision,
+    () => props.selectionRevision,
   ],
   (next, previous) => {
     const [nextMode, nextActiveCode] = next
@@ -440,7 +434,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="stock-analysis-panel app-surface" aria-label="股票走势分析" data-testid="stock-analysis-panel">
+  <section ref="analysisHost" class="stock-analysis-panel app-surface" aria-label="股票走势分析" data-testid="stock-analysis-panel">
     <MarketAnalysisHeader
       :title="active?.name || '等待选择股票'"
       :code="active?.code"
@@ -450,17 +444,10 @@ onBeforeUnmount(() => {
       @open-detail="emit('openDetail')"
     >
       <template #description>
-        {{ mode === 'compare' ? `与 ${Math.max(0, items.length - 1)} 只股票比较区间走势` : `${adjustLabel} · ${headerQuoteReady ? formatDateOnly(headerSummary?.time) : '行情摘要'}` }}
+        {{ mode === 'compare' ? `与 ${Math.max(0, items.length - 1)} 只股票比较区间走势` : headerQuote.description }}
       </template>
       <template v-if="mode === 'kline' && active" #summary>
-        <StockQuoteSummary
-          v-if="headerQuoteReady && headerSummary"
-          :summary="headerSummary"
-          :widths="headerQuoteWidths"
-          column-gap="relaxed"
-          data-testid="stock-analysis-quote"
-        />
-        <span v-else class="app-caption-text">{{ loading ? '行情摘要加载中…' : '行情摘要暂不可用' }}</span>
+        <MarketAnalysisQuote :quote="headerQuote" test-id="stock-analysis-quote" />
       </template>
       <template #controls>
         <KlineRangeSelect
@@ -470,26 +457,22 @@ onBeforeUnmount(() => {
           aria-label="调整无数据的K线范围"
           @update:model-value="emit('update:klineRange', $event)"
         />
-        <div v-if="mode === 'compare'" class="stock-benchmark-control">
-          <span class="market-analysis-control-label">对比指数</span>
-          <MarketBenchmarkSelect
-            :model-value="benchmarkCode"
-            test-id="stock-analysis-benchmark"
-            @update:model-value="emit('update:benchmarkCode', String($event))"
-          />
-        </div>
-        <AppSelect
-          v-if="mode === 'compare' && compareMetric === 'cum'"
-          :model-value="compareRange"
-          data-testid="stock-compare-range"
-          @update:model-value="emit('update:compareRange', $event)"
-          width="compact"
-        >
-          <el-option v-for="option in COMPARE_RANGE_OPTIONS" :key="option.value" :value="option.value" :label="option.label" />
-        </AppSelect>
+        <CompareChartOperations
+          v-if="mode === 'compare'"
+          :host="analysisHost"
+          show-benchmark
+          :show-range="compareMetric === 'cum'"
+          :ranges="STOCK_COMPARE_RANGE_OPTIONS"
+          benchmark-test-id="stock-analysis-benchmark"
+          range-test-id="stock-compare-range"
+          :benchmark="benchmarkCode"
+          :range="compareRange"
+          @update:benchmark="emit('update:benchmarkCode', $event)"
+          @update:range="emit('update:compareRange', $event)"
+        />
         <PageSegmented
           :model-value="mode"
-          :options="MODE_OPTIONS"
+          :options="ANALYSIS_MODE_OPTIONS"
           aria-label="图表模式"
           test-id="stock-analysis-mode"
           tone="primary"
@@ -640,14 +623,6 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-}
-.stock-benchmark-control {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  color: var(--el-text-color-secondary);
-  font-size: var(--app-font-size-caption);
-  white-space: nowrap;
 }
 .stock-analysis-stage {
   position: relative;

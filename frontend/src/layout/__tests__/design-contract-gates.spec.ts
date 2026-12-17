@@ -1,8 +1,10 @@
 import { FULL_SOURCE_AUDIT_TIMEOUT_MS } from './helpers/fullSourceAudit'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { auditComponentEntries, auditStyleComponents, designContracts, designSources } from '../../../scripts/design-source.mjs'
+import { auditComponentEntries, auditStyleComponents, designContracts, designSources, unreachableVueFiles } from '../../../scripts/design-source.mjs'
 import {
   auditButtonKinds, auditButtonStates, auditColorSources, auditDesignContracts, auditDesignStateContract, auditSharedStyles,
   auditRuntimeStyles, auditMessagePolicy, renderDesignContract,
@@ -11,6 +13,69 @@ import {
 const sample = (source: string, file = 'views/GateProbe.vue') => [{ file, source }]
 const template = '<template><ul class="list"><li class="row app-interaction-list-item--outlined"><span class="name app-list-item-trigger">方案</span></li><li class="other" /></ul></template>'
 const globalCss = readFileSync(resolve('src/styles/global.css'), 'utf8')
+
+describe('生产组件可达性', () => {
+  it('类型门禁拒绝仅导入的组件，保留模板别名、动态组件和传给包装器的组件', () => {
+    const parent = resolve(tmpdir(), 'ai-agent', 'ai-stocks')
+    mkdirSync(parent, { recursive: true })
+    const dir = mkdtempSync(resolve(parent, 'vue-bindings-'))
+    try {
+      symlinkSync(resolve('node_modules'), resolve(dir, 'node_modules'), 'dir')
+      writeFileSync(resolve(dir, 'tsconfig.json'), JSON.stringify({
+        extends: resolve('tsconfig.json'), include: ['*.vue', '*.ts'],
+      }))
+      writeFileSync(resolve(dir, 'Panel.vue'), '<template><div /></template>')
+      writeFileSync(resolve(dir, 'Page.vue'), `<script setup lang="ts">
+        import { default as LocalPanel } from './Panel.vue'
+        import Dynamic from './Panel.vue'
+        import AsPanel from './Panel.vue'
+        import UnusedPanel from './Panel.vue'
+        // <UnusedPanel /> 不能充当消费证据
+      </script><template><local-panel :as="AsPanel" /><component :is="Dynamic" /></template>`)
+      writeFileSync(resolve(dir, 'main.ts'), "import UnusedPage from './Page.vue'")
+      const probe = spawnSync(process.execPath, [resolve('node_modules/vue-tsc/bin/vue-tsc.js'),
+        '--noEmit', '--pretty', 'false'], { cwd: dir, encoding: 'utf8' })
+      const output = probe.stdout + probe.stderr
+      expect(probe.status, output).toBe(2)
+      expect(output).toMatch(/TS6133: 'UnusedPanel'/)
+      expect(output).toMatch(/TS6133: 'UnusedPage'/)
+      expect(output.match(/error TS/g)).toHaveLength(2)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, FULL_SOURCE_AUDIT_TIMEOUT_MS)
+
+  const vue = (file: string, script = '') => ({
+    file, source: `<script setup lang="ts">${script}</script><template><div /></template>`,
+  })
+
+  it('从应用入口跟进路由懒加载、TS 目录、再导出和相对导入，不受循环影响', () => {
+    expect(unreachableVueFiles([
+      { file: 'main.ts', source: "import './router'; import App from './App.vue'" },
+      vue('App.vue'),
+      { file: 'router/index.ts', source: "const page = () => import('@/views/Page.vue')" },
+      vue('views/Page.vue', "import { Panel } from '../panels'"),
+      { file: 'panels.ts', source: "export { default as Panel } from './Panel.vue'" },
+      vue('Panel.vue', "import './panels'"),
+    ])).toEqual([])
+  })
+
+  it('拒绝孤立父子链、互引环和只有类型或注释引用的组件', () => {
+    expect(unreachableVueFiles([
+      { file: 'main.ts', source: `import type A from './A.vue'
+        import { type Props } from './B.vue'
+        export type { C } from './C.vue'
+        // import './D.vue'` },
+      vue('A.vue', "import B from './B.vue'"), vue('B.vue'),
+      vue('C.vue', "import D from './D.vue'"), vue('D.vue', "import C from './C.vue'"),
+    ])).toEqual(['A.vue', 'B.vue', 'C.vue', 'D.vue'])
+  })
+
+  it('入口缺失或引用已删除组件时明确报错', () => {
+    expect(() => unreachableVueFiles([])).toThrow(/main.ts/)
+    expect(() => unreachableVueFiles([{ file: 'main.ts', source: "import './Missing.vue'" }])).toThrow(/Missing.vue/)
+  })
+})
 
 describe('全局消息时序归属', () => {
   it.each([
@@ -154,6 +219,7 @@ describe('重置、运行时写入及新增控件的闭环门禁', () => {
     '<script setup>const name = "el-new-control"</script><template><component :is="name"/></template>',
     '<template><AppNewControl/></template>',
     '<script setup>import Alias from "@/components/AppNewControl.vue"</script><template><Alias/></template>',
+    '<script setup>import { default as Alias } from "@/components/AppNewControl.vue"</script><template><Alias/></template>',
   ])('新增控件不能静默漏登记：%s', source => {
     expect(auditStyleComponents(sample(source))).not.toEqual([])
   })
@@ -454,6 +520,7 @@ describe('源码与文档消费同一状态契约', () => {
   })
   it('改写文档、重复定义、状态冲突和额外局部配方均失败', () => {
     expect(auditDesignStateContract(globalCss, design.replace('描边列表选中', '新状态'))).not.toEqual([])
+    expect(auditDesignStateContract(globalCss, `${design}\n<!-- design-contracts:end -->`)).not.toEqual([])
     expect(auditDesignStateContract(globalCss, `${design}\n${design}`)).not.toEqual([])
     expect(auditDesignStateContract(globalCss, `${design}\n.app-interaction-list-item 禁止左线`)).not.toEqual([])
     expect(auditDesignStateContract(globalCss.replace('(hover: hover) and (pointer: fine)', '(hover: none)'), design)).not.toEqual([])
@@ -472,7 +539,32 @@ describe('按钮导航与命令角色', () => {
     expect(auditButtonKinds(sample('<template><el-button link @click="retry">重试</el-button></template>'))).toHaveLength(1)
     expect(auditButtonKinds(sample('<template><ElButton link @click="retry">重试</ElButton></template>'))).toHaveLength(1)
     expect(auditButtonKinds(sample('<template><el-button data-button-kind="navigation" text>返回</el-button></template>'))).toHaveLength(1)
-    expect(auditButtonKinds(sample('<template><el-button data-button-kind="navigation" link>返回</el-button><el-button text>重试</el-button></template>'))).toEqual([])
+    expect(auditButtonKinds(sample('<template><el-button data-button-kind="navigation" data-navigation="back" link :icon="ArrowLeft">返回</el-button><el-button text>重试</el-button></template>'))).toEqual([])
+  })
+  it('跨页在文字末尾加图标，页内、表格和普通命令不加', () => {
+    const arrow = '<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>'
+    const check = (attrs: string, body: string) => auditButtonKinds(sample(
+      `<template><el-button ${attrs}>${body}</el-button></template>`,
+    ))
+    const link = 'link data-button-kind="navigation"'
+    const page = `${link} data-navigation="page"`
+    expect(check(page, '去采集' + arrow)).toEqual([])
+    expect(check('data-navigation="page" plain', '配置调度' + arrow)).toEqual([])
+    expect(check(page, '去采集')).toHaveLength(1)
+    expect(check(page, arrow + '去采集')).toHaveLength(1)
+    expect(check(page, '去采集 >')).toHaveLength(1)
+    expect(auditButtonKinds(sample('<template><RouterLink to="/stocks">行情 ↗</RouterLink></template>'))).toHaveLength(1)
+    expect(check('data-step="next"', '下一日' + arrow)).toEqual([])
+    expect(check('text', '清除<ArrowRight />')).toHaveLength(1)
+    expect(check(link, '详情')).toHaveLength(1)
+    expect(check(link + ' data-navigation="back"', '返回')).toHaveLength(1)
+    expect(check(link + ' data-navigation="local" :icon="ArrowRight"', '查看资产')).toHaveLength(1)
+    expect(check(link + ' data-navigation="local"', '查看板块')).toEqual([])
+    expect(check(link + ' data-navigation="local"', '查看板块' + arrow)).toHaveLength(1)
+    expect(check(link + ' class="app-table-field-link"', '名称')).toEqual([])
+    expect(check(link + ' class="app-table-field-link"', '名称' + arrow)).toHaveLength(1)
+    expect(check('text', '清除' + arrow)).toHaveLength(1)
+    expect(check(link + ' :data-navigation="target"', '查看' + arrow)).toHaveLength(1)
   })
   it('动态链接样式仅由共享行操作按显式动作角色渲染，近似路径不放行', () => {
     const source = `<template><el-button :link="action.kind === 'navigation'"

@@ -277,7 +277,6 @@ def ensure_debug_users(
         "tenant_id": DEBUG_TENANT_ID,
         "users": [u.account for u in DEBUG_USERS],
         "password_source": source,
-        "password": password,
         "reset_password": reset_password,
     }
 

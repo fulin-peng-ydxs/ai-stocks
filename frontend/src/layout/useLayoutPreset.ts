@@ -24,7 +24,7 @@ const themeRevision = ref(0)
 const { isDark } = useTheme()
 
 /**
- * 后端预设覆盖（P11：让“视觉预设”页编辑真正驱动运行时外观）。
+ * 后端预设覆盖。
  * 形如 { [presetKey]: { 'tokens.light.primary': '#...', 'tokens.shared.cardRadius': 8, ... } }，
  * 由 main.ts 挂载后异步拉取注入；缺省（离线/未拉取）则只用前端内置 presets.ts（首屏不闪烁）。
  */
@@ -205,9 +205,9 @@ export function getRuntimeLayoutPreset(key: string | null | undefined): LayoutPr
 function applyPreset(key: string) {
   const preset = getRuntimeLayoutPreset(key)
   const root = document.documentElement
-  // 按当前白天/夜间模式取对应 token 集（M9：预设 × 明暗二维）
+  // 按当前白天/夜间模式取对应 token 集
   const mode = isDark.value ? 'dark' : 'light'
-  // 内置 token 叠加后端预设覆盖（P11 运行时打通）
+  // 内置 token 叠加后端预设覆盖
   const t = preset.tokens[mode]
   root.dataset.layoutPreset = preset.key
   root.dataset.layoutMode = mode
@@ -370,7 +370,7 @@ export function setPresetCatalog(definitions: RuntimePresetDefinition[]) {
   applyPreset(activePresetKey.value)
 }
 
-/** 注入后端预设覆盖并立即重刷当前预设外观（P11：预设编辑驱动运行时）。 */
+/** 注入后端预设覆盖并立即重刷当前预设外观。 */
 export function setPresetOverrides(map: Record<string, Record<string, RuntimePresetValue>>) {
   presetOverrides.value = map
   applyPreset(activePresetKey.value)

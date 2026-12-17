@@ -32,7 +32,7 @@ const emit = defineEmits<{
         <div class="market-analysis-header__title-line">
           <h3 :data-testid="titleTestId || undefined">{{ title }}</h3>
           <span v-if="code">{{ code }}</span>
-          <el-button data-button-kind="navigation"
+          <el-button data-navigation="page" data-button-kind="navigation"
             v-if="detailVisible"
             link
             type="primary"
@@ -42,7 +42,7 @@ const emit = defineEmits<{
             @click="emit('openDetail')"
           >
             查看详情
-            <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+            <el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon>
           </el-button>
         </div>
         <div v-if="$slots.description" class="market-analysis-header__description">
@@ -50,7 +50,9 @@ const emit = defineEmits<{
         </div>
       </div>
       <div v-if="$slots.summary" class="market-analysis-header__summary">
-        <slot name="summary" />
+        <div class="market-analysis-header__summary-body">
+          <slot name="summary" />
+        </div>
       </div>
       <AppControlRow v-if="$slots.controls" class="market-analysis-header__controls">
         <slot name="controls" />
@@ -65,10 +67,10 @@ const emit = defineEmits<{
   container-type: inline-size;
 }
 .market-analysis-header__content {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
+  gap: var(--app-space-2) var(--app-space-3);
   min-height: 72px;
   padding: var(--app-space-3) var(--app-space-4);
   border-bottom: 1px solid var(--el-border-color-lighter);
@@ -77,16 +79,29 @@ const emit = defineEmits<{
   min-width: 0;
 }
 .market-analysis-header__content--with-summary {
-  display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
 }
 .market-analysis-header__summary {
   min-width: 0;
-  min-height: calc(4 * var(--app-line-height-table) + 3 * var(--app-space-control-gap));
+  container: analysis-quote / inline-size;
   display: flex;
   align-items: center;
   padding-left: var(--app-space-4);
   border-left: 1px solid var(--app-border-divider);
+}
+.market-analysis-header__summary-body {
+  --quote-rows: 4;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--quote-rows) * (var(--app-line-height-table) + var(--app-space-1)) - var(--app-space-1));
+}
+@container analysis-quote (min-width: 520px) {
+  .market-analysis-header__summary-body { --quote-rows: 3; }
+}
+@container analysis-quote (min-width: 640px) {
+  .market-analysis-header__summary-body { --quote-rows: 2; }
 }
 .market-analysis-header__eyebrow {
   color: var(--el-color-primary);
@@ -133,48 +148,35 @@ const emit = defineEmits<{
   gap: var(--app-space-2);
 }
 @container (max-width: 820px) {
-  .market-analysis-header__content {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .market-analysis-header__controls {
-    width: 100%;
-    flex-wrap: wrap;
-  }
   .market-analysis-header__content--with-summary {
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
   }
-  .market-analysis-header__content--with-summary .market-analysis-header__controls {
+  .market-analysis-header__controls {
     grid-column: 2;
     grid-row: 1;
-    width: auto;
   }
   .market-analysis-header__summary {
     grid-column: 1 / -1;
     grid-row: 2;
-    padding: var(--app-space-3) 0 0;
+    padding: var(--app-space-2) 0 0;
     border-top: 1px solid var(--app-border-divider);
     border-left: 0;
   }
-  .market-analysis-header__content--with-summary .market-analysis-header__description {
-    display: block;
-  }
-  .market-analysis-header__description,
-  .market-analysis-header__controls :deep(.market-analysis-control-label) {
-    display: none;
-  }
 }
 @container (max-width: 480px) {
-  .market-analysis-header__content--with-summary {
+  .market-analysis-header__content {
     grid-template-columns: minmax(0, 1fr);
   }
-  .market-analysis-header__content--with-summary .market-analysis-header__controls {
+  .market-analysis-header__controls {
     grid-column: 1;
     grid-row: 2;
+    flex-wrap: wrap;
   }
-  .market-analysis-header__content--with-summary .market-analysis-header__summary {
+  .market-analysis-header__summary {
     grid-row: 3;
+  }
+  .market-analysis-header__content:not(.market-analysis-header__content--with-summary) .market-analysis-header__description {
+    display: none;
   }
 }
 @container app-viewport (max-height: 700px) {

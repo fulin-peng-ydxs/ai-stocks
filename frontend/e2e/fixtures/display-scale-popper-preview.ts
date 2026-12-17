@@ -91,8 +91,8 @@ const Preview = defineComponent({
           h(ElOption, { label: '底部选项 Beta', value: 'beta' }),
         ]),
       ]),
-      h(LimitLadderCard, {
-        class: 'adjacent-tooltip-card',
+      // 卡片使用自己的定位样式，独立宿主固定预览坐标，避免挤出视口导致聚焦滚动。
+      h('div', { class: 'adjacent-tooltip-card' }, [h(LimitLadderCard, {
         stock: {
           code: '600001.SH',
           name: '相邻浮层',
@@ -113,7 +113,7 @@ const Preview = defineComponent({
         },
         window: 20,
         canViewSectors: false,
-      }),
+      })]),
     ])
   },
 })
@@ -127,12 +127,13 @@ style.textContent = `
     color: var(--el-text-color-primary);
   }
   .preview-controls { display: flex; gap: 8px; margin-bottom: 5px; }
-  .preview-field { display: flex; width: 240px; flex-direction: column; gap: 8px; margin-top: 4px; }
-  .edge-select { position: absolute; top: 80px; right: 8px; width: 220px; }
-  .edge-date { position: absolute; top: 150px; right: 8px; width: 220px !important; }
+  .preview-field { display: flex; width: 320px; align-items: center; gap: 8px; margin-top: 4px; }
+  .preview-field > span { flex: none; }
+  .edge-select { position: absolute; top: 42px; right: 8px; width: 220px; }
+  .edge-date { position: absolute; top: 100px; right: 8px; width: 220px !important; }
   .bottom-select { position: absolute; bottom: 8px; left: 120px; width: 220px; }
   .long-tooltip-target { position: absolute; top: 220px; left: 260px; }
-  .adjacent-tooltip-card { position: absolute; top: 280px; left: 500px; width: 220px; }
+  .adjacent-tooltip-card { position: absolute; top: 220px; left: 500px; width: 220px; }
 `
 document.head.appendChild(style)
 

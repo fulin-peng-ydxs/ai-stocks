@@ -4,6 +4,7 @@ import PageDrawer from '@/components/PageDrawer.vue'
 defineProps<{
   modelValue: boolean
   drawerId: string
+  toolbarLabel?: string
 }>()
 
 defineEmits<{
@@ -23,7 +24,7 @@ defineEmits<{
     @update:model-value="$emit('update:modelValue', $event)"
     @closed="$emit('closed')"
   >
-    <div class="stock-chart-operations-drawer" role="toolbar" aria-label="K线图表操作">
+    <div class="stock-chart-operations-drawer" role="toolbar" :aria-label="toolbarLabel ?? 'K线图表操作'">
       <slot />
     </div>
   </PageDrawer>

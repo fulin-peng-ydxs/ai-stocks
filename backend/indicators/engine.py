@@ -1,4 +1,4 @@
-"""指标计算引擎（v2.0 §5）——动态实时计算，无 indicator 落库表（决策 D1）。
+"""指标计算引擎——动态实时计算，无 indicator 落库表（决策 D1）。
 
 v2.0 变更：删除 indicator 预计算值表。指标改为**按需实时计算 + 单次运行内存缓存**：
   - `range_frame(codes, lo, hi)`：逐股取前复权序列 → compute_stock_indicators → 切片到 [lo,hi]，

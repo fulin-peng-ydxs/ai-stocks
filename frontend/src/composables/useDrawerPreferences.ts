@@ -262,6 +262,8 @@ export function useDrawerPreferences() {
   }
 
   return {
+    hasOverrides: (pageKey?: string) => size.value !== undefined || collapsedSections.value !== undefined
+      || Boolean(pageKey && state.value.collapsedGroups?.[pageKey]?.length),
     groupOpen,
     setGroupOpen,
     hydrated: computed(() => state.hydrated),

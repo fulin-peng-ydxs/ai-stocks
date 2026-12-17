@@ -1,4 +1,4 @@
-"""板块行情只读 API（板块概念需求 R7-R10/R13/R14，plan §6.8 T8）。
+"""板块行情只读 API。
 
 板块列表/详情/bars/members 与市场指数基准 bars，权限 `sectors:view`（业务授权码，T10a seed）。
 参数白名单：未知参数 400；`sort_by` 稳定字段码；`trade_date` 截面语义；

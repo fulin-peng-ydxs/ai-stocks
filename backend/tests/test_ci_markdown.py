@@ -25,7 +25,7 @@ def known_changes(monkeypatch):
 
 
 @pytest.mark.parametrize("paths", [
-    {"agent-works/architecture/continuous-integration.md"},
+    {"agent-works/testing/continuous-integration.md"},
     {"notes/explanation.md", "notes/new-guide.md"},
     {"removed-explanation.md"},
 ])
@@ -43,7 +43,8 @@ def test_explanation_only_keeps_real_light_checks_and_explicit_common_stays_full
 
 @pytest.mark.parametrize("path", [
     "AGENTS.md", "CLAUDE.md", "README.md", "DESIGN.md",
-    "agent-works/testing/guide.md", "agent-works/e2e-automation/guide.md",
+    "agent-works/testing/guide.md", "agent-works/testing/e2e-automation.md",
+    "agent-works/configurable-layout-system/component-catalog.md",
     "agent-works/configurable-layout-system/page-template.md",
     "agent-works/configurable-layout-system/responsive-components.md",
     "agent-works/configurable-layout-system/responsive-pages.md",
@@ -100,15 +101,16 @@ def test_deleted_code_renamed_to_markdown_cannot_disappear_from_range(tmp_path, 
 def test_registered_requirement_takes_priority_over_markdown_extension(tmp_path, monkeypatch, known_changes, kind):
     data = ci.registry()
     if kind == "browser":
-        data["suites"]["e2e-ladder"]["impact_paths"].append("agent-works/architecture/continuous-integration.md")
+        data["suites"]["e2e-ladder"]["impact_paths"].append("agent-works/testing/continuous-integration.md")
     else:
-        data["special_files"]["frontend/e2e/app-row-actions.spec.ts"]["impact_paths"] = [
-            "agent-works/architecture/continuous-integration.md"
-        ]
+        data["special_files"]["frontend/e2e/app-row-actions.spec.ts"] = {
+            "suite": "manual-e2e", "review_status": "manual-design", "reason": "预览夹具",
+            "impact_paths": ["agent-works/testing/continuous-integration.md"],
+        }
     registry = tmp_path / "registry.json"
     registry.write_text(json.dumps(data))
     monkeypatch.setattr(ci, "REGISTRY", registry)
-    plan = known_changes({"agent-works/architecture/continuous-integration.md"})
+    plan = known_changes({"agent-works/testing/continuous-integration.md"})
     assert plan["profile"] == "standard"
     assert "frontend" in {item["suite"] for item in plan["include"]}
     assert bool(plan["pending_checks"]) is (kind == "manual")
@@ -122,7 +124,7 @@ def test_lightweight_formal_entry_uses_actual_exit_and_existing_evidence_gate(
 ):
     # 本例验证本地总计划落盘；远端矩阵保留总计划由 test_ci_results 的矩阵用例验证。
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    known_changes({"agent-works/architecture/continuous-integration.md"})
+    known_changes({"agent-works/testing/continuous-integration.md"})
     invoked = []
 
     def run(suite, *_args):
@@ -304,3 +306,119 @@ def test_markdown_inputs_in_code_must_keep_full_validation_or_existing_document_
     assert ci.ROOT / "README.md" in inputs
     for path in inputs - {ci.DOC}:
         assert not ci.markdown_only({path.relative_to(ci.ROOT).as_posix()}, data), path
+
+
+def test_archived_references_are_rejected_in_active_documents_and_source(tmp_path):
+    from backend.devtools.document_references import violations
+
+    archived = "# 历史\n\n归档状态：已归档\n"
+    files = {
+        "DESIGN.md": "### 5.2 现行规则",
+        "src/demo.vue": "// DESIGN §5.2\n// DESIGN.md §" + "99",
+        "old/history-note.md": archived + "[互引](旧稿.md)",
+        "old/旧稿.md": archived,
+        "current/index.md": "[历史](../old/history-note.md#旧标题)\n[中文](../old/旧稿.md)",
+        "src/view.ts": "// 见 history-note.md\n// 见 old/history-note.md",
+        "backend/tests/fixtures/database/schema.sql": "-- " + "规范" + " §4",
+        "docs/live.md": "[现行](../current/index.md)\n[外站](https://example.org/history-note.md)",
+        "docs/history-note.md": "# 同名现行文档",
+        "docs/local.md": "[同目录](history-note.md)\n[根路径](/old/history-note.md)",
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf8")
+    errors = violations(tmp_path, list(files))
+    assert [error.split()[0] for error in errors] == [
+        "src/demo.vue:2", "current/index.md:1", "current/index.md:2", "src/view.ts:1", "src/view.ts:2",
+        "backend/tests/fixtures/database/schema.sql:1", "docs/local.md:2",
+    ]
+
+
+def test_active_markdown_links_follow_moves_and_heading_changes(tmp_path):
+    from backend.devtools.document_references import violations
+
+    files = {
+        "docs/new.md": '## 使用 CLI\n## 使用 CLI\n<a id="manual"></a>\n',
+        "README.md": (
+            "# 首页\n[当前](#首页) [正文](docs/new.md#使用-cli) [同名](/docs/new.md#使用-cli-1)\n"
+            "[显式](docs/new.md#manual) [外部](https://example.org/gone.md)\n"
+            "`[示例](gone.md)`\n~~~md\n[示例](gone.md)\n## 示例\n~~~\n"
+            "[已迁移](docs/old.md)\n[已改名](docs/new.md#old)\n[错误标题](#示例)\n"
+        ),
+    }
+    (tmp_path / "docs").mkdir()
+    for name, source in files.items():
+        (tmp_path / name).write_text(source, encoding="utf8")
+    assert violations(tmp_path, list(files)) == [
+        "README.md:9 文档链接失效 docs/old.md",
+        "README.md:10 文档锚点失效 docs/new.md#old",
+        "README.md:11 文档锚点失效 #示例",
+    ]
+
+
+def test_ci_document_gate_blocks_new_archive_references(monkeypatch, tmp_path):
+    from backend.devtools import document_references
+
+    (tmp_path / "guide.md").write_text("[旧稿](old.md)")
+    (tmp_path / "old.md").write_text("# 历史\n归档状态：已归档\n")
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(document_references, "git", lambda *_: "old.md\0guide.md\0")
+    with pytest.raises(ValueError, match="guide.md:1"):
+        ci.check_document()
+
+
+def test_process_material_location_and_moved_references(tmp_path):
+    from backend.devtools.document_references import PROCESS, violations
+
+    module = "agent-works/sample/"
+    process = PROCESS + "sample/"
+    plan = module + "plan" + ".md"
+    files = {
+        plan: "# 未归档的计划",
+        module + "old.md": "# 过往验证\n归档状态：已归档",
+        process + "notes.md": "[历史依据](previous.md)",
+        process + "previous.md": "归档状态：已归档",
+        "agent-works/testing/active.md": (
+            f"[过程目录](../development-process/)\n[过程文档](../../{process}notes.md)\n"
+            "[旧路径](../sample/previous.md)"
+        ),
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf8")
+    assert [error.split()[0] for error in violations(tmp_path, list(files))] == [
+        module + "old.md", plan,
+        "agent-works/testing/active.md:2", "agent-works/testing/active.md:3",
+    ]
+
+
+def test_sql_requires_scoped_purpose_and_conditions_even_in_process_materials(tmp_path):
+    from backend.devtools.document_references import PROCESS, violations
+
+    header = "-- 独立用途：只读核验\n-- 执行条件：核对历史旧库的统计结果\n"
+    files = {
+        "backend/tests/fixtures/database/old.sql": "CREATE TABLE legacy(id int);",
+        "deploy/extra.sql": header + "SELECT 1;",
+        PROCESS + "flat.sql": header + "SELECT 1;",
+        PROCESS + "m/schema.sql": "CREATE TABLE extra(id int);",
+        PROCESS + "m/seed.sql": header.replace("只读核验", "初始化") + "INSERT INTO t VALUES (1);",
+        PROCESS + "m/no-condition.sql": "-- 独立用途：定向修复\n-- 执行条件：  \nUPDATE t SET x=1;",
+        PROCESS + "m/write.SQL": header + "WITH n AS (SELECT 1) DELETE FROM t;",
+        PROCESS + "m/a/verify.sql": header + "-- UPDATE 不执行\nSELECT 1;",
+        PROCESS + "m/a/revert.sql": header.replace("只读核验", "专项回滚") + "-- DROP TABLE t;",
+        "agent-works/architecture/manual.md": (
+            "[核验](../development-process/m/a/verify.sql)\n[旧路径](../m/a/verify.sql)"
+        ),
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf8")
+    errors = violations(tmp_path, list(files))
+    assert {line.split()[0] for line in errors} == {
+        "deploy/extra.sql", PROCESS + "flat.sql", PROCESS + "m/schema.sql",
+        PROCESS + "m/seed.sql", PROCESS + "m/no-condition.sql", PROCESS + "m/write.SQL",
+        "agent-works/architecture/manual.md:2",
+    }

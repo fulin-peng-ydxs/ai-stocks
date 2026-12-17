@@ -1,4 +1,4 @@
-"""统一响应封装（SDD §12：返回 {code, msg, data}）。"""
+"""统一响应封装（返回 {code, msg, data}）。"""
 
 from __future__ import annotations
 

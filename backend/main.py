@@ -1,4 +1,4 @@
-"""FastAPI 应用入口（SDD §3 接口层）。
+"""FastAPI 应用入口。
 
 启动：
     uvicorn backend.main:app --reload

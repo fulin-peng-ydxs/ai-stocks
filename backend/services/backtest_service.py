@@ -1,4 +1,4 @@
-"""回测编排服务（T-M5-8，SDD §10.6）——跑回测、算绩效+分层、落库。
+"""回测编排服务——跑回测、算绩效+分层、落库。
 
 两种 kind：
   - signal  ：信号质量分析（SignalAnalyzer）——分档命中率 vs base rate（核心概率口径）。
@@ -788,7 +788,7 @@ class BacktestService:
         # q：取全部可见行（不截断），解析 opaque ref、补全方案名后于 Python 侧按名 + kind 过滤，
         # 再按 offset/limit 切片。**correctness 优先**：不设扫描上限，避免匹配项靠后被静默漏掉、
         # 也不破坏 limit=None「全列」契约。发布态回测规模化后的成本优化（keyset/冗余搜索列）
-        # 留后续按分页 UX 统一设计（见 plan §8 备注 / 跟踪任务）。
+        # 分页交互需与列表统一设计。
         hit = self._runs_q_filter(q_norm)
         rows = self._query_runs_decorated(where, order_by, "", [*args, *owner_args])
         matched = [r for r in rows if hit(r)]

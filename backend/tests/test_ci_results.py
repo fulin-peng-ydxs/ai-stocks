@@ -247,9 +247,30 @@ def test_exception_and_mid_run_edit_cannot_produce_success(tmp_path, fixed_sourc
     assert receipt["status"] == "failed" and receipt["exit_code"] is None
 
 
-def test_directly_modified_unintegrated_test_is_reported_incomplete(monkeypatch, fixed_source):
+@pytest.fixture
+def manual_browser(tmp_path, monkeypatch):
+    """用独立登记和生成表模拟尚未接入的文件，不依赖正式清单留有缺口。"""
+    data = ci.registry()
+    file = "frontend/e2e/stock-chart-workspace-preview.spec.ts"
+    data["special_files"][file] = {
+        "suite": "manual-e2e", "reason": "临时图表夹具", "review_status": "migration-required",
+        "impact_paths": ["frontend/src/components/stock-chart/StockChartWorkspace.vue"],
+    }
+    registry = tmp_path / "ci-suites.json"
+    registry.write_text(json.dumps(data))
+    document = tmp_path / "ci.md"
+    document.write_text("<!-- ci-inventory:start --><!-- ci-inventory:end -->")
+    monkeypatch.setattr(ci, "REGISTRY", registry)
+    monkeypatch.setattr(ci, "DOC", document)
+    ci.check_document(write=True)
+    return file
+
+
+def test_directly_modified_unintegrated_test_is_reported_incomplete(
+    monkeypatch, fixed_source, manual_browser,
+):
     original = ci.assess()
-    file = original["not_integrated_e2e"][0]["file"]
+    file = manual_browser
     monkeypatch.setattr(ci, "assess", lambda *_args: {**original, "changed_paths": [file]})
     value = ci_results.execution_plan("change")
     assert [i["file"] for i in value["pending_checks"]] == [file]
@@ -340,25 +361,30 @@ def test_physical_runner_loads_shared_helper_before_environment_guard(entrypoint
     assert "AI_STOCKS_ENV=dev|test|local" in result.stdout
 
 
-def test_changed_business_path_cannot_ignore_unintegrated_browser_requirement(monkeypatch, fixed_source, tmp_path):
-    data = ci.registry()
-    file = "frontend/e2e/stock-chart-workspace-preview.spec.ts"
+def test_changed_business_path_cannot_ignore_unintegrated_browser_requirement(
+    monkeypatch, fixed_source, manual_browser,
+):
+    file = manual_browser
     path = "frontend/src/components/stock-chart/StockChartWorkspace.vue"
-    data["special_files"][file]["impact_paths"] = [path]
-    registry = tmp_path / "ci-suites.json"
-    registry.write_text(json.dumps(data))
-    monkeypatch.setattr(ci, "REGISTRY", registry)
     monkeypatch.setattr(ci, "changed_paths", lambda _selected: {path})
     value = ci_results.execution_plan("change")
     assert any(entry["file"] == file for entry in value["pending_checks"])
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    assert ci.preflight(head, head)["pending_checks"] == value["pending_checks"]
 
 
 def test_remaining_business_e2e_are_integrated_without_manual_waiver(fixed_source, monkeypatch):
     data = ci.registry()
-    assert {entry["review_status"] for entry in data["special_files"].values()
-            if entry["suite"] == "manual-e2e"} == {"manual-design"}
+    for path, entry in data["special_files"].items():
+        if path.startswith("frontend/e2e/"):
+            assert entry["suite"] != "manual-e2e", path
+            assert data["suites"][entry["suite"]]["kind"] == "e2e"
     for path, suite in [
         ("frontend/src/views/StockDetailView.vue", "e2e-stocks"),
+        ("backend/common/market_sort.py", "e2e-stocks"),
+        ("backend/common/market_sort.py", "e2e-sectors"),
+        ("backend/api/stock_groups.py", "e2e-stocks"),
+        ("backend/groups/stock_group.py", "e2e-stocks"),
         ("frontend/src/views/LimitLadderView.vue", "e2e-ladder"),
         ("frontend/e2e/trade-discipline-history.spec.ts", "e2e-trade-ui"),
         ("frontend/e2e/trade-discipline-quick-card.spec.ts", "e2e-trade-ui"),
@@ -427,3 +453,62 @@ def test_new_browser_group_inherits_shared_infrastructure_rules(tmp_path, monkey
     monkeypatch.setattr(ci, "REGISTRY", source)
     monkeypatch.setattr(ci, "changed_paths", lambda _scope: {"scripts/e2e-backend-lifecycle.sh"})
     assert "new-browser-group" in {item["suite"] for item in ci.assess()["required_specials"]}
+
+
+def test_preflight_includes_branch_index_and_worktree(
+    tmp_path, monkeypatch, capsys, fixed_source, manual_browser,
+):
+    from backend.devtools import ci_changes
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "CI probe")
+    git("config", "user.email", "ci@example.invalid")
+    manual = tmp_path / manual_browser
+    manual.parent.mkdir(parents=True)
+    manual.write_text("original")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    overview = manual.parent / "data-overview-low-viewport.spec.ts"
+    overview.write_text("overview")
+    git("add", ".")
+    git("commit", "-qm", "feature")
+    (tmp_path / "new.md").write_text("untracked")
+    monkeypatch.setattr(ci_changes, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["ci", "preflight"])
+    assert ci.main() == 0
+    impact = json.loads(capsys.readouterr().out)
+    assert impact["changed_paths"] == ["frontend/e2e/data-overview-low-viewport.spec.ts", "new.md"]
+    assert "e2e-sectors" in {item["suite"] for item in impact["required_specials"]}
+    assert impact["pending_checks"] == impact["missing_triggers"] == []
+
+    manual.write_text("staged")
+    git("add", ".")
+    manual.write_text("original")
+    assert ci.main() == 1
+    impact = json.loads(capsys.readouterr().out)
+    assert [item["file"] for item in impact["pending_checks"]] == [
+        manual.relative_to(tmp_path).as_posix()
+    ]
+    plan = ci_results.execution_plan("change", *impact["range"])
+    assert impact["pending_checks"] == plan["pending_checks"]
+
+
+def test_preflight_rejects_unknown_range_and_missing_trigger(monkeypatch, capsys):
+    with pytest.raises(ValueError, match="范围"):
+        ci.preflight("0" * 40, None)
+    path = "frontend/e2e/data-overview-low-viewport.spec.ts"
+    data = ci.registry()
+    data["suites"]["e2e-sectors"]["impact_paths"].remove(path)
+    monkeypatch.setattr(ci, "registry", lambda: data)
+    monkeypatch.setattr(ci, "check_document", lambda: None)
+    monkeypatch.setattr(ci, "changed_paths", lambda _: {path})
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    monkeypatch.setattr(sys, "argv", ["ci", "preflight", "--base", head])
+    assert ci.main() == 1
+    assert json.loads(capsys.readouterr().out)["missing_triggers"] == [
+        {"test": path, "suite": "e2e-sectors"}
+    ]

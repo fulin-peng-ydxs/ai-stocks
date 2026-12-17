@@ -1,3 +1,4 @@
+import { markdownSection } from './markdown-section.mjs'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -5,7 +6,7 @@ import postcss from 'postcss'
 import ts from 'typescript'
 import {
   attributeText, attributes, auditComponentEntries, auditStyleComponents, designContracts, designSources,
-  frontendRoot, inferStyleRoles, literalStrings, scriptAst, sourceParts, walkScript, walkTemplate,
+  frontendRoot, inferStyleRoles, literalStrings, scriptAst, sourceParts, vueDefaultBindings, walkScript, walkTemplate,
 } from './design-source.mjs'
 
 const nodeClassCache = new WeakMap()
@@ -177,8 +178,8 @@ export function auditControlWidths(sources) {
         || node.importClause?.isTypeOnly) return
       const module = node.moduleSpecifier.text
       const aliases = []
-      if (module.endsWith('.vue') && node.importClause?.name) {
-        aliases.push([module.split('/').at(-1).slice(0, -4), node.importClause.name.text])
+      for (const local of vueDefaultBindings(node)) {
+        aliases.push([module.split('/').at(-1).slice(0, -4), local])
       }
       const bindings = node.importClause?.namedBindings
       if (/^element-plus(?:\/|$)/.test(module) && bindings && ts.isNamedImports(bindings)) {
@@ -742,9 +743,14 @@ export function auditDesignStateContract(css, design) {
     }
     for (const property of state.forbidden ?? []) if (property in declarations) violations.push(`global.css: ${state.name} 不得覆盖 ${property}`)
   }
-  const block = design.match(/<!-- design-contracts:start -->[\s\S]*?<!-- design-contracts:end -->/g) ?? []
-  if (block.length !== 1 || block[0] !== renderDesignContract()) violations.push('DESIGN.md: 列表状态声明与机器契约不一致')
-  const rest = design.replace(/<!-- design-contracts:start -->[\s\S]*?<!-- design-contracts:end -->/g, '')
+  let section
+  try {
+    section = markdownSection(design, 'design-contracts')
+  } catch (error) {
+    return [...violations, `DESIGN.md: ${error.message}`]
+  }
+  if (section.block !== renderDesignContract()) violations.push('DESIGN.md: 列表状态声明与机器契约不一致')
+  const rest = section.replaceBody('')
   if (rest.includes('.app-interaction-list-item')) violations.push('DESIGN.md: 列表状态只能在唯一契约区定义，段外请引用锚点')
   return violations
 }
@@ -790,12 +796,66 @@ export function auditButtonStates(css) {
 }
 
 /** link 必须声明导航意图，避免只为透明外观把执行命令写成链接。 */
+function navigationViolation(node, navigation, rowAdapter) {
+  const target = attributes(node, 'data-navigation')[0]
+  const field = staticClassesOf(node).includes('app-table-field-link')
+  const content = node.children.filter(child => child.type !== 3 && (child.type !== 2 || child.content.trim()))
+  const isRight = child => child.type === 1 && canonicalTag(child.tag) === 'arrowright'
+  const icons = content.filter(child => isRight(child) || (child.type === 1
+    && canonicalTag(child.tag) === 'elicon' && child.children.some(isRight)))
+  if (attributes(node, 'icon').some(p => attributeText(p) === 'ArrowRight')) {
+    return '右箭头只能放在导航文字之后'
+  }
+  const literal = content.some(child => child.type === 2 && /[>›»→↗＞]\s*$/.test(child.content))
+  if (literal) return '导航箭头不能用文字拼接'
+  if (field || rowAdapter) {
+    if (target || icons.length) return '表格字段与行操作不加方向标'
+    return
+  }
+  if (!target) {
+    if (navigation) return '导航链接须声明 data-navigation 去向'
+    const next = attributes(node, 'data-step').some(p => p.type === 6 && attributeText(p) === 'next')
+    if (icons.length && !next) return '普通命令不加导航箭头'
+    return
+  }
+  const value = attributeText(target)
+  if (target.type === 6 && ['local', 'back'].includes(value)) {
+    if (icons.length) return '页内导航与返回不加右箭头'
+    if (value === 'back') {
+      const left = attributes(node, 'icon').some(p => p.type === 7 && attributeText(p) === 'ArrowLeft')
+      const slot = content.find(child => child.type === 1 && child.tag === 'template'
+        && child.props.some(p => p.type === 7 && p.name === 'slot' && p.arg?.content === 'icon'))
+      if (!left && !slot?.children.some(child => child.type === 1 && canonicalTag(child.tag) === 'elicon'
+        && child.children.some(icon => icon.type === 1 && canonicalTag(icon.tag) === 'arrowleft'))) {
+        return '返回来源须前置 ArrowLeft'
+      }
+    }
+    return
+  }
+  if (target.type === 6 && value !== 'page') return '未知导航去向'
+  const icon = icons[0]
+  if (icons.length !== 1 || icon !== content.at(-1) || canonicalTag(icon.tag) !== 'elicon'
+    || !staticClassesOf(icon).includes('el-icon--right')
+    || !attributes(icon, 'aria-hidden').some(p => p.type === 6 && attributeText(p) === 'true')) {
+    return '跨页导航须在文字末尾放置一个装饰性 ArrowRight'
+  }
+  const condition = icon.props.find(prop => prop.type === 7 && prop.name === 'if')
+  if (target.type === 7 ? condition?.exp?.content !== `${value} === 'page'` : condition) {
+    return '右箭头必须与跨页去向同步'
+  }
+}
+
 export function auditButtonKinds(sources) {
   const violations = []
   for (const { file, source } of sources) {
     const { template } = sourceParts(file, source)
     if (!template) continue
     walkTemplate(template, node => {
+      if (canonicalTag(node.tag) === 'routerlink') {
+        const error = navigationViolation(node, true, false)
+        if (error) violations.push(`${file}:${node.loc.start.line} ${error}`)
+        return
+      }
       if (!['el-button', 'ElButton'].includes(node.tag)) return
       const links = attributes(node, 'link')
       const texts = attributes(node, 'text')
@@ -808,9 +868,11 @@ export function auditButtonKinds(sources) {
         && kind.some(prop => prop.type === 7 && attributeText(prop) === "action.kind ?? 'command'")
       if (links.length && (links.some(prop => prop.type === 7) ? !rowAdapter : !navigation)) {
         violations.push(`${file}:${node.loc.start.line} link 必须显式声明 data-button-kind="navigation"；普通命令使用 text`)
-      }
-      if (navigation && (!links.length || texts.length)) {
+      } else if (navigation && (!links.length || texts.length)) {
         violations.push(`${file}:${node.loc.start.line} 导航角色须使用 link，不能混用 text`)
+      } else {
+        const error = navigationViolation(node, navigation, rowAdapter)
+        if (error) violations.push(`${file}:${node.loc.start.line} ${error}`)
       }
     })
   }

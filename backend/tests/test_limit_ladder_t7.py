@@ -42,7 +42,7 @@ def test_default_grants_only_include_view_and_completed_t10_menu_is_released():
 
 
 def test_rbac_upgrade_is_marker_guarded_append_only_and_invalidates_permissions():
-    sql = (ROOT / "agent-works/limit-up-ladder/limit-ladder-rbac.sql").read_text()
+    sql = (ROOT / "agent-works/development-process/limit-up-ladder/limit-ladder-rbac.sql").read_text()
     normalized = " ".join(sql.lower().split())
 
     assert "migration.limit_ladder_rbac_v1" in sql
@@ -69,10 +69,10 @@ def test_recompute_permission_is_visible_under_ladder_but_locked_for_non_system_
 
 def test_forward_and_rollback_sql_are_marker_owned_and_fail_closed():
     audit_sql = (
-        ROOT / "agent-works/limit-up-ladder/limit-ladder-audit-ledger.sql"
+        ROOT / "agent-works/development-process/limit-up-ladder/limit-ladder-audit-ledger.sql"
     ).read_text()
     rollback_sql = (
-        ROOT / "agent-works/limit-up-ladder/rollback-limit-ladder.sql"
+        ROOT / "agent-works/development-process/limit-up-ladder/rollback-limit-ladder.sql"
     ).read_text()
     audit_normalized = " ".join(audit_sql.lower().split())
     rollback_normalized = " ".join(rollback_sql.lower().split())

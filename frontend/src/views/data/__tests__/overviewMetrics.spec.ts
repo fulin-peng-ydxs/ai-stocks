@@ -90,6 +90,7 @@ describe('概览信息层级', () => {
     }
     const metric = overviewMetrics(fixture({ intraday })).find((item) => item.key === 'intraday')!
     expect(metric.summary).toBe('目标日完整 50.00%')
+    expect(metric.progress).toBe(50)
     expect(metric.info.kind).toBe('details')
     if (metric.info.kind !== 'details') throw new Error('分时应提供事实明细')
     expect(metric.info.rows).toContainEqual({ label: '目标日完整 / 应采', value: '1 / 2 只' })
@@ -104,7 +105,7 @@ describe('概览信息层级', () => {
     const get = (ov: Overview | null) => overviewMetrics(ov).find((item) => item.key === 'intraday')!
     expect(get(null)).toMatchObject({ value: '—', summary: '尚无统计', action: undefined })
     const intraday = { stocks: 0, bar_rows: 0, monitoring_start: null, target_end: null, archive_end: null, complete_days: 0, partial_days: 0, missing_days: 0 }
-    expect(get(fixture({ intraday }))).toMatchObject({ value: '0', summary: '尚未开始监控', action: 'intraday-ingest' })
+    expect(get(fixture({ intraday }))).toMatchObject({ value: '0', summary: '尚未开始监控', progress: undefined, action: 'intraday-ingest' })
     intraday.stocks = 1
     expect(get(fixture({ intraday }))).toMatchObject({ summary: '尚无应采目标日', action: 'stocks' })
   })
@@ -131,7 +132,7 @@ describe('概览信息层级', () => {
       latest_expected_stocks: 0, latest_complete_stocks: 0,
       latest_expected_indices: 6, latest_complete_indices: 6 }
     expect(overviewMetrics(fixture({ intraday })).find(m => m.key === 'intraday'))
-      .toMatchObject({ summary: '目标日完整 100.00%', action: 'intraday-quality', actionLabel: '查看分时问题' })
+      .toMatchObject({ summary: '目标日完整 100.00%', progress: 100, action: 'intraday-quality', actionLabel: '查看分时问题' })
   })
 })
 

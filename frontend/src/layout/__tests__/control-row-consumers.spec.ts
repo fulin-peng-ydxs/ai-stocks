@@ -140,3 +140,46 @@ describe('操作行消费门禁', () => {
     </AppForm></template>`)).toEqual([])
   })
 })
+
+describe('同行信息与操作的布局门禁', () => {
+  const row = (child: string) => `<template><div class="app-inline-info"><ElButton text />${child}</div></template>`
+
+  it.each([
+    'margin-top:var(--app-space-2)', 'margin:4px 0 12px', 'margin-inline-end:-4px',
+    'position:relative;top:2px', 'transform:translateY(-2px)', 'translate:0 4px',
+  ])('拒绝同行状态单独补位 %s', css => {
+    expect(audit(row(`<span style="${css}"/>`)).join()).toContain('同行子项')
+    const source = row('<template v-if="ok"><span :class="{ ready: ok }"/></template>')
+    expect(audit(source + `<style>@media (min-width:600px){.app-inline-info > .ready{${css}}}</style>`).join()).toContain('同行子项')
+  })
+
+  it('检查共享行、普通横向容器、外部样式及重复标签', () => {
+    const source = '<template><AppControlRow><el-button/><span class="meta"/></AppControlRow></template>'
+    expect(auditControlRows([{ file: 'views/A.vue', source }, { file: 'styles/a.css', source: '.meta{margin-block:8px}' }]).join()).toContain('同行子项')
+    expect(audit(row(`<span :style="{marginTop: shift}"/>`)).join()).toContain('同行子项')
+    expect(audit('<template><span><el-tag v-for="v in tags" :key="v" style="margin-right:4px"/></span></template>').join()).toContain('同行子项')
+    const custom = '<template><div class="row"><el-button text/><span/></div></template>'
+    expect(audit(custom + '<style>.row{display:flex;align-items:flex-start}</style>').join()).toMatch(/gap.*对齐/)
+    expect(audit(custom + '<style>.row{display:flex;gap:var(--app-space-2);align-items:center}</style>')).toEqual([])
+  })
+
+  it('能拦截清除按钮和状态提示错位，允许整体与输入区分隔', () => {
+    const button = '<el-button text>清除</el-button>'
+    const hint = '<span class="status">有效</span>'
+    const wrap = (html: string) => `<template><el-form-item><el-input/>${html}</el-form-item></template>`
+    expect(audit(wrap(button + `<div class="meta">${hint}</div>`) + '<style>.meta{display:flex;margin-top:8px}</style>').join()).toContain('同行子项')
+    expect(audit(wrap(`<div class="app-inline-info" style="width:100%;margin-top:8px">${button}${hint}</div>`))).toEqual([])
+    expect(audit(row('<span style="align-self:end"/>')).join()).toContain('交叉轴')
+  })
+
+  it.each([
+    '<div class="app-inline-info"><span style="margin:0 auto"/><button/></div>',
+    '<div class="app-cluster-md"><button/><i style="position:absolute;top:4px"/></div>',
+    '<div class="app-inline-info"><template v-if="ok"><span style="margin-top:4px"/></template><button v-else/></div>',
+    '<div style="display:flex;flex-direction:column"><button/><span style="margin-top:8px"/></div>',
+    '<div><button/><span style="display:block;margin-top:8px"/></div>',
+    '<div class="app-inline-info"><button/><span style="transform:translateY(0px)"/></div>',
+  ])('保留分组、独占行、定位与互斥分支 %s', html => {
+    expect(audit(`<template>${html}</template>`)).toEqual([])
+  })
+})

@@ -11,7 +11,7 @@
 - **缓存失效（Codex 五轮 P1，原子化）**：**删除、改 code → 功能点写入(conn) + `bump_perm_ver` 同一 PG
   事务原子提交** → 提交后 `clear_perms_cache` best-effort。affected = 引用该功能角色的用户 ∪ 全部 system
   用户，**删除前算定**（删后 role_resource CASCADE 清空即查不到引用用户）。改 code = 有效权限码变，故失效；
-  改 name/type/接口元数据/移动菜单不影响权限码，不失效；新建为加性变更（无引用）不失效（plan §6.8）。
+  改 name/type/接口元数据/移动菜单不影响权限码，不失效；新建为加性变更（无引用）不失效。
 """
 
 from __future__ import annotations

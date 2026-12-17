@@ -25,7 +25,7 @@ _T_OWNER = "pytest_stock_group"
 
 
 def _seed_market(c):
-    """两只股，各 3 个交易日，前复权因子=1，便于核对涨幅。"""
+    """两只股，各 3 个交易日，复权因子为 1，便于核对涨幅。"""
     bars = pd.DataFrame([
         ("A", date(2026, 1, 2), 100.0, 1.0),
         ("A", date(2026, 1, 5), 110.0, 1.0),
@@ -63,7 +63,8 @@ def repo():
 
     def _cleanup():
         for t in ("stock_group_member", "stock_group"):
-            pg.execute(f"DELETE FROM {t} WHERE owner_user_id=%s", [_T_OWNER])
+            pg.execute(f"DELETE FROM {t} WHERE tenant_id=%s AND owner_user_id=%s",
+                       [_T_TENANT, _T_OWNER])
 
     _cleanup()
     mkt = DuckDBClient(db_path=":memory:")
@@ -73,6 +74,51 @@ def repo():
     _cleanup()
     mkt.close()
     pg.close()
+
+
+@pytest.mark.parametrize(("order", "expected"), [
+    ("asc", ["D", "B", "C", "A", "E"]),
+    ("desc", ["B", "C", "D", "A", "E"]),
+])
+def test_group_sort_nulls_last_with_stable_code_ties(order, expected):
+    rows = [{"code": code, "pct_chg": value} for code, value in (
+        ("E", None), ("C", 0), ("D", -1), ("B", 0), ("A", float("nan")),
+    )]
+    result = StockGroupRepo._sort_members(rows, "pct_chg", order)
+    assert [row["code"] for row in result] == expected
+
+
+@pytest.mark.parametrize("invalid", ["adj_factor=0", "close=0", "close='Infinity'"])
+def test_group_invalid_price_does_not_pollute_average(repo, invalid):
+    gid = repo.create("端点价格", date(2026, 1, 2), codes=["A", "B"])
+    repo.mkt.execute(f"UPDATE daily_bar SET {invalid} WHERE code='A' AND trade_date='2026-01-06'")
+    group = repo.get(gid, sort_by="ret", sort_order="desc")
+    assert group["avg_ret"] == -0.25
+    valid, missing = group["members"]["list"]
+    assert valid["code"] == "B" and missing["ret"] is None
+    if invalid == "close='Infinity'":
+        assert missing["price"] is None
+
+
+def test_group_average_uses_all_valid_returns_before_filter_and_page(repo):
+    gid = repo.create("收益范围", date(2026, 1, 2), codes=["A", "B"])
+    repo.mkt.execute("INSERT INTO stock_basic (code, name) VALUES ('C', '丙股')")
+    repo.mkt.execute(
+        "INSERT INTO stock_st_status_daily "
+        "(code, trade_date, is_st, source, source_ref, quality, captured_at, updated_at) "
+        "VALUES ('C', DATE '2026-01-06', false, 'baostock', 'test', 'accurate', "
+        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+    )
+    repo.add_members(gid, ["C"], add_date=date(2026, 1, 7))
+    at = date(2026, 1, 6)
+    first = repo.get(gid, size=1, sort_by="ret", sort_order="desc", trade_date=at)
+    assert first["members"]["list"][0]["code"] == "A"
+    assert first["count"] == 3
+    assert first["avg_ret"] == round((0.2 - 0.25) / 2, 4)
+    assert repo.get(gid, q="A", trade_date=at)["avg_ret"] == first["avg_ret"]
+    repo.set_member_date(gid, "A", date(2026, 1, 7))
+    repo.set_member_date(gid, "B", date(2026, 1, 7))
+    assert repo.get(gid, trade_date=at)["avg_ret"] is None
 
 
 def test_group_crud_and_returns(repo):
@@ -283,7 +329,8 @@ def test_isolation_by_owner(repo):
         assert all(x["id"] != gid for x in other.list())   # 列表里也没有
     finally:
         for t in ("stock_group_member", "stock_group"):
-            repo.pg.execute(f"DELETE FROM {t} WHERE owner_user_id=%s", ["pytest_other_owner"])
+            repo.pg.execute(f"DELETE FROM {t} WHERE tenant_id=%s AND owner_user_id=%s",
+                            [_T_TENANT, "pytest_other_owner"])
 
 
 def test_same_group_id_different_owner_no_clobber(repo):

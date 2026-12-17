@@ -13,6 +13,7 @@ test.describe('板块数据管理闭环', () => {
     await loginAsDebugUser(page, request, 'debug_system')
     await openPageAndWaitForHeading(page, '/data/overview', '数据概览')
 
+    await page.getByTestId('overview-choice-board').click()
     const card = page.getByTestId('overview-board-card')
     await expect(card).toBeVisible({ timeout: 30_000 })
     // 三视口并发时后端会串行 DuckDB 查询，等待概览真实完成而非对初始占位断言。
@@ -96,7 +97,7 @@ test.describe('板块数据管理闭环', () => {
     await expect(page.getByRole('button', { name: '清除已存配置', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: '重试', exact: true }).click()
     await expect(cookieInput).toHaveValue('••••••已设置')
-    // 防浏览器自动填充（登录密码 Admin@12345 不得误填进 Cookie 输入框）：初始只读 + new-password
+    // 防浏览器自动填充（登录密码 不得误填进 Cookie 输入框）：初始只读 + new-password
     await expect(cookieInput).toHaveAttribute('readonly')
     await expect(cookieInput).toHaveAttribute('autocomplete', 'new-password')
 

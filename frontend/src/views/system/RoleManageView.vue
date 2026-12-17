@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useCommandGuard } from '@/composables/useCommandGuard'
+import { createLatestRequestGuard } from '@/utils/latestRequestGuard'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
@@ -7,7 +10,7 @@ import AppScrollArea from '@/components/AppScrollArea.vue'
 import { vKeyboardActivate } from '@/directives/keyboardActivate'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import AppAsyncRegion from '@/components/AppAsyncRegion.vue'
 import AppStateBlock from '@/components/AppStateBlock.vue'
@@ -96,8 +99,8 @@ function buildTree(menus: MenuNode[], resources: Resource[]) {
         sysLocked: locked || !!res.system_locked,
         baselineLocked,
       })
-      // baseline 恒勾选、不可反选：排除出可勾选/全选原子叶子集（后端强制注入+保存并入，前端不当作授权项）
-      if (!locked && !baselineLocked) leaves.push(key)
+      // baseline 恒勾选、不可反选：排除出可勾选/全选原子叶子集（后端解析权限时注入，不写入角色授权）
+      if (!locked && !res.system_locked && !baselineLocked) leaves.push(key)
     }
     const key = `m:${m.id}`
     if (!children.length) {
@@ -115,8 +118,18 @@ function buildTree(menus: MenuNode[], resources: Resource[]) {
 
 // ── 三态勾选：以「原子叶子集合 checked」派生分组/菜单态，级联 = 批量增删原子叶子 ──
 const checked = ref<Set<string>>(new Set())
-const treeReadonly = computed(
-  () => !!activeRole.value?.is_locked || !hasPermission(auth.role, auth.permissions, 'role:assign-perm'))
+const saving = ref(false)
+const grantsRequest = createLatestRequestGuard()
+const loadedRoleId = ref('')
+const confirmation = useScopedConfirmation()
+const roleCommands = useCommandGuard()
+const roleBusy = computed(() => saving.value || roleCommands.busy.value)
+const treeReadonly = computed(() => !activeRole.value || activeIsSystemRole.value || roleBusy.value
+  || rolesLoading.value || loadedRoleId.value !== activeId.value
+  || !hasPermission(auth.role, auth.permissions, 'role:assign-perm'))
+const canSelectAll = computed(() => !treeReadonly.value
+  && allCheckableLeafKeys.value.some(key => !checked.value.has(key)))
+const canClear = computed(() => !treeReadonly.value && checked.value.size > 0)
 
 /** 节点下所有可勾选原子叶子（功能点 + 无子菜单）；system 锁定子树排除。 */
 function atomicLeaves(node: PermNode): string[] {
@@ -162,8 +175,22 @@ function grantsFingerprint(g: { menuIds: string[]; resourceIds: string[] }): str
 }
 
 async function selectRole(id: string) {
+  if (roleBusy.value || (id === loadedRoleId.value && dirty.value)) return
+  const request = grantsRequest.begin()
   activeId.value = id
-  const grants = await getRoleGrants(id)
+  loadedRoleId.value = ''
+  checked.value = new Set()
+  dirty.value = false
+  const grants = await getRoleGrants(id).catch(() => {
+    if (grantsRequest.isCurrent(request)) loadError.value = true
+    return null
+  })
+  if (!grants || !grantsRequest.isCurrent(request) || id !== activeId.value) return
+  loadedRoleId.value = id
+  applyGrants(grants)
+}
+
+function applyGrants(grants: Awaited<ReturnType<typeof getRoleGrants>>) {
   // 回显走原子叶子：功能点 id + 无子菜单 id；其余分组/菜单由 stateOf 级联回算半选/全选。
   const leaves = [
     ...grants.resource_ids.map((r) => `r:${r}`),
@@ -178,17 +205,24 @@ function onCheck() {
   dirty.value = grantsFingerprint(gatherGrants()) !== originalKey
 }
 function setAll(v: boolean) {
-  if (treeReadonly.value) return
+  if (!(v ? canSelectAll.value : canClear.value)) return
   checked.value = v ? new Set(allCheckableLeafKeys.value) : new Set()
   onCheck()
 }
-function resetGrants() {
-  if (!activeId.value) return
-  selectRole(activeId.value)
-  ElMessage.info('已还原到已保存的权限')
+async function resetGrants() {
+  const id = activeId.value
+  if (treeReadonly.value || !dirty.value) return
+  await roleCommands.run('restore', () => id === loadedRoleId.value && dirty.value, async () => {
+    const request = grantsRequest.begin()
+    try {
+      const grants = await getRoleGrants(id)
+      if (!grantsRequest.isCurrent(request) || id !== activeId.value) return
+      applyGrants(grants)
+      ElMessage.info('已还原到已保存的权限')
+    } catch { /* 拦截器提示，保留勾选和原基线供重试 */ }
+  })
 }
 
-const saving = ref(false)
 async function save() {
   if (!activeId.value || treeReadonly.value || !dirty.value) return
   saving.value = true
@@ -239,7 +273,7 @@ function openEditRole() {
   dialogVisible.value = true
 }
 async function saveRole() {
-  if (!roleFormChanged.value) return
+  if (roleBusy.value || roleSaving.value || !roleFormChanged.value) return
   if (!roleForm.value.name.trim()) { ElMessage.warning('请填写角色名称'); return }
   if (dialogMode.value === 'create' && !roleForm.value.code.trim()) {
     ElMessage.warning('请填写角色码')
@@ -269,17 +303,27 @@ async function saveRole() {
     dialogVisible.value = false
   } catch { /* 唯一冲突/锁定等由拦截器弹出 */ } finally { roleSaving.value = false }
 }
+function removable(role: Role) {
+  return activeRole.value === role && !role.is_builtin && !role.is_locked && role.member_count === 0
+    && !rolesLoading.value && !roleSaving.value && !saving.value && loadedRoleId.value === role.id
+    && hasPermission(auth.role, auth.permissions, 'role:delete')
+}
+const canRemoveRole = computed(() => !!activeRole.value && removable(activeRole.value) && !roleCommands.busy.value)
 async function removeRole() {
-  const r = activeRole.value
-  if (!r) return
-  try {
-    await ElMessageBox.confirm(`确认删除自定义角色「${r.name}」？删除后不可恢复。`, '删除角色',
-      { type: 'warning', confirmButtonText: '删除', confirmButtonType: 'danger' })
-    await deleteRole(r.id)
-    ElMessage.success('已删除')
-    activeId.value = ''
-    await loadRoles()
-  } catch (e) { if (e === 'cancel') return /* 被引用/内置等由拦截器弹出 */ }
+  const role = activeRole.value
+  if (!role || !canRemoveRole.value) return
+  await roleCommands.run('delete', () => removable(role), async () => {
+    try {
+      await deleteRole(role.id)
+      activeId.value = ''
+      loadedRoleId.value = ''
+      checked.value = new Set()
+      dirty.value = false
+      ElMessage.success('已删除')
+    } catch { return }
+  }, () => confirmation.confirm(`确认删除自定义角色「${role.name}」？删除后不可恢复。`, '删除角色',
+    { type: 'warning', confirmButtonText: '删除', confirmButtonType: 'danger' }))
+  if (!activeId.value) await loadAll()
 }
 
 async function loadAll() {
@@ -318,7 +362,7 @@ const menuPageTitle = useMenuPageTitle()
                 </HelpTipItem>
                 <HelpTipItem question="基线权限是什么">
                   <ul>
-                    <li>登录后的共享读权限由后端自动授予、不可取消，也不作为角色授权保存。</li>
+                    <li>有角色的用户自动获得共享读取和个人偏好读写权限，不能取消，也不单独保存到角色。</li>
                   </ul>
                 </HelpTipItem>
                 <HelpTipItem question="系统管理员如何授权">
@@ -336,7 +380,7 @@ const menuPageTitle = useMenuPageTitle()
             <p class="page-subtitle">管理角色及其功能点/菜单授权，多角色可叠加权限。</p>
           </div>
           <AppControlRow class="page-head-actions">
-            <el-button v-permission="'role:create'" type="primary" plain @click="openCreate">
+            <el-button v-permission="'role:create'" type="primary" plain :disabled="roleBusy" @click="openCreate">
               <template #icon><el-icon><Plus /></el-icon></template>
               新建角色
             </el-button>
@@ -375,7 +419,8 @@ const menuPageTitle = useMenuPageTitle()
               :key="r.id"
               class="role app-interaction-list-item"
               role="button"
-              tabindex="0"
+              :tabindex="roleBusy ? -1 : 0"
+              :aria-disabled="roleBusy"
               :aria-pressed="r.id === activeId"
               v-keyboard-activate
               :class="{ active: r.id === activeId }"
@@ -407,11 +452,11 @@ const menuPageTitle = useMenuPageTitle()
               </div>
             </div>
             <AppControlRow class="page-head-actions" v-if="activeRole">
-              <el-button v-if="!activeRole.is_locked" v-permission="'role:update'" @click="openEditRole">编辑</el-button>
+              <el-button v-if="!activeRole.is_locked" v-permission="'role:update'" :disabled="roleBusy" @click="openEditRole">编辑</el-button>
               <el-button v-if="!activeRole.is_builtin" v-permission="'role:delete'" type="danger" plain
-                         @click="removeRole">删除</el-button>
-              <el-button :disabled="treeReadonly" @click="setAll(true)">全选</el-button>
-              <el-button :disabled="treeReadonly" @click="setAll(false)">清空</el-button>
+                         :disabled="!canRemoveRole" :loading="roleCommands.isActive('delete')" @click="removeRole">删除</el-button>
+              <el-button :disabled="!canSelectAll" @click="setAll(true)">全选</el-button>
+              <el-button :disabled="!canClear" @click="setAll(false)">清空</el-button>
             </AppControlRow>
           </div>
 
@@ -428,7 +473,7 @@ const menuPageTitle = useMenuPageTitle()
           <div class="rm-detail-foot" v-if="activeRole">
             <span class="dirty" :class="{ hidden: !dirty }">● 有未保存修改</span>
             <AppControlRow class="page-head-actions">
-              <el-button :disabled="!dirty || treeReadonly" @click="resetGrants">还原修改</el-button>
+              <el-button :disabled="!dirty || treeReadonly" :loading="roleCommands.isActive('restore')" @click="resetGrants">还原修改</el-button>
               <el-button type="primary" :loading="saving" :disabled="!dirty || treeReadonly" @click="save">保存并刷新权限</el-button>
             </AppControlRow>
           </div>

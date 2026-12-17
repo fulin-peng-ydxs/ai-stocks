@@ -1,6 +1,6 @@
-"""板块概念数据采集服务（板块概念需求 R1-R4，agent-works/concept-industry-board/）。
+"""板块概念数据采集服务（agent-works/architecture/board-collection.md）。
 
-编排逻辑（承接 plan §6.4 T4）：
+编排逻辑：
 1. 字典：概念/行业字典 upsert，补齐路径 code 与 App clid 双代码映射，能力字段收口。
 2. 成分快照（只进不出）：逐板块 `ThsBoardSource.get_board_members` → 完整性判定（完整才落库）
    → 完整快照 INSERT ON CONFLICT DO NOTHING（(board_code, code) 单行累积，不删除不 diff）
@@ -48,6 +48,23 @@ BOARD_INGEST_STAGES: tuple[str, ...] = ("dict", "members", "bar", "fund")
 # 增量且截止日=今天时先抽样探测，未达阈值回退到上一交易日继续采集。
 _BAR_READY_SAMPLE = 10
 _BAR_READY_RATIO = 0.5
+
+
+def normalize_board_scope(codes, limit: int | None) -> list[str] | None:
+    """沿用板块代码数组和逗号分隔字符串，显式空范围不能退化为全量。"""
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise ValueError("板块采集 limit 必须是正整数")
+    if codes is None:
+        return None
+    if limit is not None:
+        raise ValueError("板块采集不能同时指定 codes 和 limit")
+    raw = codes.split(",") if isinstance(codes, str) else codes
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError("板块代码必须是数组或逗号分隔字符串")  # noqa: TRY004  任务参数统一映射为 400
+    result = list(dict.fromkeys(str(x).strip() for x in raw if x is not None and str(x).strip()))
+    if not result:
+        raise ValueError("指定板块时 codes 不能为空")
+    return result
 
 
 def normalize_board_stages(value) -> list[str] | None:

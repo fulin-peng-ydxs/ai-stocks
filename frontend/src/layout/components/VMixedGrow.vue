@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppScrollArea from '@/components/AppScrollArea.vue'
 /**
- * 混合成长区（规范 §8 / §4-F）：固定分析块 + 一张主表/主图（flex:1 + 内部内滚）。
+ * 混合成长区：固定分析块 + 一张主表/主图（flex:1 + 内部内滚）。
  * 固定块声明 idealH 时，可在空间不足时从理想高度收缩到 minH；未声明时保持自然高且不收缩。
  * growMain 的业务 minH 同时参与运行时：余量足够时主组件内滚，余量不足时
  * 整个主内容区滚动兜底，避免把表格/标签工作区压到不可用。

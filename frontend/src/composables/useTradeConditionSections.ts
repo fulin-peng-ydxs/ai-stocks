@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useDefaultedSessionValue } from './useDefaultedSessionValue'
 import { STOCK_CONDITION_DEFAULT_COLLAPSED, type StockConditionPanelDefaults } from '@/layout/configPanel'
 import type { ConditionSection, ConditionSectionsState } from '@/utils/tradeDisciplineConditions'
@@ -9,7 +9,7 @@ export function useTradeConditionSections(
   changed: (value: ConditionSectionsState) => void,
   defaults: () => StockConditionPanelDefaults | undefined = () => undefined,
 ) {
-  const root = ref<HTMLElement>()
+  const root = useTemplateRef<HTMLElement>('root')
   const local = ref<ConditionSectionsState>({})
   const baseline = useDefaultedSessionValue(computed<ConditionSectionsState>(() => {
     const closed = defaults()?.defaultCollapsed ?? STOCK_CONDITION_DEFAULT_COLLAPSED

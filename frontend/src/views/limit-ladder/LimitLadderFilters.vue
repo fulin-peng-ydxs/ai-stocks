@@ -26,8 +26,11 @@ const emit = defineEmits<{
 const keywordDraft = ref(props.filters.keyword)
 watch(() => props.filters.keyword, (value) => { keywordDraft.value = value })
 const windowOptions = [10, 20, 31, 60].map((value) => ({ label: `${value}日`, value }))
+const keywordPending = computed(() => keywordDraft.value.trim() !== props.filters.keyword)
+defineExpose({ keywordPending })
 const hasFilters = computed(() => (
-  props.filters.window !== DEFAULT_LIMIT_LADDER_FILTERS.window
+  keywordPending.value
+  || props.filters.window !== DEFAULT_LIMIT_LADDER_FILTERS.window
   || props.filters.ignoreSt !== DEFAULT_LIMIT_LADDER_FILTERS.ignoreSt
   || props.filters.oneWordOnly !== DEFAULT_LIMIT_LADDER_FILTERS.oneWordOnly
   || props.filters.keyword.trim() !== DEFAULT_LIMIT_LADDER_FILTERS.keyword

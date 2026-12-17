@@ -5,7 +5,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import ElementPlus, { ElMessage } from 'element-plus'
 import MenuResourceView from '@/views/system/MenuResourceView.vue'
-import AppReorderTree from '@/components/AppReorderTree.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { MenuNode } from '@/api/menu'
 

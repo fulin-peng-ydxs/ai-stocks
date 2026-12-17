@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COMPONENT_CATALOG,
   editablePathSet,
   knobMap,
   makeLayoutOverride,
@@ -70,7 +71,7 @@ describe('布局覆盖链路 default < page < user', () => {
     }))
 
     expect(result.layout.density).toBe('standard')
-    expect(result.layout.slots.find((slot) => slot.id === 'table')?.minH).toBeUndefined()
+    expect(result.layout.slots.find((slot) => slot.id === 'table')?.minH).toBe(COMPONENT_CATALOG['data-table'].minH)
     expect(result.dropped.map((item) => item.path).sort()).toEqual(['density', 'slots.table.minH'])
   })
 

@@ -28,7 +28,7 @@ function luminance(hex: string): number {
   return 0.299 * r + 0.587 * g + 0.114 * b
 }
 
-describe('布局风格预设（M2 / M9 双模式）', () => {
+describe('布局风格预设', () => {
   it('颜色工具统一计算 WCAG 对比度并对非法颜色 fail-closed', () => {
     expect(contrastRatioFromHex('#000000', '#ffffff')).toBeCloseTo(21)
     expect(contrastRatioFromHex('#ffffff', '#ffffff')).toBe(1)
@@ -76,7 +76,7 @@ describe('布局风格预设（M2 / M9 双模式）', () => {
     }
   })
 
-  it('每套预设的白天底色明显亮于夜间底色（M9：两模式真实区分）', () => {
+  it('每套预设的白天底色明显亮于夜间底色', () => {
     for (const preset of Object.values(LAYOUT_PRESETS)) {
       const light = luminance(preset.tokens.light.pageBg)
       const dark = luminance(preset.tokens.dark.pageBg)
@@ -288,9 +288,16 @@ describe('布局风格预设（M2 / M9 双模式）', () => {
     expect(globalCss).not.toMatch(/--app-danger-text:\s*#/)
     expect(globalCss).not.toMatch(/--score-high-text:\s*#/)
     expect(globalCss).not.toMatch(/--score-mid-text:\s*#/)
+    const chips = readFileSync(join(SRC_DIR, 'components/SubScoreChips.vue'), 'utf8')
+    for (const level of ['high', 'mid']) {
+      expect(chips).toContain(`var(--score-${level}-bg)`)
+      expect(chips).toContain(`var(--score-${level}-text)`)
+    }
     // 内联 style 颜色组件经统一快照消费，无私有色阶
-    const subScoreBars = readFileSync(join(SRC_DIR, 'components/SubScoreBars.vue'), 'utf8')
-    expect(subScoreBars).toContain('useStatusColorPalette')
-    expect(subScoreBars).not.toMatch(/#[0-9a-fA-F]{6}/)
+    for (const file of ['views/TrainingView.vue', 'components/stock-chart/StockChartWorkspace.vue']) {
+      const source = readFileSync(join(SRC_DIR, file), 'utf8')
+      expect(source).toContain('useStatusColorPalette()')
+      expect(source).not.toMatch(/#[0-9a-fA-F]{6}/)
+    }
   })
 })

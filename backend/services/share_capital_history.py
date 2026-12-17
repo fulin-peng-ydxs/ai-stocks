@@ -191,12 +191,12 @@ class ShareCapitalHistoryService:
         from backend.services.capital_quality import CapitalQualityService
         from backend.services.share_capital import ShareCapitalService
 
-        scope = " AND code IN (SELECT unnest(?::VARCHAR[]))" if codes else ""
+        scope = " AND code IN (SELECT unnest(?::VARCHAR[]))" if codes is not None else ""
         targets = self.c.query_df(
             "SELECT DISTINCT code FROM stock_share_capital_event WHERE active"
             + scope
             + " ORDER BY code",
-            [codes] if codes else [],
+            [codes] if codes is not None else [],
         ).code.tolist()
         checkpoint = getattr(ctx, "checkpoint", {}) or {}
         done = (set(checkpoint.get("event_rebuild_done", []))

@@ -1,0 +1,9 @@
+-- 独立用途：专项回滚
+-- 执行条件：旧版已恢复且确认要舍弃空结果诊断字段，先备份并独占 DuckDB，以下仅为回滚注释。
+-- 回滚：以下字段均为可重算派生数据；确认旧版本应用已恢复后按相反顺序执行。
+-- ALTER TABLE stock_board_correlation_state DROP COLUMN concept_max_sample_60;
+-- ALTER TABLE stock_board_correlation_state DROP COLUMN concept_max_sample_20;
+-- ALTER TABLE stock_board_correlation_state DROP COLUMN concept_empty_reason;
+-- ALTER TABLE stock_board_correlation_state DROP COLUMN industry_max_sample_60;
+-- ALTER TABLE stock_board_correlation_state DROP COLUMN industry_max_sample_20;
+-- ALTER TABLE stock_board_correlation_state DROP COLUMN industry_empty_reason;

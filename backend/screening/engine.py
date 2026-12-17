@@ -1,4 +1,4 @@
-"""筛选执行引擎（SDD §8.3）——混合执行：col 截面向量化 + expr 逐股点时求值。
+"""筛选执行引擎——混合执行：col 截面向量化 + expr 逐股点时求值。
 
 run_ast(ast, run_date, universe) 流程：
   1. 取 run_date 当日截面 snapshot（indicator⋈daily_bar⋈daily_metrics），col 叶子在此向量化。

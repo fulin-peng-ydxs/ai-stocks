@@ -114,7 +114,7 @@ const STOCK_STATUS_OPTIONS = [
 ]
 const STOCK_STATUS_VALUES = STOCK_STATUS_OPTIONS.map((item) => item.value)
 // 默认视图与默认筛选属业务态偏好，保留 usePageSettings；
-// 普通列表的默认排序、每页条数、列显隐迁入组件配置层 table slot（plan.md §13.3）。
+// 普通列表的默认排序、每页条数、列显隐迁入组件配置层 table slot。
 // 分组视图为另一套列集，P7 已建模为独立可寻址 groupTable slot 并迁入组件配置层（见下 groupColVisible）。
 const stocksDefaults = {
   defaultView: 'group' as 'list' | 'group',
@@ -1105,7 +1105,7 @@ const menuPageTitle = useMenuPageTitle()
           <el-tag type="info" size="small" effect="plain">建组 {{ formatDateOnly(groupDetail.group_date) }}</el-tag>
           <el-tag v-if="groupDetail.is_default" size="small" type="danger" effect="plain">默认</el-tag>
           <el-tag type="info" size="small" effect="plain">{{ formatNumber(groupDetail.count, 'count') }} 只</el-tag>
-          <span class="gb-ret">整组涨幅
+          <span class="gb-ret app-inline-info">整组涨幅
             <b :class="marketValueClass(groupDetail.avg_ret, { input: 'ratio' })">{{ fmtPctRatio(groupDetail.avg_ret) }}</b>
             <span class="gb-hint">（各股自加入日起·等权平均）</span>
           </span>
@@ -1565,7 +1565,6 @@ const menuPageTitle = useMenuPageTitle()
   font-size: var(--app-font-size-data);
   line-height: var(--app-line-height-data);
   font-weight: var(--app-font-weight-section);
-  margin: 0 2px;
 }
 .gb-hint {
   color: var(--app-muted-text);

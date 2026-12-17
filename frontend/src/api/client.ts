@@ -1,4 +1,4 @@
-// axios 请求层封装：统一 baseURL、注入鉴权头、解包 {code,msg,data}、错误提示（SDD §13.2 + stage2·T7）
+// axios 请求层封装：统一 baseURL、注入鉴权头、解包 {code,msg,data}、错误提示
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import { clearAuth, getAccessToken, getRefreshToken, updateTokens } from './authToken'

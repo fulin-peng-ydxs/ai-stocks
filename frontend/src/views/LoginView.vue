@@ -495,10 +495,10 @@ function onSubmit() {
 
         <div v-if="mode === 'login'" class="login-rowbetween">
           <span class="login-security"><i />安全加密连接</span>
-          <el-button data-button-kind="navigation" class="login-link" link type="primary" @click="setMode('register')">创建账户</el-button>
+          <el-button data-navigation="local" data-button-kind="navigation" class="login-link" link type="primary" @click="setMode('register')">创建账户</el-button>
         </div>
         <div v-else class="login-rowbetween login-rowend">
-          <el-button data-button-kind="navigation" class="login-link" link type="primary" @click="setMode('login')">已有账户，返回登录</el-button>
+          <el-button data-navigation="local" data-button-kind="navigation" class="login-link" link type="primary" @click="setMode('login')">已有账户，返回登录</el-button>
         </div>
 
         <div class="login-footnote">复盘啦 · EOD 趋势龙头研究系统</div>
@@ -694,6 +694,9 @@ function onSubmit() {
   letter-spacing: 0.14em;
 }
 .mr-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--app-space-1);
   color: var(--login-brand-text);
   font-family: var(--app-font-family-mono);
   font-size: clamp(24px, 1.9cqw, 30px);
@@ -702,7 +705,6 @@ function onSubmit() {
   font-variant-numeric: tabular-nums;
 }
 .mr-value > i {
-  margin-left: 2px;
   color: var(--login-brand-muted);
   font-size: var(--app-font-size-micro);
   font-style: normal;

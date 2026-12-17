@@ -441,6 +441,33 @@ def _quality_keyword_clause(c, keyword: str, alias: str = "q") -> tuple[str, lis
     return f"({' OR '.join(clauses)})", params
 
 
+def _quality_values(value) -> list[str]:
+    items = value if isinstance(value, list) else str(value or "").split(",")
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def _quality_scope(c, asset_type, severity, code, issue_type):
+    """列表和批量处置共享筛选。状态与分页仅影响展示，不改变批量目标。"""
+    clause, params = _quality_asset_clause(asset_type)
+    conditions = [clause]
+    severities = _quality_values(severity)
+    if severities:
+        conditions.append(f"q.severity IN ({','.join('?' * len(severities))})")
+        params += severities
+    keyword = str(code or "").strip()
+    if keyword:
+        clause, values = _quality_keyword_clause(c, keyword)
+        conditions.append(clause)
+        params += values
+    types = _quality_values(issue_type)
+    scoped = bool(types or severities or keyword or asset_type in ("stock", "index"))
+    return " AND ".join(conditions), params, types, scoped
+
+
+def _quality_type_clause(types):
+    return f" AND q.issue_type IN ({','.join('?' * len(types))})" if types else ""
+
+
 @router.get("/quality", response_model=ApiResponse, dependencies=_QUALITY_VIEW)
 def quality(issue_type: str | None = None, severity: str | None = None,
             status: str | None = None, code: str | None = None,
@@ -454,36 +481,26 @@ def quality(issue_type: str | None = None, severity: str | None = None,
     import pandas as pd
     c = get_client()
 
-    def _multi(val: str | None) -> list[str]:
-        return [x.strip() for x in val.split(",") if x.strip()] if val else []
-
-    # 基础筛选（不含 issue_type）：summary 按此分组统计各类型，list 在此基础上再叠加 issue_type。
-    # 这样顶部分组标签 = 当前筛选(状态/严重度/代码)下的各类型分布，与列表口径一致、可对得上。
-    base_conds, base_params = ["1=1"], []
-    clause, values = _quality_asset_clause(asset_type)
-    base_conds.append(clause)
-    base_params += values
-    for col, val in (("severity", severity), ("status", status)):
-        vals = _multi(val)
-        if vals:
-            base_conds.append(f"q.{col} IN ({','.join('?' * len(vals))})")
-            base_params += vals
-    if code:  # 股票/板块代码或名称模糊匹配（M2.9 DM-D17）
-        clause, values = _quality_keyword_clause(c, code)
-        base_conds.append(clause)
-        base_params += values
-    base_where = " AND ".join(base_conds)
+    scope, scope_params, types, scoped = _quality_scope(c, asset_type, severity, code, issue_type)
+    statuses = _quality_values(status)
+    status_sql = f"q.status IN ({','.join('?' * len(statuses))})" if statuses else "TRUE"
+    base_where = f"{scope} AND {status_sql}"
+    base_params = scope_params + statuses
     summary = c.query_df(
         f"SELECT issue_type, count(*) AS n FROM data_quality_issue q WHERE {base_where} "
         f"GROUP BY issue_type ORDER BY n DESC", base_params).to_dict("records")
     summary = [{"issue_type": r["issue_type"], "n": int(r["n"])} for r in summary]
-    conds, params = list(base_conds), list(base_params)
-    types = _multi(issue_type)
-    if types:
-        conds.append(f"q.issue_type IN ({','.join('?' * len(types))})")
-        params += types
-    where = " AND ".join(conds)
-    total = int(c.query_df(f"SELECT count(*) AS n FROM data_quality_issue q WHERE {where}", params).iloc[0]["n"])
+    type_sql = _quality_type_clause(types)
+    where = base_where + type_sql
+    params = base_params + types
+    counts = c.query_df(
+        f"SELECT count(*) FILTER (WHERE {status_sql}) AS n, "
+        "count(*) FILTER (WHERE q.status='open') AS pending "
+        f"FROM data_quality_issue q WHERE {scope}{type_sql}",
+        statuses + scope_params + types,
+    ).iloc[0]
+    total = int(counts["n"])
+    batch_open_count = int(counts["pending"]) if scoped else 0
     direction = "ASC" if sort_order.lower() == "asc" else "DESC"
     sort_expr = {
         "time": "q.detected_at",
@@ -573,7 +590,8 @@ def quality(issue_type: str | None = None, severity: str | None = None,
             payload["availability"] = availability
             row["intraday"] = availability
             row["detail"] = json.dumps(payload, ensure_ascii=False)
-    return ok({"summary": summary, "total": total, "page": page, "size": size, "list": rows})
+    return ok({"summary": summary, "total": total, "batch_open_count": batch_open_count,
+               "page": page, "size": size, "list": rows})
 
 
 class FixIn(BaseModel):
@@ -584,31 +602,15 @@ class FixIn(BaseModel):
 
 def _quality_open_issue_ids(c, body: dict) -> tuple[list[int], list[str]]:
     """按质量页的类型、严重度和对象筛选，返回待处理问题 id 与类型筛选。"""
-    def _multi(val) -> list[str]:
-        if isinstance(val, list):
-            return [str(x).strip() for x in val if str(x).strip()]
-        return [x.strip() for x in str(val).split(",") if x.strip()] if val else []
-
-    conds = ["status='open'"]
-    params: list = []
-    clause, values = _quality_asset_clause(body.get("asset_type"), alias="data_quality_issue")
-    conds.append(clause)
-    params += values
-    types = _multi(body.get("issue_type"))
-    if types:
-        conds.append(f"issue_type IN ({','.join('?' * len(types))})")
-        params += types
-    sevs = _multi(body.get("severity"))
-    if sevs:
-        conds.append(f"severity IN ({','.join('?' * len(sevs))})")
-        params += sevs
-    if body.get("code"):
-        clause, values = _quality_keyword_clause(c, str(body["code"]), alias="data_quality_issue")
-        conds.append(clause)
-        params += values
+    scope, params, types, scoped = _quality_scope(
+        c, body.get("asset_type"), body.get("severity"), body.get("code"), body.get("issue_type"),
+    )
+    if not scoped:
+        return [], types
     ids = c.query_df(
-        f"SELECT id FROM data_quality_issue WHERE {' AND '.join(conds)} ORDER BY id",
-        params,
+        "SELECT q.id FROM data_quality_issue q WHERE q.status='open' "
+        f"AND {scope}{_quality_type_clause(types)} ORDER BY q.id",
+        params + types,
     )["id"].tolist()
     return [int(x) for x in ids], types
 
@@ -616,9 +618,6 @@ def _quality_open_issue_ids(c, body: dict) -> tuple[list[int], list[str]]:
 @router.post("/quality/ignore-batch", response_model=ApiResponse, dependencies=_QUALITY_FIX)
 def quality_ignore_batch(body: dict) -> ApiResponse:
     """按当前筛选批量标记正常；只处理 open，忽略范围与单条操作保持一致。"""
-    if not any((body.get("issue_type"), body.get("severity"), body.get("code"),
-                body.get("asset_type") in ("stock", "index"))):
-        return err(400, "请先选择问题类型、严重度或输入代码/名称")
     scope = str(body.get("scope") or "occurrence")
     if scope not in ("occurrence", "object"):
         return err(400, "scope 仅支持 occurrence 或 object")
@@ -693,7 +692,7 @@ def quality_fix_batch(body: dict) -> ApiResponse:
 def quality_recover_batch(body: dict) -> ApiResponse:
     """按当前筛选一键恢复：取匹配的「待处理(open)」问题，建一个 fix 任务顺序恢复+复检。
 
-    只按 issue_type/severity/code 过滤（状态强制 open；fixing 有任务归属，不能被另一任务接管）。
+    按 asset_type/issue_type/severity/code 过滤（状态强制 open；fixing 有任务归属，不能被另一任务接管）。
     """
     from backend.services.async_task import AsyncTaskService, ConcurrentTaskError
     c = get_client()

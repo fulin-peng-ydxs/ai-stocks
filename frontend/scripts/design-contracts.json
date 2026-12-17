@@ -800,6 +800,13 @@
           "reason": "共享适配器原样转发调用属性，消费方仍接受同一角色检查"
         },
         {
+          "file": "components/MarketBenchmarkSelect.vue",
+          "tag": "AppSelect",
+          "name": "width",
+          "expression": "inDrawer ? 'fill' : 'short'",
+          "reason": "指数单选在图表操作抽屉中铺满，其他场景保留短枚举容量"
+        },
+        {
           "file": "components/KlineRangeSelect.vue",
           "tag": "AppSelect",
           "name": "width",

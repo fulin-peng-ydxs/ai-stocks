@@ -6,6 +6,7 @@ import { MARKET_BENCHMARK_OPTIONS } from '@/utils/marketBenchmarks'
 const props = withDefaults(defineProps<{
   modelValue: string
   testId?: string
+  inDrawer?: boolean
   ariaLabel?: string
 }>(), {
   testId: undefined,
@@ -38,7 +39,7 @@ const displayValue = computed({
     :filterable="false"
     :aria-label="ariaLabel"
     :data-testid="testId"
-    width="short"
+    :width="inDrawer ? 'fill' : 'short'"
   >
     <el-option
       v-for="option in displayOptions"

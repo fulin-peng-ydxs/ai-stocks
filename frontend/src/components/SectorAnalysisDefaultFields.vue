@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ANALYSIS_MODE_OPTIONS } from '@/utils/analysisOptions'
 import AppSelect from '@/components/AppSelect.vue'
 import { computed, watch } from 'vue'
 import MarketBenchmarkSelect from '@/components/MarketBenchmarkSelect.vue'
@@ -38,10 +39,7 @@ watch(compareMetrics, (metrics) => {
     <PageSegmented
       v-model="defaultChartMode"
       aria-label="默认图表模式"
-      :options="[
-        { label: '走势对比', value: 'compare' },
-        { label: 'K线', value: 'kline' },
-      ]"
+      :options="ANALYSIS_MODE_OPTIONS"
       test-id="sectors-default-chart-mode"
     />
   </PageSettingItem>

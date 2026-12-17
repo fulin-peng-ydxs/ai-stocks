@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import TradeRuleEditor from '@/views/trade-discipline/components/TradeRuleEditor.vue'
 
 const api = vi.hoisted(() => ({
   get: vi.fn(), open: vi.fn(), save: vi.fn(), discard: vi.fn(), publish: vi.fn(),
   archive: vi.fn(), restore: vi.fn(), copy: vi.fn(), remove: vi.fn(), types: vi.fn(),
-  deleteType: vi.fn(),
 }))
 
 vi.mock('@/api/tradeDiscipline', () => ({
@@ -21,7 +20,6 @@ vi.mock('@/api/tradeDiscipline', () => ({
   copyTradeDisciplineRule: (...args: unknown[]) => api.copy(...args),
   deleteTradeDisciplineRule: (...args: unknown[]) => api.remove(...args),
   listTradeDisciplineRuleTypes: (...args: unknown[]) => api.types(...args),
-  deleteTradeDisciplineRuleType: (...args: unknown[]) => api.deleteType(...args),
 }))
 
 function draft(revision = 2) {
@@ -154,7 +152,6 @@ describe('TradeRuleEditor', () => {
       { name: 'reduce_position', label: '减仓', action_type: 'sell', builtin: true },
       { name: '趋势止盈', action_type: 'sell', builtin: false },
     ])
-    api.deleteType.mockResolvedValue({ name: '趋势止盈', action_type: 'sell' })
     api.save.mockImplementation(async (_id, payload) => ({ ...draft(payload.expected_revision + 1), ...payload }))
   })
 

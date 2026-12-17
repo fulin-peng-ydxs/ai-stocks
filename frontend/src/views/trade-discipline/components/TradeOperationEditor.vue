@@ -19,10 +19,6 @@ import { formatMoney } from '@/utils/money'
 import { operationFinancialFields, missingOperationFinancialField, operationSTStatus } from '@/utils/tradeDisciplineOperations'
 import { formatDateTimeMinutes } from '@/utils/dateTime'
 import { actionSubtypeLabel } from '@/utils/tradeDisciplineRuleTypes'
-import {
-  checkinAssessmentLabel,
-  checkinAssessmentTagType,
-} from '@/utils/tradeDisciplineAssessment'
 import StockRuleConditionChecklist from '@/components/trade-discipline/StockRuleConditionChecklist.vue'
 import FixedDecimalInput from './FixedDecimalInput.vue'
 import StockOptionSelect from './StockOptionSelect.vue'
@@ -37,7 +33,7 @@ import type {
 
 import {
   conditionFactOptions, manualConditionFields, manualConditionDefaults, checklistDefaults, checklistMissing, checklistMissingItem, checklistCategory, type ConditionSection, type ConditionSectionsState,
-  stockConditionSummary, stockConditionWarnings, stockConditionViolations, conditionFactLabel,
+  stockConditionWarnings, stockConditionViolations, conditionFactLabel,
 } from '@/utils/tradeDisciplineConditions'
 
 const props = defineProps<{
@@ -47,8 +43,6 @@ const props = defineProps<{
   modelValue: CheckinOperation[]
   version: RuleVersionDetail
   tradeDate: string
-  showCompliance?: boolean
-  automatic?: boolean
   disabled?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: CheckinOperation[]] }>()
@@ -92,7 +86,7 @@ function defaultOperatedAt(tradeDate: string, now = new Date()): string {
 function emptyOperation(order: number, side: 'buy' | 'sell'): CheckinOperation {
   const stockRule = stockRules.value.length === 1 ? stockRules.value[0] : undefined
   return {
-    event_id: props.automatic ? crypto.randomUUID() : undefined,
+    event_id: crypto.randomUUID(),
     client_key: `operation-${Date.now()}-${++operationKey}`,
     stock_code: '', stock_name_snapshot: '', side,
     stock_rule_id: stockRule?.detail_id ?? '',
@@ -101,7 +95,7 @@ function emptyOperation(order: number, side: 'buy' | 'sell'): CheckinOperation {
     operated_at: defaultOperatedAt(props.tradeDate), note: null,
     checklist_results: checklistDefaults(stockRule, side),
     amount_mode: 'auto', action_matches: true, stock_matches: true,
-    compliance_status: props.showCompliance ? 'complied' : null, ...manualConditionDefaults(stockRule, side), display_order: order,
+    ...manualConditionDefaults(stockRule, side), display_order: order,
   }
 }
 
@@ -166,8 +160,7 @@ function operationIssue(operation: CheckinOperation): string | null {
     || !operation.stock_rule_id || !operation.action_rule_id) return '信息未完整'
   if (checklistMissing(selectedStockRule(operation), operation)) return '选股条件待核对'
   if (operation.side === 'buy' && requiredFactFields(operation).some(field => !operation[field.key])) return '亏损/ST风险待核对'
-  if (props.showCompliance && !operation.compliance_status) return '履约状态未选择'
-  if (props.automatic && !operation.operated_at) return '操作时间未填写'
+  if (!operation.operated_at) return '操作时间未填写'
   const missingFinancial = missingOperationFinancialField(operation)
   if (missingFinancial) return `${missingFinancial.label}未填写`
   if (operation.operated_at && operation.operated_at.slice(0, 10) !== props.tradeDate) {
@@ -176,7 +169,7 @@ function operationIssue(operation: CheckinOperation): string | null {
   for (const { key, scale } of operationFinancialFields) {
     const value = operation[key]
     const units = decimalToMinorUnits(value, scale)
-    if (units === null || units < 0n || (props.automatic && key !== 'fee' && units === 0n)) return '数值需检查'
+    if (units === null || units < 0n || (key !== 'fee' && units === 0n)) return '数值需检查'
   }
   return amountMismatch(operation) ? '金额不一致' : null
 }
@@ -200,7 +193,7 @@ function expandOperation(index: number, section?: ConditionSection, itemId?: str
 /** 提交校验与摘要使用同一判断，主动展开出错成交；交割单金额修正只提示差异。 */
 function validate(): string | null {
   for (const [index, operation] of props.modelValue.entries()) {
-    if (props.automatic && (!Number.isInteger(operation.display_order) || operation.display_order < 1)) {
+    if (!Number.isInteger(operation.display_order) || operation.display_order < 1) {
       expandOperation(index)
       return `操作 ${index + 1}：顺序必须为正整数`
     }
@@ -214,38 +207,21 @@ function validate(): string | null {
   return null
 }
 
-function guardCompliance(operation: CheckinOperation): CheckinOperation {
-  return operation.compliance_status === 'complied'
-    && stockConditionViolations(selectedStockRule(operation), operation).length
-    ? { ...operation, compliance_status: 'breached' }
-    : operation
-}
-
 function update(index: number, patch: Partial<CheckinOperation>): void {
   emit('update:modelValue', props.modelValue.map((item, position) => {
     if (position !== index) return item
     const next = { ...item, ...patch }
-    if (props.automatic) {
-      if ('amount' in patch) next.amount_mode = 'manual'
-      if (next.amount_mode !== 'manual') {
-        const value = multiplyToMinorUnits(next.price, next.quantity)
-        next.amount = value === null ? null : formatMinorUnits(value)
-      }
+    if ('amount' in patch) next.amount_mode = 'manual'
+    if (next.amount_mode !== 'manual') {
+      const value = multiplyToMinorUnits(next.price, next.quantity)
+      next.amount = value === null ? null : formatMinorUnits(value)
     }
-    return guardCompliance(next)
+    return next
   }))
 }
 
 function restoreAutoAmount(index: number): void {
   update(index, { amount_mode: 'auto' })
-}
-
-function updateCompliance(index: number, value: unknown): void {
-  const operation = props.modelValue[index]
-  if (value === 'complied' && operation && stockConditionViolations(selectedStockRule(operation), operation).length) return
-  update(index, {
-    compliance_status: value === 'complied' || value === 'breached' ? value : null,
-  })
 }
 
 function add(side: 'buy' | 'sell'): void {
@@ -257,9 +233,7 @@ function add(side: 'buy' | 'sell'): void {
 function remove(index: number): void {
   const removedKey = itemKey(props.modelValue[index], index)
   if (expandedOperationKey.value === removedKey) expandedOperationKey.value = null
-  emit('update:modelValue', props.modelValue
-    .filter((_, position) => position !== index)
-    .map((item, position) => props.automatic ? item : ({ ...item, display_order: position + 1 })))
+  emit('update:modelValue', props.modelValue.filter((_, position) => position !== index))
 }
 
 function selectStock(index: number, stock: StockOption | null): void {
@@ -315,12 +289,12 @@ watch(() => props.version.version_no, () => {
     const actions = actionRules(item.side)
     const stockRuleId = stocks.some((rule) => rule.detail_id === item.stock_rule_id)
       ? item.stock_rule_id : (stocks.length === 1 ? stocks[0].detail_id! : '')
-    return guardCompliance({
+    return {
       ...item,
       ...(stockRuleId === item.stock_rule_id ? {} : stockRulePatch(item, stockRuleId)),
       action_rule_id: actions.some((rule) => rule.detail_id === item.action_rule_id)
         ? item.action_rule_id : (actions.length === 1 ? actions[0].detail_id! : ''),
-    })
+    }
   })
   emit('update:modelValue', next)
 })
@@ -376,12 +350,6 @@ defineExpose({ expandOperation, validate })
           >
       <template #status>
         <div class="operation-card__status">
-          <el-tag
-            v-if="showCompliance && operation.compliance_status"
-            :type="checkinAssessmentTagType(operation.compliance_status)"
-            effect="plain"
-            size="small"
-          >{{ checkinAssessmentLabel(operation.compliance_status) }}</el-tag>
           <span v-if="operationIssue(operation)" class="operation-card__issue">
             {{ operationIssue(operation) }}
           </span>
@@ -414,13 +382,13 @@ defineExpose({ expandOperation, validate })
                 @update:model-value="selectStock(index, $event)"
               />
             </el-form-item>
-            <el-form-item label="操作时间" :required="automatic" class="operation-field operation-field--time" :class="{ 'has-order': automatic }">
+            <el-form-item label="操作时间" required class="operation-field operation-field--time">
               <AppDatePicker :model-value="operation.operated_at" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm" :disabled="disabled || operation.linked" @update:model-value="update(index, { operated_at: $event })" />
             </el-form-item>
-            <el-form-item v-if="automatic" label="同时间顺序" required class="operation-field operation-field--order">
+            <el-form-item label="同时间顺序" required class="operation-field operation-field--order">
               <el-input-number class="app-control-width-fill" :model-value="operation.display_order" :min="1" :controls="false" :disabled="disabled || operation.linked" @update:model-value="update(index, { display_order: $event ?? 1 })" />
             </el-form-item>
-            <el-form-item v-if="!automatic || version.rule_id" label="选股规则" required class="operation-field operation-field--rule">
+            <el-form-item v-if="version.rule_id" label="选股规则" required class="operation-field operation-field--rule">
               <AppSelect
                 :model-value="operation.stock_rule_id"
                 :disabled="disabled || !stockRules.length"
@@ -432,7 +400,7 @@ defineExpose({ expandOperation, validate })
               </AppSelect>
               <span v-if="!stockRules.length" class="app-body-text field-error">当前版本没有可用选股规则</span>
             </el-form-item>
-            <el-form-item v-if="!automatic || version.rule_id" :label="operation.side === 'sell' ? '卖出规则' : '买入规则'" required class="operation-field operation-field--rule">
+            <el-form-item v-if="version.rule_id" :label="operation.side === 'sell' ? '卖出规则' : '买入规则'" required class="operation-field operation-field--rule">
               <AppSelect
                 :model-value="operation.action_rule_id"
                 :disabled="disabled || !actionRules(operation.side).length"
@@ -454,19 +422,10 @@ defineExpose({ expandOperation, validate })
               </AppSelect>
               <span v-if="!actionRules(operation.side).length" class="app-body-text field-error">当前方向没有可用买卖规则</span>
             </el-form-item>
-            <el-form-item v-if="showCompliance" label="履约状态" required class="operation-field operation-field--compliance">
-              <el-segmented
-                :model-value="operation.compliance_status"
-                :options="[{ label: '已履约', value: 'complied', disabled: stockConditionViolations(selectedStockRule(operation), operation).length > 0 }, { label: '未履约', value: 'breached' }]"
-                :disabled="disabled"
-                :data-testid="`operation-compliance-${index}`"
-                @update:model-value="updateCompliance(index, $event)"
-              />
-            </el-form-item>
           </div>
         </section>
 
-        <section v-if="automatic && version.rule_id" class="operation-form-section" aria-label="买卖规则核对" data-testid="operation-action-check-section">
+        <section v-if="version.rule_id" class="operation-form-section" aria-label="买卖规则核对" data-testid="operation-action-check-section">
           <header>
             <h5 class="app-section-title">买卖规则核对</h5>
             <HelpHint text="按实际执行情况核对所选买卖规则，默认符合。" label="买卖规则核对说明" />
@@ -477,7 +436,7 @@ defineExpose({ expandOperation, validate })
           </AppControlRow>
         </section>
 
-        <section v-if="operation.side === 'buy' && selectedStockRule(operation) && (!automatic || version.rule_id)" class="operation-form-section" aria-label="选股条件核对" data-testid="operation-conditions">
+        <section v-if="operation.side === 'buy' && selectedStockRule(operation) && version.rule_id" class="operation-form-section" aria-label="选股条件核对" data-testid="operation-conditions">
           <header><h5 class="app-section-title">选股条件核对</h5><HelpHint text="检查项默认符合，可按实际修改；股价按本笔成交价核对。ST按交易日逐日数据核对；亏损与ST风险按规则预填，可按实际修改。" label="选股条件核对说明" /></header>
           <StockRuleConditionChecklist :panel-defaults="conditionPanelDefaults" :ref="(component: unknown) => setConditionRef(operation, index, component)" :rule="selectedStockRule(operation)!" :operation="operation" :results="operation.checklist_results" checking :disabled="disabled"
             :open-sections="conditionSections[conditionKey(operation, index)] ?? {}" @update:open-sections="conditionSections[conditionKey(operation, index)] = $event" @update:results="update(index, { checklist_results: $event })">
@@ -499,7 +458,7 @@ defineExpose({ expandOperation, validate })
           </div>
             </template>
           </StockRuleConditionChecklist>
-          <el-form-item v-if="automatic && selectedStockRule(operation)?.content?.trim()" label="补充选股条件核对">
+          <el-form-item v-if="selectedStockRule(operation)?.content?.trim()" label="补充选股条件核对">
             <AppControlRow class="operation-rule-check" justify="between">
               <p class="app-body-text operation-rule-content">{{ selectedStockRule(operation)?.content }}</p>
               <el-segmented aria-label="补充选股条件核对结果" :model-value="operation.stock_matches ?? true" :options="[{ label: '符合', value: true }, { label: '不符合', value: false }]" :disabled="disabled" @update:model-value="update(index, { stock_matches: Boolean($event) })" />
@@ -511,14 +470,14 @@ defineExpose({ expandOperation, validate })
         <section class="operation-form-section" aria-label="成交明细" data-testid="operation-trade-section">
           <header>
             <h5 class="app-section-title">成交明细</h5>
-            <HelpHint :text="automatic ? '金额按价格×数量自动计算，可按交割单修正；费用可填0。' : '成交价、数量、成交金额和费用均须填写；费用可填0，系统不会覆盖手工填写值。'" label="成交明细说明" />
+            <HelpHint text="金额按价格×数量自动计算，可按交割单修正；费用可填0。" label="成交明细说明" />
           </header>
           <div class="operation-grid">
             <el-form-item label="成交价" :required="!disabled" class="operation-field operation-field--amount"><FixedDecimalInput :model-value="operation.price" :scale="4" :integer-digits="16" :disabled="disabled || operation.linked" placeholder="0.0000" @update:model-value="update(index, { price: $event })" /></el-form-item>
             <el-form-item label="数量" :required="!disabled" class="operation-field operation-field--amount"><FixedDecimalInput :model-value="operation.quantity" :scale="4" :integer-digits="16" :disabled="disabled || operation.linked" placeholder="0.0000" @update:model-value="update(index, { quantity: $event })" /></el-form-item>
             <el-form-item label="成交金额" :required="!disabled" class="operation-field operation-field--amount">
               <FixedDecimalInput :model-value="operation.amount" grouped :disabled="disabled || operation.linked" @update:model-value="update(index, { amount: $event })" />
-              <el-button v-if="automatic && operation.amount_mode === 'manual' && !disabled && !operation.linked" text size="small" @click="restoreAutoAmount(index)">恢复自动计算</el-button>
+              <el-button v-if="operation.amount_mode === 'manual' && !disabled && !operation.linked" text size="small" @click="restoreAutoAmount(index)">恢复自动计算</el-button>
               <span v-if="computedAmount(operation) !== null" class="app-body-text operation-calculation" :class="{ 'field-error': amountMismatch(operation) }">
                 价 × 量 = {{ computedAmount(operation) }}{{ amountMismatch(operation) ? '，与填写金额不一致' : '' }}
               </span>
@@ -582,23 +541,20 @@ defineExpose({ expandOperation, validate })
 .operation-field--stock { grid-column: span 6; }
 .operation-field--rule { grid-column: span 6; }
 .operation-field--amount { grid-column: span 3; }
-.operation-field--time { grid-column: span 6; }
-.operation-field--time.has-order { grid-column: span 4; }
+.operation-field--time { grid-column: span 4; }
 .operation-field--order { grid-column: span 2; }
-.operation-field--compliance { grid-column: span 6; }
 .operation-grid :deep(.el-select), .operation-grid :deep(.el-input), .operation-grid :deep(.el-date-editor) { width: 100%; }
 .operation-grid :deep(.el-form-item__content) { display: block; }
 .operation-calculation { display: block; width: 100%; margin-top: var(--app-space-1); }
 .operation-note { margin-bottom: 0; }
 .field-error { display: block; margin-top: var(--app-space-1); color: var(--el-color-danger); }
 @container trade-operation (max-width: 1180px) {
-  .operation-field--stock, .operation-field--time { grid-column: span 12; }
-  .operation-field--time.has-order, .operation-field--order { grid-column: span 6; }
+  .operation-field--stock { grid-column: span 12; }
+  .operation-field--time, .operation-field--order { grid-column: span 6; }
   .operation-field--rule, .operation-field--amount { grid-column: span 6; }
 }
 @container trade-operation (max-width: 760px) {
   .operation-grid { grid-template-columns: 1fr; }
   .operation-field, .operation-note { grid-column: auto; }
-  .operation-field--time.has-order, .operation-field--order { grid-column: auto; }
 }
 </style>

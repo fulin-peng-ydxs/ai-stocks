@@ -9,14 +9,14 @@ import AppDetailField from '@/components/AppDetailField.vue'
 import AppDetailFields from '@/components/AppDetailFields.vue'
 import AppDetailSection from '@/components/AppDetailSection.vue'
 /**
- * 系统组件工作区（P4 IA 重构起步，P6 补可视化预览）。
+ * 系统组件工作区。
  *
- * 职责（plan.md §13.2 / requirement §5.7、§5.2）：把代码里的组件能力目录（COMPONENT_CATALOG）
+ * 职责：把代码里的组件能力目录（COMPONENT_CATALOG）
  * 升级为可见的组件清单 + 可视化预览——按类别展示每个组件的尺寸下限、滚动归属、grow/reflow 能力、
  * 专属配置能力、可覆盖范围（来自 componentConfig 受控字段）、以及当前消费该组件的页面/slot；
  * 详情抽屉含 LayoutComponentPreview 的默认/loading/empty/error 四态预览。
  *
- * 边界（§6.3.1）：本页查看组件目录元信息并管理 page/user 字段可覆盖范围。
+ * 边界：本页查看组件目录元信息并管理 page/user 字段可覆盖范围。
  * 组件具体默认值分别在视觉预设、页面布局、页面抽屉对应层编辑。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -224,7 +224,7 @@ const PREVIEW_STATES: { value: ComponentState; label: string }[] = [
   { value: 'empty', label: '空态' },
   { value: 'error', label: '错误' },
 ]
-/** 组件共同特性（所有组件统一具备，requirement §5.2）；与专属特性分列，避免 AI 随意扩字段。 */
+/** 组件共同特性（所有组件统一具备）；与专属特性分列，避免 AI 随意扩字段。 */
 const COMMON_FEATURES = [
   'id / kind / label 标识与显示名',
   'region 区域归属（action / main / overlay）',
@@ -249,12 +249,22 @@ function componentRowActions(row: ComponentRow): AppRowAction[] {
   ]
 }
 
+const pendingPolicies = ref(new Set<string>())
+function policyBusy(field: string) {
+  return pendingPolicies.value.has(`${selectedKind.value}.${field}`)
+}
+function canResetPolicy(field: string) {
+  return !policyLoading.value && !policyError.value && !policyBusy(field)
+    && policyMap.value.get(`${selectedKind.value}.${field}`)?.overridden === true
+}
+
 function fieldPolicyRowActions(row: ConfigurableField): AppRowAction[] {
   return [
     {
       key: 'reset',
       label: '恢复默认',
       permission: 'layout:field-policy',
+      disabled: !canResetPolicy(row.key),
       onClick: () => resetField(row.key),
     },
   ]
@@ -273,7 +283,9 @@ function fieldAllowedLayers(row: ConfigurableField): ComponentConfigLayer[] {
 /** 更新某字段可覆盖范围并即时刷新 policyMap（写后端 layout_field_policy）。 */
 async function persistPolicy(field: string, layers: ComponentConfigLayer[]): Promise<void> {
   const kind = selectedKind.value
-  if (!kind) return
+  if (!kind || policyBusy(field) || policyLoading.value || policyError.value) return
+  const key = `${kind}.${field}`
+  pendingPolicies.value.add(key)
   try {
     const rec = await saveFieldPolicy({ componentKind: kind, field, allowedLayers: layers }, pageErrorRequest)
     const next = new Map(policyMap.value)
@@ -282,7 +294,9 @@ async function persistPolicy(field: string, layers: ComponentConfigLayer[]): Pro
     ElMessage.success('可覆盖范围已更新')
   } catch (e) {
     ElMessage.error(getErrorMessage(e, '可覆盖范围保存失败，请稍后重试'))
-    void loadPolicies() // 失败回拉，撤销 UI 乐观态
+    await loadPolicies()
+  } finally {
+    pendingPolicies.value.delete(key)
   }
 }
 
@@ -299,7 +313,7 @@ function onLayersChange(field: string, layers: ComponentConfigLayer[]): void {
 
 /** 恢复某字段为代码最大集（后端按空数组重置）。 */
 function resetField(field: string): void {
-  void persistPolicy(field, [])
+  if (canResetPolicy(field)) void persistPolicy(field, [])
 }
 function sizeText(meta: ComponentRow, key: 'W' | 'H'): string {
   const min = meta[`min${key}`]
@@ -360,8 +374,10 @@ const menuPageTitle = useMenuPageTitle()
         <el-collapse v-else v-model="activeNames">
           <el-collapse-item v-for="group in groups" :key="group.category" :name="group.category">
             <template #title>
-              <span class="cat-title">{{ group.label }}</span>
-              <span class="cat-count">{{ formatNumber(group.rows.length, 'count') }}</span>
+              <span class="app-inline-info app-inline-info--md">
+                <span class="cat-title">{{ group.label }}</span>
+                <span class="cat-count">{{ formatNumber(group.rows.length, 'count') }}</span>
+              </span>
             </template>
             <AppDataTable :data="group.rows" row-key="kind" size="small" embedded>
               <AppTableColumn label="组件">
@@ -381,9 +397,11 @@ const menuPageTitle = useMenuPageTitle()
               </AppTableColumn>
               <AppTableColumn label="能力">
                 <template #default="{ row }">
-                  <el-tag v-if="row.canGrowMain" size="small" type="success" effect="plain">主区可成长</el-tag>
-                  <el-tag v-if="row.reflowable" size="small" type="warning" effect="plain">可重排</el-tag>
-                  <span v-if="!row.canGrowMain && !row.reflowable" class="muted">—</span>
+                  <span v-if="row.canGrowMain || row.reflowable" class="app-inline-info">
+                    <el-tag v-if="row.canGrowMain" size="small" type="success" effect="plain">主区可成长</el-tag>
+                    <el-tag v-if="row.reflowable" size="small" type="warning" effect="plain">可重排</el-tag>
+                  </span>
+                  <span v-else class="muted">—</span>
                 </template>
               </AppTableColumn>
               <AppTableColumn label="专属配置能力">
@@ -499,6 +517,7 @@ const menuPageTitle = useMenuPageTitle()
                   <el-checkbox-group
                     v-permission="'layout:field-policy'"
                     :model-value="fieldAllowedLayers(row)"
+                    :disabled="policyLoading || !!policyError || policyBusy(row.key)"
                     @change="(v: ComponentConfigLayer[]) => onLayersChange(row.key, v)"
                   >
                     <el-checkbox
@@ -595,7 +614,6 @@ const menuPageTitle = useMenuPageTitle()
   color: var(--el-text-color-primary);
 }
 .cat-count {
-  margin-left: 8px;
   font-size: var(--app-font-size-caption);
   color: var(--el-text-color-secondary);
 }
@@ -642,6 +660,7 @@ const menuPageTitle = useMenuPageTitle()
 }
 .chip-row {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--app-space-control-gap);
 }

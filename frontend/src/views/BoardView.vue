@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useResultScope } from '@/composables/useResultScope'
 import { formatNumber } from '@/utils/numberFormat'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 import AppTableColumn from '@/components/AppTableColumn.vue'
@@ -287,7 +288,7 @@ function onProfilesLoadFailed(message: string) {
   error.value = message
   loading.value = false
 }
-// 复制成功（P2-2）：组件回写完整 summary，并入 profiles 使 curProfile（标题/导出/榜单参数）可解析
+// 复制成功：组件回写完整 summary，并入 profiles 使 curProfile（标题/导出/榜单参数）可解析
 function onProfileCopied(item: ProfileSummary) {
   const summary = item as ScoreProfileSummary
   if (!profiles.value.some((p) => profileKey(p) === profileKey(summary))) {
@@ -482,6 +483,11 @@ let loadSequence = 0
 const relatedBoardFirstLoad = useRelatedBoardFirstLoad(() => loadBoard(false, true))
 const recomputing = ref(false)
 const exporting = ref(false)
+const boardScope = useResultScope(() => [
+  profileRef.value, runDate.value, listedBoards.value, keyword.value, relatedBoardKeyword.value,
+])
+const canExport = computed(() => Boolean(curProfile.value && total.value > 0 && boardScope.matches.value
+  && !loading.value && !error.value && !recomputing.value && !exporting.value))
 async function loadBoard(force: boolean, background = false): Promise<boolean> {
   if (!profileRef.value) return false
   const selected = curProfile.value
@@ -492,6 +498,7 @@ async function loadBoard(force: boolean, background = false): Promise<boolean> {
     }
     return false
   }
+  const requestedScope = boardScope.capture()
   const sequence = ++loadSequence
   if (!background) {
     loading.value = true
@@ -535,7 +542,10 @@ async function loadBoard(force: boolean, background = false): Promise<boolean> {
     boardIncludeSt.value = res.include_st !== false
     boardProfileVersion.value = res.profile_version ?? selected.version
     syncingRunDate.value = true
+    const sameScope = requestedScope === boardScope.capture()
     runDate.value = res.run_date
+    // 服务端把“最新”解析为实际交易日，不能把尚未提交的搜索词登记为已加载。
+    if (sameScope) boardScope.accept(boardScope.capture())
     await nextTick()
     syncingRunDate.value = false
     if (!background && !res.list.length) ElMessage.info('无结果（可能该日无数据）')
@@ -605,7 +615,7 @@ function viewSelectedStocks(): void {
 
 async function exportCsv(): Promise<void> {
   const selected = curProfile.value
-  if (!selected || !total.value || exporting.value) return
+  if (!selected || !canExport.value) return
   exporting.value = true
   try {
     const res = await runBoardProfile({
@@ -618,6 +628,10 @@ async function exportCsv(): Promise<void> {
     }, { skipGlobalError: true })
     if (res.business_code === 'ST_STATUS_NOT_READY') {
       ElMessage.error(businessMessage(res.st_status_error, 'ST 状态刷新尚未完整发布，请等待完成后重试'))
+      return
+    }
+    if (!res.list.length) {
+      ElMessage.info('当前筛选无可导出的股票，请刷新榜单')
       return
     }
     const headers = ['全市场排名', '代码', '名称', '板块', '综合分', '评级', ...subKeys.value.map((k) => nameOf(k))]
@@ -712,7 +726,7 @@ const menuPageTitle = useMenuPageTitle()
             :disabled="loading && !recomputing"
             @click="recomputeCurrentBoard"
           >重算当日</el-button>
-          <el-button :loading="exporting" :disabled="!total || exporting" @click="exportCsv">导出 CSV</el-button>
+          <el-button :loading="exporting" :disabled="!canExport" @click="exportCsv">导出 CSV</el-button>
         </div>
         <PageSettingsTrigger :dirty="isDirty || layoutDirty" @click="settingsOpen = true" />
       </AppControlRow>

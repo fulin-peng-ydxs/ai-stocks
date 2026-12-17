@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { defineComponent, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { usePageShortcuts } from '../usePageShortcuts'
 
 function key(init: KeyboardEventInit = {}) {

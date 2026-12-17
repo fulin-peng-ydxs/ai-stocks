@@ -857,3 +857,40 @@ def test_deferred_intraday_retry_respects_source_recheck_time(monkeypatch, sourc
         assert enqueue_terminal_events("deferred_intraday", client=c) == 1
         event = c.query_df("SELECT due_at FROM scheduled_trigger_event").iloc[0, 0]
         assert pd.Timestamp(event) == pd.Timestamp(expected)
+
+
+@pytest.mark.parametrize("kind", ["update", "board"])
+def test_legacy_default_concurrency_in_schedule_and_event(monkeypatch, kind):
+    import json
+
+    from backend.scheduler import scheduler
+    from backend.services.async_task import AsyncTaskService
+
+    with DuckDBClient(db_path=":memory:") as c:
+        init_db(c)
+        monkeypatch.setattr(scheduler, "get_client", lambda: c)
+        jobs = ScheduledJobService(c)
+        parent = jobs.create(name="上游", task_type="verify", params={}, freq_type="daily",
+                             freq_config={"time": "16:00"}, trading_day_only=False, enabled=False)
+        job = jobs.create(name="旧调度", task_type=kind, params={}, freq_type=None,
+                          freq_config={}, trigger_mode="dependency", dependency_job_id=parent["id"],
+                          dependency_condition="success", trading_day_only=False, enabled=True)
+        codes = ["309121"] if kind == "board" else ["600000.SH"]
+        legacy = {"concurrency": 0, "codes": codes}
+        c.execute("UPDATE scheduled_job SET params=? WHERE id=?", [json.dumps(legacy), job["id"]])
+        assert jobs.get(job["id"])["params"] == {"codes": codes}
+        submitted = []
+
+        def capture(self, task_type, params, **kwargs):
+            submitted.append((task_type, params))
+            return "created"
+
+        monkeypatch.setattr(AsyncTaskService, "create", capture)
+        jobs.run_now(job["id"])
+        _insert_terminal_task(c, tid="legacy_parent", job_id=parent["id"], status="done")
+        with c.transaction():
+            assert enqueue_terminal_events("legacy_parent", client=c) == 1
+        snapshot = {"task_type": kind, "params": legacy}
+        c.execute("UPDATE scheduled_trigger_event SET job_snapshot=?", [json.dumps(snapshot)])
+        assert dispatch_due_events() == 1
+        assert submitted == [(kind, {"codes": codes})] * 2

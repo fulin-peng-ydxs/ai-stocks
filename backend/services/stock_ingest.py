@@ -59,10 +59,55 @@ def _strict_int(value, *, field: str, lo: int, hi: int) -> int:
         raise ValueError(f"{field}须为 {lo}-{hi} 的整数") from exc
     if not number.is_finite() or number != number.to_integral_value():
         raise ValueError(f"{field}须为 {lo}-{hi} 的整数")
-    result = int(number)
-    if not lo <= result <= hi:
+    if not lo <= number <= hi:
         raise ValueError(f"{field}须为 {lo}-{hi} 的整数")
-    return result
+    return int(number)
+
+
+def normalize_history_years(value) -> int:
+    return _strict_int(value, field="历史年数", lo=1, hi=30)
+
+
+def normalize_ingest_concurrency(value) -> int:
+    return _strict_int(value, field="采集并发数", lo=1, hi=16)
+
+
+def normalize_ingest_codes(codes) -> list[str]:
+    if not isinstance(codes, (list, tuple)) or not codes:
+        raise ValueError("指定股票时 codes 必须是非空数组")
+    # 保留显式开启北交所的采集配置，不扩大其他业务模块支持的代码范围。
+    from backend.config import get_settings
+
+    has_bse = any(str(code).strip().upper().endswith(".BJ") for code in codes)
+    return normalize_stock_codes(codes, allow_bse=has_bse and get_settings().universe.include_bse)
+
+
+def stored_collection_params(task_type: str, params: dict) -> dict:
+    """旧原子任务用数字 0 表示默认并发。仅读取存量任务、调度及事件快照时转换。"""
+    workers = params.get("concurrency")
+    if task_type in {"update", "backfill", "ingest_date", "ingest_codes", "board"} and (
+        type(workers) in (int, float) and workers == 0
+    ):
+        return {key: value for key, value in params.items() if key != "concurrency"}
+    return params
+
+
+def normalize_stock_task_params(task_type: str, params: dict) -> dict:
+    """新方案与保留的原子任务共用范围和数值校验，避免无效子集执行成全量。"""
+    if task_type == "stock_ingest":
+        return normalize_stock_ingest_params(params)
+    if task_type not in {"update", "backfill", "ingest_date", "ingest_codes", "rebuild_price_factors"}:
+        return params
+    out = dict(params)
+    if out.get("limit") is not None:
+        raise ValueError("个股任务不支持 limit，请用 codes 指定范围")
+    if "codes" in out or task_type == "ingest_codes":
+        out["codes"] = normalize_ingest_codes(out.get("codes"))
+    if task_type == "backfill" and out.get("years") is not None:
+        out["years"] = normalize_history_years(out["years"])
+    if out.get("concurrency") not in (None, ""):
+        out["concurrency"] = normalize_ingest_concurrency(out["concurrency"])
+    return out
 
 
 def normalize_verified_share_facts(records, codes: list[str]) -> list[dict]:
@@ -138,10 +183,7 @@ def normalize_stock_ingest_params(params: dict | None) -> dict:
     if "codes" in raw:
         if recipe not in _CODE_RECIPES:
             raise ValueError(f"{STOCK_INGEST_RECIPE_LABELS[recipe]}不支持指定股票")
-        codes = raw.get("codes")
-        if not isinstance(codes, (list, tuple)) or not codes:
-            raise ValueError("指定股票时 codes 必须是非空数组")
-        out["codes"] = normalize_stock_codes(codes)
+        out["codes"] = normalize_ingest_codes(raw.get("codes"))
 
     if recipe in {"range_refetch", "st_status_refresh"}:
         start_raw = raw.get("date_start")
@@ -173,12 +215,12 @@ def normalize_stock_ingest_params(params: dict | None) -> dict:
     if raw.get("years") not in (None, ""):
         if recipe not in _YEAR_RECIPES:
             raise ValueError(f"{STOCK_INGEST_RECIPE_LABELS[recipe]}不支持历史年数参数")
-        out["years"] = _strict_int(raw["years"], field="历史年数", lo=1, hi=30)
+        out["years"] = normalize_history_years(raw["years"])
 
     if raw.get("concurrency") not in (None, ""):
         if recipe not in _CONCURRENCY_RECIPES:
             raise ValueError(f"{STOCK_INGEST_RECIPE_LABELS[recipe]}不支持并发数参数")
-        out["concurrency"] = _strict_int(raw["concurrency"], field="采集并发数", lo=1, hi=16)
+        out["concurrency"] = normalize_ingest_concurrency(raw["concurrency"])
 
     if "verified_facts" in raw:
         if recipe != "share_capital_history":

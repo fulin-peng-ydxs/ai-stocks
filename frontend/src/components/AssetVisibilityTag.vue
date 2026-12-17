@@ -67,8 +67,10 @@ const tooltipContent = computed(() => {
     size="small"
     effect="plain"
   >
-    <span class="asset-visibility-tag__text">{{ label }}</span>
-    <slot />
+    <span class="app-inline-info app-inline-info--nowrap">
+      <span class="asset-visibility-tag__text">{{ label }}</span>
+      <slot />
+    </span>
     <AppHoverInfo v-if="tooltipContent !== label && tagElement" :reference="tagElement" :content="tooltipContent" />
   </el-tag>
 </template>
@@ -87,7 +89,7 @@ const tooltipContent = computed(() => {
   max-width: 82px;
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: -3px;
+  min-width: 0;
   white-space: nowrap;
 }
 </style>

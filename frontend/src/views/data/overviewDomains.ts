@@ -1,6 +1,6 @@
 import type { CatalogTable, Overview } from '@/api/data'
 import { formatDateOnly } from '@/utils/dateTime'
-import { formatNumber } from '@/utils/numberFormat'
+import { formatNumber, progressPercent } from '@/utils/numberFormat'
 import { formatPercent } from '@/utils/marketValue'
 import type { OverviewMetric } from './overviewMetrics'
 
@@ -45,7 +45,6 @@ interface Coverage {
 
 interface DomainRow extends Omit<OverviewMetric, 'info'> {
   info?: OverviewMetric['info']
-  progress?: number
   attention?: boolean
 }
 
@@ -96,19 +95,19 @@ export function buildDomains(
       })
     }
     if (domain.key === 'basic') {
+      addMetric('stStatus', !!st && (!st.ready || st.refresh_state?.status === 'failed'
+        || st.refresh_state?.status === 'refreshing'))
       addTable('trade_calendar', '交易日历')
       addTable('stock_share_capital_daily', '逐日股本', true)
       addTable('daily_metrics', '逐日市值', true)
       addTable('stock_suspension', '停牌事实')
-      addMetric('stStatus', !!st && (!st.ready || st.refresh_state?.status === 'failed'
-        || st.refresh_state?.status === 'refreshing'))
     } else if (domain.key === 'market') {
-      addTable('index_bar', '大盘指数日线', true)
       addMetric('intraday', !!intraday && (
         !!intraday.missing_days || !!intraday.partial_days ||
         incomplete(intraday.latest_complete_stocks, intraday.latest_expected_stocks) ||
         incomplete(intraday.latest_complete_indices, intraday.latest_expected_indices)
       ))
+      addTable('index_bar', '大盘指数日线', true)
       addMetric('score', !!overview?.quality.by_layer?.some(layer => layer.pass_stocks < layer.total))
       addMetric('gaps', !!overview?.gaps.stocks_with_gap)
     } else if (domain.key === 'board') {
@@ -129,8 +128,8 @@ export function buildDomains(
         }
       }
     } else if (domain.key === 'research') {
-      addTable('indicator_def', '技术指标')
       addTable('limit_ladder_snapshot', '连板天梯', true)
+      addTable('indicator_def', '技术指标')
       addTable('stock_board_correlation', '走势关联', true)
       addTable('score_snapshot', '评分快照')
     } else if (assets) {
@@ -139,6 +138,7 @@ export function buildDomains(
         const flagged = matches.filter(tableNeedsAttention)
         rows.push({
           key: name, label: name, value: count(matches.length), unit: '张表',
+          progress: assets.length ? progressPercent(matches.length / assets.length) : undefined,
           attention: flagged.length > 0,
           summary: flagged.length ? `${count(flagged.length)} 张异常` : undefined,
         })

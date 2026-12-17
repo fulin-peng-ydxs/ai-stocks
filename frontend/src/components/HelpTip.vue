@@ -35,7 +35,6 @@ defineProps<{ title?: string; width?: number; testId?: string }>()
   align-self: center;
   width: 16px;
   height: 16px;
-  margin-left: 6px;
   border-radius: 50%;
   border: 1px solid var(--el-border-color);
   font-size: var(--app-font-size-micro);

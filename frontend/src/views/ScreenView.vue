@@ -7,10 +7,9 @@ import AppSelect from '@/components/AppSelect.vue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
 import AppHoverInfo from '@/components/AppHoverInfo'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
-import AppTableColumn from '@/components/AppTableColumn.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { Plus, VideoPlay } from '@element-plus/icons-vue'
 import {
   browseProfiles,
@@ -25,7 +24,6 @@ import {
   setProfileVisibility,
   type Profile,
   type ProfileVersion,
-  type ScreenHit,
   type ScreenResult,
 } from '@/api/screening'
 import {
@@ -86,14 +84,14 @@ import {
 import type { AppRequestConfig } from '@/api/client'
 import { getApiErrorCode, getErrorMessage } from '@/utils/error'
 import { formatDateTimeMinutes } from '@/utils/dateTime'
-import { confirmProfileVisibilityReduction } from '@/utils/assetVisibility'
+import { useProfileCommands } from '@/composables/useProfileCommands'
 import type { AppRowAction } from '@/components/rowActions'
 
 const pageErrorRequest: AppRequestConfig = { skipGlobalError: true }
 
 const route = useRoute()
 const settingsOpen = ref(false)
-// 排除 ST、AST 预览属业务态偏好，保留 usePageSettings；结果排序与列显隐迁入组件配置层（plan.md §13.3）。
+// 排除 ST、AST 预览属业务态偏好，保留 usePageSettings；结果排序与列显隐迁入组件配置层。
 const screenDefaults = {
   excludeSt: true,
   astExpanded: false,
@@ -331,7 +329,6 @@ const {
   captureBaseline: captureScreenBaseline,
 } = useFormChangeTracker(screenSubmitPayload)
 const auth = useAuthStore()
-const visibilitySaving = ref(false)
 const profileReadonly = computed(() => !!loadedProfile.value?.readonly)
 const profileVisibility = computed<'private' | 'tenant' | 'public'>(() => loadedProfile.value?.visibility || 'private')
 const canPublishTenant = computed(() =>
@@ -407,7 +404,7 @@ function onScreenReady(list: ProfileSummary[]) {
   if (list.length && !curRef.value) onScreenSelect(list[0].profile_ref || list[0].id)
   else if (!list.length && !curRef.value) enterNewSession()
 }
-// 「加载查看」（R5/§7.0）：注入临时只读项 → 页面级载入编辑器只读展示（seq 守卫 + 失败回滚）
+// 「加载查看」：注入临时只读项 → 页面级载入编辑器只读展示（seq 守卫 + 失败回滚）
 function onScreenLoaded(item: ProfileSummary) {
   onScreenSelect(item.profile_ref || item.id)
 }
@@ -620,7 +617,7 @@ const relatedBoardFirstLoad = useRelatedBoardFirstLoad(() => runScreenResults(tr
 // ── 保存（实质变更才版本+1；载入的自定义方案可覆盖更新；id 为空由后端自动生成）──
 const saving = ref(false)
 async function save() {
-  if (!screenFormChanged.value) return
+  if (screenCommands.busy.value || saving.value || !screenFormChanged.value) return
   if (profileReadonly.value) {
     ElMessage.warning('公开方案为只读，请先复制为自己的方案')
     return
@@ -651,33 +648,24 @@ async function save() {
   }
 }
 
+const screenCommands = useProfileCommands(() => ({
+  deletable: hasPermission(auth.role, auth.permissions, 'screen-profile:delete'),
+  ref: curRef.value, name: editName.value || '当前方案', visibility: profileVisibility.value,
+  editable: !isNew.value && !profileReadonly.value && !profileLoading.value && !saving.value && !!loadedProfile.value,
+  tenant: canPublishTenant.value, public: canPublishPublic.value,
+}))
+
 async function publishProfile(visibility: 'private' | 'tenant' | 'public') {
-  if (!curRef.value || profileReadonly.value || visibilitySaving.value) return
-  if (visibility === profileVisibility.value) return
-  if (visibility === 'tenant' && !canPublishTenant.value) {
-    ElMessage.warning('无权公开到租户')
-    return
-  }
-  if (visibility === 'public' && !canPublishPublic.value) {
-    ElMessage.warning('无权公开到全体用户')
-    return
-  }
-  if (!await confirmProfileVisibilityReduction(
-    editName.value || loadedProfile.value?.name || '当前方案',
-    profileVisibility.value,
-    visibility,
-  )) return
-  visibilitySaving.value = true
-  try {
-    loadedProfile.value = await setProfileVisibility(curRef.value, visibility)
-    const affected = loadedProfile.value.affected_run_count || 0
+  await screenCommands.run(visibility, async (target, current) => {
+    const updated = await setProfileVisibility(target, visibility)
+    if (!current()) return
+    loadedProfile.value = updated
+    const affected = updated.affected_run_count || 0
     ElMessage.success(affected
       ? `可见性已更新，并同步收窄 ${affected} 条关联回测`
       : visibility === 'private' ? '已设为私有' : '公开设置已更新')
     await profileSelectRef.value?.reload()
-  } finally {
-    visibilitySaving.value = false
-  }
+  })
 }
 // C8：复制由后端生成唯一 id、名称默认「原名 副本」，返回新标识供选中
 async function copyCurrentProfile(version?: number) {
@@ -692,14 +680,13 @@ async function copyCurrentProfile(version?: number) {
 
 // 删除自己的方案（readonly/公开态不可删，后端亦按归属 403）；删后清空编辑器并刷新 mine 列表
 async function remove() {
-  if (!curRef.value || !loadedProfile.value || profileReadonly.value) return
-  try {
-    await ElMessageBox.confirm(`确认删除方案「${editName.value}」？`, '提示', { confirmButtonType: 'danger', type: 'warning' })
-  } catch { return }
-  await deleteProfile(curRef.value)
-  ElMessage.success('已删除')
-  newProfile()
-  await profileSelectRef.value?.reload()
+  await screenCommands.run('delete', async (target, current) => {
+    await deleteProfile(target)
+    if (!current()) return
+    ElMessage.success('已删除')
+    newProfile()
+    await profileSelectRef.value?.reload()
+  })
 }
 
 // ── 历史版本 ──
@@ -861,15 +848,15 @@ const menuPageTitle = useMenuPageTitle()
                 :readonly="profileReadonly"
                 :can-publish-tenant="canPublishTenant"
                 :can-publish-public="canPublishPublic"
-                :saving="visibilitySaving"
+                :saving="!screenCommands.available.value"
                 :copy-visible="profileReadonly"
                 copy-permission="screen-profile:save"
                 @publish="publishProfile"
                 @copy="copyCurrentProfile"
               />
               <div class="spacer" />
-              <el-button v-permission="'screen-profile:save'" :disabled="profileReadonly || !screenFormChanged" :loading="saving" type="primary" plain @click="save">保存</el-button>
-              <el-button v-permission="'screen-profile:delete'" v-if="curId && !isNew && !profileReadonly" type="danger" plain @click="remove">删除</el-button>
+              <el-button v-permission="'screen-profile:save'" :disabled="profileReadonly || screenCommands.busy.value || !screenFormChanged" :loading="saving" type="primary" plain @click="save">保存</el-button>
+              <el-button v-permission="'screen-profile:delete'" v-if="curId && !isNew && !profileReadonly" type="danger" plain :loading="screenCommands.isActive('delete')" :disabled="!screenCommands.available.value" @click="remove">删除</el-button>
             </div>
 
             <!-- 详情加载态/失败态（原子应用 + seq 守卫）：失败已回滚选中值，编辑器保留旧内容 -->

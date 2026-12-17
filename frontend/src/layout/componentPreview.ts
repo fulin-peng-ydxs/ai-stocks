@@ -1,9 +1,9 @@
 /**
- * 组件预览原型映射（P6 / M8-D）。
+ * 组件预览原型映射。
  *
  * 「系统组件」库需要给每个组件一块可视化预览。已登记组件不逐一定制，而是归并到少量**视觉原型**
  * （代表性 mock），由 LayoutComponentPreview.vue 按原型 + 状态（默认/loading/empty/error）渲染占位示意。
- * 这是组件目录的展示层，不是新的运行时配置层（边界见 plan.md §6.3.1）。
+ * 这是组件目录的展示层，不是新的运行时配置层。
  *
  * Record<ComponentKind, PreviewArchetype> 由 TS 强制完整：新增组件种类必须在此登记预览原型。
  */

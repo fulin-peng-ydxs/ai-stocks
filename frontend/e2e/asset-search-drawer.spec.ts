@@ -26,7 +26,7 @@ async function apiCall(
 }
 
 // R3/R5/R14 筛选页样板：搜索抽屉三来源段 + 复制为我的 + 临时只读加载查看（跨用户真实链路）。
-// 数据前提（§6.8.4 统一 seed 后 dev 事实）：筛选预设已校准为 public → 系统内置段非空、带系统内置徽标。
+// 数据前提：筛选预设已校准为 public → 系统内置段非空、带系统内置徽标。
 test('筛选页资产搜索抽屉：三来源、复制为我的、临时只读加载查看', async ({ page, request }, testInfo) => {
   const consoleIssues = collectConsoleIssues(page)
   const marker = `E2E搜索筛选${Date.now()}`
@@ -43,7 +43,7 @@ test('筛选页资产搜索抽屉：三来源、复制为我的、临时只读�
     await loginAsDebugUser(page, request, 'debug_tenant_admin')
     await openPageAndWaitForHeading(page, '/screen', '策略筛选')
 
-    // 打开搜索抽屉：默认系统内置段（§6.8.4 统一 seed 后 dev 库筛选预设为 public → 非空，带系统内置徽标）
+    // 打开搜索抽屉：默认系统内置段（测试库筛选预设为 public → 非空，带系统内置徽标）
     await page.getByTestId('screen-profile-select-search').click()
     const drawer = page.getByTestId('asset-search-drawer')
     await expect(drawer).toBeVisible()
@@ -95,7 +95,7 @@ test('筛选页资产搜索抽屉：三来源、复制为我的、临时只读�
     })
 
     // 复制为我的：单击直接复制，「我的」下拉刷新并选中。
-    // §6.8.9 契约：mine-only 选择器选中 mine 项不渲染来源标签（assetDisplaySource 对 mine 返回 null），
+    // mine-only 选择器选中 mine 项不渲染来源标签（assetDisplaySource 对 mine 返回 null），
     // 只显示「名称+版本」；来源标签仅在 tenant/public/preset 等非 mine 来源时出现。
     await (await rowAction(page, row, '复制为我的')).click()
     const profileList = page.getByTestId('screen-profile-select')
@@ -103,7 +103,7 @@ test('筛选页资产搜索抽屉：三来源、复制为我的、临时只读�
     await expect(copiedRow).toBeVisible()
     await expect(copiedRow.locator('.asset-visibility-tag')).toHaveCount(0)
 
-    // 加载查看（§6.8.2 契约 + T6 缺陷修复）：组件保留会话候选并 emit loaded、不联动选中；ScreenView 现经
+    // 加载查看：组件保留会话候选并 emit loaded、不联动选中；ScreenView 现经
     // @loaded 直接按 profile_ref 页面级载入该公开方案详情（getProfile），构建区载入其条件、readonly 只读。
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
@@ -117,7 +117,7 @@ test('筛选页资产搜索抽屉：三来源、复制为我的、临时只读�
     // 页面级载入生效：版本标识出现（loadedProfile 已设为该公开方案 v1）、条件构建区载入其条件行。
     await expect(page.getByTestId('screen-profile-version')).toContainText('v1')
     await expect(page.getByTestId('screen-condition-row').first()).toBeVisible()
-    // 不联动选中：侧栏仍显示先前复制的 mine 副本项（非临时只读项），且 mine 项按 §6.8.9 无来源标签。
+    // 不联动选中：侧栏仍显示先前复制的 mine 副本项（非临时只读项），且 mine 项无来源标签。
     await expect(copiedRow).toBeVisible()
     await expect(copiedRow.locator('.asset-visibility-tag')).toHaveCount(0)
 

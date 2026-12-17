@@ -1,17 +1,17 @@
 /**
- * 可配置布局系统 — Schema 类型定义（M1）。
+ * 可配置布局系统 — Schema 类型定义。
  *
- * 把布局规范的「页面原型 / 组件最低尺寸 / 滚动归属 / 重排多列」（原 ai-agent 规范稿，已代码化退场）
+ * 把布局规范的「页面原型 / 组件最低尺寸 / 滚动归属 / 重排多列」
  * 抽象成机器可读的声明式描述符。每个页面用一份 PageLayout 声明其布局，
- * 由校验器（validator.ts）保证不越规、由渲染器（M2）产出页面外壳和条件成长/滚动区域。
+ * 由校验器（validator.ts）保证不越规、由渲染器产出页面外壳和条件成长/滚动区域。
  *
- * 页面结构与配置模型（详见 agent-works/configurable-layout-system/plan.md）：
+ * 页面结构与配置模型（见 agent-works/configurable-layout-system/frontend-layout.md）：
  *   页面结构由 archetype + pageRegistry slots 声明，运行时不允许用户改写业务结构。
  *   布局参数走受限 editable 白名单；组件字段按 slot kind 自动继承，并受实例适用性与字段策略约束。
  *   两类配置统一按 default < page < user 合并；usePageSettings 只承载页面业务记忆。
  */
 
-/** 页面布局原型（规范 §4 A~G）。弹窗/抽屉(H) 是覆盖层、不作为页面级原型，单独处理。 */
+/** 页面布局原型（见 DESIGN.md §5.2）。弹窗和抽屉按覆盖层处理。 */
 export type Archetype =
   | 'list' //          A 列表页（最高频）：筛选+批量+表格+分页
   | 'master-detail' // B 主从页：左列表 | 右详情，两栏各自内滚
@@ -31,7 +31,7 @@ export const ARCHETYPES: readonly Archetype[] = [
   'wizard',
 ] as const
 
-/** 滚动归属（规范 §3/§6：每个可视区域有且仅有一个主滚动轴）。 */
+/** 滚动归属（每个可视区域有且仅有一个主滚动轴）。 */
 export type ScrollOwnership =
   | 'none' //    不滚（固定区，或随父成长区滚）
   | 'body-y' //  自身纵向内滚（表体内滚 + 表头吸顶）
@@ -39,7 +39,7 @@ export type ScrollOwnership =
   | 'region' //  作为成长区整体滚动（兜底阶梯第 3 级）
 
 /**
- * 第一层外壳的区域角色（规范 §1：固定操作区 + 填满剩余的主内容区）。
+ * 第一层外壳的区域角色（固定操作区 + 填满剩余的主内容区）。
  * `overlay` 为浮层区（drawer/dialog/设置抽屉等）：进入统一可寻址模型供配置/系统组件消费，
  * 但不参与 LayoutHost 的 action/main 主流渲染（由页面自行用 #overlays/#footer 渲染）。
  */
@@ -74,7 +74,7 @@ export interface StyleTokenConfig {
   shadow: string
 }
 
-/** 主题模式：与 useTheme 的 html.dark 同源。预设 token 按模式提供两套（M9）。 */
+/** 主题模式：与 useTheme 的 html.dark 同源。预设 token 按模式提供两套。 */
 export type ThemeMode = 'light' | 'dark'
 
 /** 预设双模式 token：白天/夜间各一套完整 StyleTokenConfig，applyPreset 按当前 isDark 取用。 */
@@ -87,7 +87,7 @@ export interface LayoutPreset {
   tokens: PresetTokens
 }
 
-/** 常见业务组件种类（规范 §3 目录的键）。最低尺寸/滚动/可否成主/可否重排见 components.ts。 */
+/** 常见业务组件种类。最低尺寸/滚动/可否成主/可否重排见 components.ts。 */
 export type ComponentKind =
   | 'page-shell' //     页面外壳
   | 'section' //        内容分区
@@ -214,7 +214,7 @@ export interface SlotSpec {
   /** 同区内排序（升序）。 */
   order?: number
   /**
-   * 嵌套归属（P5）：声明本 slot 嵌套在另一个 slot（如 section/tabs 内承载的表/图）内部。
+   * 嵌套归属：声明本 slot 嵌套在另一个 slot（如 section/tabs 内承载的表/图）内部。
    * 仅用于使「非顶层组件」进入可寻址模型（寻址仍为 slots.<id>.config.<field>，复用现有合并/校验/后端归属）；
    * 带 parentId 的 slot 不参与 LayoutHost 的顶层 action/main 流式渲染，由父组件自行渲染。
    * 仅支持一层嵌套：parentId 必须指向一个不带 parentId 的顶层 slot。
@@ -230,7 +230,7 @@ export interface ResponsiveBreakpoint {
   columns: number
 }
 
-/** 响应式重排方案（规范 §5：兜底阶梯第 2 级，拿宽度换高度）。 */
+/** 响应式重排方案（拿宽度换高度）。 */
 export interface ResponsivePlan {
   /** 是否允许重排多列。单个大表/有强阅读顺序 → 必须 false。 */
   allowReflow: boolean
@@ -263,7 +263,7 @@ export interface PageLayout {
   /** 页面唯一键（与 usePageSettings 的 pageKey 同源，便于偏好聚合）。 */
   pageKey: string
   archetype: Archetype
-  /** 第一层是否拆「操作区」。无明确操作→内容上下级关系的平级面板页置 false（规范 §1 例外）。 */
+  /** 第一层是否拆「操作区」。无明确操作→内容上下级关系的平级面板页置 false。 */
   hasActionRegion: boolean
   slots: SlotSpec[]
   responsive: ResponsivePlan

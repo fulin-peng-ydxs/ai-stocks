@@ -312,7 +312,15 @@ def test_startup_uses_complete_initializer(databases, monkeypatch):
     from backend.main import _check_storages
 
     monkeypatch.setattr(storage, "get_redis_client", lambda: SimpleNamespace(ping=lambda: True))
+    assert lifecycle.lifecycle_plan(duck, pg)["mode"] == "init"
     _check_storages()
+    assert lifecycle.verify_database(duck, pg, require_pg_routes=True)["ok"]
+    # 已验收库的自动路径也叫 upgrade；正常恢复必须保留已有数据和管理员配置。
+    plan = lifecycle.lifecycle_plan(duck, pg)
+    assert plan["mode"] == "upgrade" and plan["completion_marker"]
+    pg.execute("UPDATE sys_menu SET title='恢复前标题' WHERE id='/board'")
+    _check_storages()
+    assert pg.query_df("SELECT title FROM sys_menu WHERE id='/board'").iloc[0, 0] == "恢复前标题"
     assert lifecycle.verify_database(duck, pg, require_pg_routes=True)["ok"]
 
 
@@ -912,7 +920,7 @@ def test_visual_label_sql_requires_confirmation_preserves_custom_and_audits(
     _, pg = installed
     script = (
         Path(__file__).resolve().parents[2]
-        / "agent-works/configurable-layout-system/visual-preset-menu-rename.sql"
+        / "agent-works/development-process/configurable-layout-system/visual-preset-menu-rename.sql"
     ).read_text()
     # 保留完整 DO 体，在测试外层事务中验证拒绝、执行与重跑；避免脚本 COMMIT 提前结束测试事务。
     body = script.split("BEGIN;", 1)[1].rsplit("COMMIT;", 1)[0]
@@ -944,3 +952,29 @@ def test_visual_label_sql_requires_confirmation_preserves_custom_and_audits(
         assert audit["actor"] and audit["applied_at"]
         conn.execute(body)
         assert pg.query_df("SELECT value FROM app_config WHERE key=%s", [key]).iloc[0, 0] == record
+
+
+def test_backtest_preference_cleanup_only_removes_confirmed_test_owners(databases):
+    _, pg = databases
+    script = (
+        Path(__file__).resolve().parents[2]
+        / "agent-works/development-process/config-storage-pg-migration/cleanup-orphan-backtest-params.sql"
+    ).read_text()
+    body = script.split("BEGIN;", 1)[1].split("COMMIT;", 1)[0]
+    with pg.transaction() as conn:
+        conn.execute(
+            "CREATE TEMP TABLE user_preference (tenant_id text, owner_user_id text, "
+            "scope text, page_key text, pref_key text)"
+        )
+        conn.execute(
+            "INSERT INTO user_preference VALUES "
+            "('debug_tenant','debug_normal','feature','backtest','params'),"
+            "('default','debug_system','feature','backtest','params'),"
+            "('default','debug_normal','feature','backtest','params'),"
+            "('default','other','feature','backtest','params'),"
+            "('default','debug_system','feature','backtest','layout')"
+        )
+        assert conn.execute(body).rowcount == 2
+        assert conn.execute(body).rowcount == 0
+        rows = conn.execute("SELECT owner_user_id, pref_key FROM user_preference")
+        assert set(rows) == {("debug_normal", "params"), ("other", "params"), ("debug_system", "layout")}

@@ -2,15 +2,6 @@
 import http, { type AppRequestConfig, withRequestParams } from './client'
 import type { ScoreProfileBrowseResult, ScoreProfileSummary, ScoreRunRow } from './scoreProfile'
 
-export interface SubScores {
-  position: number
-  trend: number
-  volume: number
-  turnover: number
-  rs: number
-  fund_flow: number
-}
-
 // 按需计算某交易日的每日榜单 Top N（回测"查看买入当日榜单"用）
 export type BoardRow = ScoreRunRow
 export function computeBoard(
@@ -77,15 +68,3 @@ export function runBoardProfile(body: {
 }> {
   return http.post('/board/run', body, config)
 }
-
-// 评分维度元信息；热力颜色由 SubScoreBars 的共享语义色板计算。
-export const SCORE_DIMS: { key: keyof SubScores; label: string; short: string; max: number }[] = [
-  { key: 'position', label: '位置', short: '位', max: 30 },
-  { key: 'trend', label: '趋势', short: '趋', max: 20 },
-  { key: 'volume', label: '成交量', short: '量', max: 20 },
-  { key: 'turnover', label: '换手', short: '换', max: 10 },
-  { key: 'rs', label: 'RS', short: 'RS', max: 10 },
-]
-
-// 分项分满分合计（=各维度权重和），分段条按此为满格
-export const SCORE_DIMS_TOTAL = SCORE_DIMS.reduce((s, d) => s + d.max, 0)

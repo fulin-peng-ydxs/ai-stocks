@@ -1,14 +1,14 @@
-"""筛选条件 AST（SDD §8.2）——解析/校验 + 通用求值框架。
+"""筛选条件 AST——解析/校验 + 通用求值框架。
 
 AST（嵌套 JSON dict）：
 - 逻辑节点：{"op": "AND"|"OR"|"NOT", "children": [...]}
 - 注册表指标叶子(ind)：{"type":"ind","key":"near_ma","params":{"n":5,"tol":1},"cmp":">=","value":1[, "ignore":false]}
-  （v2.0 §8：内置→快照列向量化；表达式型/自定义→渲染参数后逐股点时求值。统一从指标注册表取指标。）
+  （内置→快照列向量化；表达式型/自定义→渲染参数后逐股点时求值。统一从指标注册表取指标。）
 - 固定指标叶子(col)：{"type":"col","field":"rs_pct","cmp":">=","value":95[, "ignore":false]}（旧格式，仍兼容）
 - 动态表达式叶子(expr)：{"type":"expr","expr":"COUNT(C>REF(C,1),5)==5"[, "ignore":false]}
 
 本模块只管"结构与语义校验"和"按回调求值的合并逻辑"，不接触数据；
-具体"col/expr 叶子如何在某交易日对全市场求值"由 ScreenEngine 提供回调（§8.3）。
+具体"col/expr 叶子如何在某交易日对全市场求值"由 ScreenEngine 提供回调。
 """
 
 from __future__ import annotations

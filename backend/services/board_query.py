@@ -1,9 +1,9 @@
-"""板块行情查询服务（板块概念需求 R7-R10/R13/R14，plan §6.8 T8）。
+"""板块行情查询服务。
 
-只读聚合：列表页单次全市场聚合；详情与关注列表把目标板块代码下推到各事实表，符合 plan §4
+只读聚合：列表页单次全市场聚合；详情与关注列表把目标板块代码下推到各事实表。
 双库边界——只读 DuckDB，成分股现价/涨跌幅/换手取个股行情表同库关联，不跨库 JOIN。
 
-口径（需求 §6.2 / plan §4 双口径边界）：
+口径：
 - **涨幅 pct_today/pct_5d/pct_10d/pct_20d 从 `board_bar` 实时计算**（最近交易日收盘 vs
   N 个交易日前收盘），不从 `board_fund_flow` 周期表读（资金流周期 net_ratio 是资金面数据，
   不参与价格排序）。列表口径下，所选交易日该板块无指数数据时 pct_today 置空，
@@ -28,6 +28,7 @@ from datetime import date
 
 import pandas as pd
 
+from backend.common.market_sort import sort_market_rows
 from backend.indicators.period import IndicatorPeriod, compute_period_macd
 from backend.storage.duckdb_client import DuckDBClient
 from backend.storage.duckdb_client import get_read_client as get_client
@@ -45,7 +46,7 @@ _FUND_FIELD_PERIOD = {
     "net_inflow_20d": "20日",
 }
 
-# 列表可排序字段码（需求 §6.2 稳定字段码；前端中文标签仅 UI 映射）
+# 列表可排序字段码（前端中文标签仅用于展示）
 SORT_FIELDS = ("pct_today", "pct_5d", "pct_10d", "pct_20d",
                "net_inflow", "net_inflow_3d", "net_inflow_5d",
                "net_inflow_10d", "net_inflow_20d", "up_count")
@@ -98,10 +99,11 @@ class BoardQueryService:
             kw = keyword.lower()
             rows = [r for r in rows if kw in str(r["name"]).lower() or kw in str(r["board_code"]).lower()]
 
-        # 排序（稳定字段码；未知排序字段在接口层 400，此处默认 pct_today）
+        # 与成分股查询一致，先在完整筛选结果中排序，再截取当前页。
         if sort_by in SORT_FIELDS:
-            rows.sort(key=lambda r: r.get(sort_by) if r.get(sort_by) is not None else float("-inf"),
-                      reverse=order == "desc")
+            rows = sort_market_rows(
+                rows, sort_by, descending=order == "desc", code_field="board_code"
+            )
 
         total = len(rows)
         start = (page - 1) * size

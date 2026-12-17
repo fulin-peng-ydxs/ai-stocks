@@ -635,13 +635,13 @@ class DataVerifier:
 
     # ── D. 需求字段完整性契约（治"整列缺失隐形"）──
     def check_contract(self) -> None:
-        """对照需求 F-DAT-02 / §10.2 数据字典，断言必填字段非空。
+        """对照数据字典，断言必填字段非空。
 
         与 check_prices 互补：那个查"已有数据对不对"，这个查"该有的字段有没有"。
         已知数据源局限（免费源无概念、退市股无市值）单列为豁免，不判失败但显式列出。
         """
         self._cur_group = "D. 需求字段完整性契约"
-        self._say("\nD. 需求字段完整性契约（F-DAT-02 / §10.2）")
+        self._say(f"\n{self._cur_group}")
         # (表, 列, 附加where, 标签) —— 必须非空
         current_live = (
             "(delist_date IS NULL OR delist_date> "

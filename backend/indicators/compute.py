@@ -1,4 +1,4 @@
-"""单股指标计算（SDD §6/§7）——基于前复权日线序列，逐股算出 indicator 宽表列。
+"""单股指标计算——基于前复权日线序列，逐股算出 indicator 宽表列。
 
 输入：单只股票、按 trade_date 升序的**前复权**日线 DataFrame，需含
       code, trade_date, high, close, volume, turnover_rate。

@@ -187,7 +187,10 @@ test('停用等待事件需确认且触发记录展示完整中文语义', async
   await expect(page.getByRole('dialog', { name: '停用调度任务' })).toContainText(
     '取消当前 2 条等待或触发中的事件',
   )
+  const run = row.getByRole('button', { name: '立即执行' })
+  await expect(run).toBeDisabled()
   await page.getByRole('button', { name: '取消' }).click()
+  await expect(run).toBeEnabled()
   expect(enabledCalls).toBe(0)
 
   await row.getByRole('button', { name: '更多' }).click()
@@ -196,4 +199,47 @@ test('停用等待事件需确认且触发记录展示完整中文语义', async
   await expect(page.getByRole('cell', { name: '完成后', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: '2026-08-25 16:02:03' })).toBeVisible()
   await expect(page.getByText(`${job.name} · 触发记录`, { exact: true })).toBeVisible()
+})
+
+test('仅修改调度名称后回读定向板块的范围、日期和并发', async ({ page, request }) => {
+  const issues = collectConsoleIssues(page)
+  const auth = await loginAsDebugUser(page, request, 'debug_system')
+  const headers = { authorization: `Bearer ${auth.accessToken}` }
+  const name = `E2E 定向板块 ${Date.now()}`
+  const params = {
+    mode: 'update', only: ['bar'], codes: ['309121'], concurrency: 2,
+    date_start: '2024-01-02', date_end: '2024-01-03', force_members: false,
+  }
+  const response = await request.post(`${API_URL}/data/schedules`, {
+    headers,
+    data: {
+      name, task_type: 'board', params, enabled: false,
+      freq_type: 'daily', freq_config: { time: '16:00' },
+    },
+  })
+  expect(response.ok()).toBe(true)
+  const id = (await response.json()).data.id
+  try {
+    await page.goto('/data/schedule')
+    const row = page.getByRole('row').filter({ hasText: name })
+    await expect(row).toBeVisible()
+    const edit = row.getByRole('button', { name: '编辑', exact: true })
+    if (await edit.isVisible()) {
+      await edit.click()
+    } else {
+      await row.getByRole('button', { name: '更多' }).click()
+      await page.getByRole('menuitem', { name: '编辑', exact: true }).click()
+    }
+    await page.getByTestId('schedule-name').fill(name + ' 已改名')
+    await page.getByTestId('schedule-save').click()
+    await expect(row).toContainText(name + ' 已改名')
+    const saved = await request.get(`${API_URL}/data/schedules`, { headers })
+    expect(saved.ok()).toBe(true)
+    const job = (await saved.json()).data.jobs.find((item: { id: string }) => item.id === id)
+    expect(job).toMatchObject({ name: name + ' 已改名', enabled: false, task_type: 'board' })
+    expect(job.params).toEqual(params)
+    expect(issues).toEqual([])
+  } finally {
+    await request.delete(`${API_URL}/data/schedules/${id}`, { headers })
+  }
 })

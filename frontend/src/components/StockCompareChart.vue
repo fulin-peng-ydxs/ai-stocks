@@ -21,7 +21,7 @@ import {
   type PriceCompareMetric,
   type PriceCompareSeries,
 } from '@/utils/marketCompare'
-import { formatMarketPercent, formatMarketPercentDetail, formatPercentPointsDetail } from '@/utils/marketValue'
+import { formatMarketPercentDetail, formatPercentPointsDetail } from '@/utils/marketValue'
 
 export interface StockCompareSeries {
   code: string

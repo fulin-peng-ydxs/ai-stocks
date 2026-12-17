@@ -18,6 +18,7 @@ export interface AdminUser {
 }
 
 export interface UserListResult {
+  min_password_len: number
   items: AdminUser[]
   total: number
 }

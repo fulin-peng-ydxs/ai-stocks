@@ -4,24 +4,26 @@
   stock_group         分组元信息：名称 / 建组日期 / 说明
   stock_group_member  成员：每只股的加入日期（=最近涨幅基准；建组时默认=建组日期）
 
-涨幅口径：单股 = 加入日(或其后首个交易日)前复权收盘 → 最新收盘；整组 = 各股**等权平均**。
-前复权比值与基准无关（close×adj_factor 同比缩放），收益率天然 scale-invariant。
+个股收益按加入日起首个交易点与截至查询日最后交易点的后复权收盘计算。
+整组在过滤、分页前对有效收益等权平均。无有效收益时返回空值。
 
 混合持久层（stage1·T2）：
 - 分组与成员属**用户资产**，落 PostgreSQL（self.pg，占位符 %s），按 tenant_id+owner_user_id 隔离。
 - 行情 stock_basic/daily_bar 属全市场只读 reference，仍在 DuckDB（self.mkt，占位符 ?）。
 - 涨幅计算是典型**跨库编排**：成员从 PG 取，行情从 DuckDB 取，按 code 在内存合并（禁跨库 JOIN）。
-- 归属上下文：auth 落地前（阶段二/三）统一用默认租户/管理员；之后由请求上下文注入。
+- 请求链路从认证上下文取归属。
 """
 
 from __future__ import annotations
 
 from datetime import date
+from math import isfinite
 
 import pandas as pd
 
 from backend.auth.context import get_current_owner
 from backend.common.logging import get_logger
+from backend.common.market_sort import sort_market_rows
 from backend.common.timeutil import shanghai_now_naive
 from backend.price_adjustment import hfq_price_sql
 from backend.storage.duckdb_client import get_client
@@ -31,6 +33,11 @@ log = get_logger("groups.stock_group")
 
 DEFAULT_GROUP_NAME = "自选"
 DEFAULT_GROUP_COLOR = "#f56c6c"
+
+
+def _finite_price_value(value: float | None) -> float | None:
+    """DuckDB 缺值经 DataFrame 读取后可能是 NaN，不能作为有效行情返回。"""
+    return float(value) if pd.notna(value) and isfinite(value) else None
 
 
 class StockGroupRepo:
@@ -309,17 +316,12 @@ class StockGroupRepo:
 
         return [member for member in members if matches(member)]
 
-    def _sort_members(self, members: list[dict], sort_by: str, sort_order: str) -> list[dict]:
+    @staticmethod
+    def _sort_members(members: list[dict], sort_by: str, sort_order: str) -> list[dict]:
         key = sort_by if sort_by in {"code", "name", "add_date", "ret", "last_date", "price", "pct_chg"} else "add_date"
-        reverse = str(sort_order).lower() == "desc"
-
-        def val(m: dict):
-            v = m.get(key)
-            if v is None:
-                return (1, "")
-            return (0, v)
-
-        return sorted(members, key=lambda m: (val(m), m.get("code") or ""), reverse=reverse)
+        return sort_market_rows(
+            members, key, descending=str(sort_order).lower() == "desc", code_field="code"
+        )
 
     def groups_for_codes(self, codes: list[str]) -> dict[str, list[dict]]:
         if not codes:
@@ -353,7 +355,7 @@ class StockGroupRepo:
             return []
         codes = m["code"].tolist()
         ph = ",".join("?" * len(codes))   # 行情库 DuckDB 占位符
-        # 2) 行情：DuckDB（只读）——名称 + 各股最新前复权收盘/当日涨跌
+        # 2) 行情：截至查询日各股最后交易点的后复权收盘与该点涨跌幅。
         names_df = self.mkt.query_df(
             f"SELECT code, name, board, list_date, delist_date "
             f"FROM stock_basic WHERE code IN ({ph})", codes)
@@ -449,11 +451,13 @@ class StockGroupRepo:
                     entry_params,
                 )
                 if not e.empty:
-                    entry = float(e.iloc[0]["h"])
-            lh = last_h.get(code)
-            ret = round(float(lh / entry - 1), 4) if entry and lh and entry > 0 else None
-            px = last_px.get(code)
-            dpct = last_pct.get(code)
+                    entry = _finite_price_value(e.iloc[0]["h"])
+            lh = _finite_price_value(last_h.get(code))
+            ret = None
+            if entry is not None and entry > 0 and lh is not None and lh > 0:
+                ret = _finite_price_value(round(lh / entry - 1, 4))
+            px = _finite_price_value(last_px.get(code))
+            dpct = _finite_price_value(last_pct.get(code))
             basic = basics.get(code, {})
             name = basic.get("name")
             list_date = basic.get("list_date")
@@ -472,8 +476,8 @@ class StockGroupRepo:
                 "code": code, "name": name,
                 "add_date": str(ad) if ad else None,
                 "ret": ret, "last_date": last_d.get(code),
-                "price": round(float(px), 2) if px is not None and not pd.isna(px) else None,
-                "pct_chg": round(float(dpct), 2) if dpct is not None and not pd.isna(dpct) else None,
+                "price": round(px, 2) if px is not None else None,
+                "pct_chg": round(dpct, 2) if dpct is not None else None,
                 "is_st": bool(st_map[code]) if code in st_date_map else None,
                 "st_as_of_date": str(st_date_map[code]) if code in st_date_map else None,
                 "note": r["note"] or "",

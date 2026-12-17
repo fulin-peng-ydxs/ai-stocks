@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth'
+import { hasPermission } from '@/utils/permission'
+import { useCommandGuard } from '@/composables/useCommandGuard'
+import { useResultScope } from '@/composables/useResultScope'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
@@ -68,7 +72,7 @@ const issueTypeFilterOptions = computed(() => {
   return sortQualityIssueTypes(types).map(value => ({ value, label: enumText(ISSUE_TYPE_LABEL, value, '未识别问题类型')
     + (ISSUE_TYPES_ACTIVE.includes(value as any) ? '' : '（历史类型）') }))
 })
-// 默认筛选/隐藏已办属业务态偏好，保留 usePageSettings；默认排序与列显隐迁入组件配置层（plan.md §13.3）。
+// 默认筛选/隐藏已办属业务态偏好，保留 usePageSettings；默认排序与列显隐迁入组件配置层。
 const qualityDefaults = {
   defaultStatus: 'todo' as 'todo' | 'all' | 'open',
   defaultSeverity: 'all' as 'all' | 'high',
@@ -166,9 +170,11 @@ const hasQueryFilters = computed(() => (
 ))
 let suppressFilterReload = false
 
+const batchScope = useResultScope(currentBatchFilter)
 const qualityListRequest = createLatestRequestGuard()
 async function load() {
   const requestId = qualityListRequest.begin()
+  const requestedScope = batchScope.capture()
   loading.value = true
   loadError.value = ''
   try {
@@ -183,6 +189,7 @@ async function load() {
       sort_order: sortOrder.value,
     })
     if (!qualityListRequest.isCurrent(requestId)) return
+    batchScope.accept(requestedScope)
     data.value = result
   } catch (error) {
     if (!qualityListRequest.isCurrent(requestId)) return
@@ -253,8 +260,26 @@ async function waitTask(taskId: string): Promise<AsyncTask> {
   }
 }
 
+const auth = useAuthStore()
+const mayFix = computed(() => hasPermission(auth.role, auth.permissions, 'data-quality:fix'))
+const mayRun = computed(() => hasPermission(auth.role, auth.permissions, 'data-task:manage'))
+const restoreCommand = useCommandGuard()
 const busyId = ref<number | null>(null)
+const rowCommandId = ref<number | null>(null)
+const writing = computed(() => verifyRunning.value || busyId.value !== null || rowCommandId.value !== null
+  || batching.value || ignoring.value || delisting.value)
+const mutationBusy = computed(() => writing.value || restoreCommand.busy.value)
+function rowReady(row: QualityIssue) {
+  return mayFix.value && !loading.value && !loadError.value && !writing.value && data.value?.list.includes(row) === true
+}
+function canActOn(row: QualityIssue) {
+  return !restoreCommand.busy.value && rowReady(row)
+}
+function canProcess(row: QualityIssue) {
+  return row.status === 'open' && canActOn(row)
+}
 async function fixOne(row: QualityIssue) {
+  if (!canProcess(row)) return
   busyId.value = row.id
   row.status = 'fixing'
   try {
@@ -278,6 +303,7 @@ const ignoreBatch = ref(false)
 const ignoreBatchLabel = ref('')
 const ignoring = ref(false)
 function openIgnore(row: QualityIssue) {
+  if (!canProcess(row)) return
   ignoreRow.value = row
   ignoreBatch.value = false
   ignoreBatchLabel.value = ''
@@ -286,7 +312,7 @@ function openIgnore(row: QualityIssue) {
 }
 
 async function confirmIgnore() {
-  if (!ignoreBatch.value && !ignoreRow.value) return
+  if (!canConfirmIgnore.value) return
   ignoring.value = true
   try {
     if (ignoreBatch.value) {
@@ -305,28 +331,35 @@ async function confirmIgnore() {
   } catch { /* 拦截器弹错 */ } finally { ignoring.value = false }
 }
 
+function canRestoreMonitoring(row: QualityIssue) {
+  return row.status === 'ignored' && !!row.ignore_active && rowReady(row)
+}
 async function restoreMonitoring(row: QualityIssue) {
-  try {
-    await ElMessageBox.confirm(
-      '恢复后，当前异常若仍存在，将在下一次质检或采集时重新上报。确认恢复监控？',
-      '恢复监控',
-      { confirmButtonType: 'warning', type: 'warning' },
-    )
-  } catch { return }
-  try {
-    await restoreQualityMonitoring(row.id)
-    ElMessage.success('已恢复监控')
-    await load()
-  } catch { /* 拦截器弹错 */ }
+  await restoreCommand.run(String(row.id), () => canRestoreMonitoring(row), async () => {
+    try {
+      await restoreQualityMonitoring(row.id)
+      ElMessage.success('已恢复监控')
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, async () => {
+    try {
+      await ElMessageBox.confirm(
+        '恢复后，当前异常若仍存在，将在下一次质检或采集时重新上报。确认恢复监控？',
+        '恢复监控', { confirmButtonType: 'warning', type: 'warning' })
+      return true
+    } catch { return false }
+  })
 }
 
 // 手动复位「修复中」→「未处理」：修复任务失败/中断/卡死时解套，让问题重新可恢复
 async function resetOne(row: QualityIssue) {
+  if (row.status !== 'fixing' || !canActOn(row)) return
+  rowCommandId.value = row.id
   try {
     await resetQualityIssue(row.id)
     ElMessage.success('已复位为未处理，可重新发起恢复')
     await load()
-  } catch { /* 拦截器弹错 */ }
+  } catch { /* 拦截器弹错 */ } finally { rowCommandId.value = null }
 }
 
 // 标记退市：应对数据源退市识别不准（一直把已退市股报缺口/滞后）。指定退市日 → 写 delist_date +
@@ -339,16 +372,29 @@ const delistInfo = ref<Awaited<ReturnType<typeof getDelistingInfo>> | null>(null
 const delistRow = ref<QualityIssue | null>(null)
 const delistDate = ref('')
 const delisting = ref(false)
+const delistRequest = createLatestRequestGuard()
+const delistLoadingId = ref<number | null>(null)
+function canDelist(row: QualityIssue) {
+  return GAP_TYPES.includes(row.issue_type) && row.status !== 'fixing' && canActOn(row)
+}
 async function openDelist(row: QualityIssue) {
+  if (!canDelist(row) || delistLoadingId.value === row.id || delistDlg.value) return
+  const seq = delistRequest.begin()
+  delistLoadingId.value = row.id
+  delistInfo.value = null
   delistRow.value = row
   delistDate.value = ''
   delistRevoke.value = false
   delistReason.value = ''
   try {
-    delistInfo.value = await getDelistingInfo(row.id)
+    const info = await getDelistingInfo(row.id)
+    if (!delistRequest.isCurrent(seq) || !canDelist(row) || info.code !== row.code) return
+    delistInfo.value = info
     delistDate.value = delistInfo.value.delist_date || ''
     delistDlg.value = true
-  } catch { /* 请求失败时不显示过期资料 */ }
+  } catch { /* 请求失败时不显示过期资料 */ } finally {
+    if (delistRequest.isCurrent(seq)) delistLoadingId.value = null
+  }
 }
 
 function qualityRowActions(row: QualityIssue): AppRowAction[] {
@@ -366,11 +412,19 @@ function qualityManagementActions(row: QualityIssue): AppRowAction[] {
       testId: `quality-restore-monitoring-${row.id}`,
       type: 'warning',
       permission: 'data-quality:fix',
+      disabled: restoreCommand.busy.value || !canRestoreMonitoring(row),
+      loading: restoreCommand.isActive(String(row.id)),
       onClick: () => restoreMonitoring(row),
     }]
   }
-  if (row.status !== 'open' && row.status !== 'fixing') return GAP_TYPES.includes(row.issue_type) ? [{ key: 'delist', label: '修正退市标记', permission: 'data-quality:fix', onClick: () => openDelist(row) }] : []
-  const busy = busyId.value !== null
+  const delist: AppRowAction = {
+    key: 'delist', label: row.status === 'open' ? '标记退市' : '修正退市标记',
+    type: 'danger', permission: 'data-quality:fix',
+    disabled: !canDelist(row), loading: delistLoadingId.value === row.id,
+    onClick: () => openDelist(row),
+  }
+  if (row.status !== 'open' && row.status !== 'fixing') return GAP_TYPES.includes(row.issue_type) ? [delist] : []
+  const busy = !canActOn(row)
   const fixingElsewhere = row.status === 'fixing' && busyId.value !== row.id
   return [
     {
@@ -380,7 +434,7 @@ function qualityManagementActions(row: QualityIssue): AppRowAction[] {
       type: 'primary',
       permission: 'data-quality:fix',
       loading: busyId.value === row.id,
-      disabled: busy,
+      disabled: !canProcess(row),
       onClick: () => fixOne(row),
     },
     {
@@ -389,18 +443,11 @@ function qualityManagementActions(row: QualityIssue): AppRowAction[] {
       type: 'warning',
       permission: 'data-quality:fix',
       visible: fixingElsewhere,
+      disabled: busy,
+      loading: rowCommandId.value === row.id,
       onClick: () => resetOne(row),
     },
-    {
-      key: 'delist',
-      label: '标记退市',
-      type: 'danger',
-      permission: 'data-quality:fix',
-      visible: GAP_TYPES.includes(row.issue_type),
-      disabled: busy,
-      placement: 'more',
-      onClick: () => openDelist(row),
-    },
+    { ...delist, visible: GAP_TYPES.includes(row.issue_type), placement: 'more' },
     {
       key: 'ignore',
       label: '标记正常',
@@ -413,10 +460,11 @@ function qualityManagementActions(row: QualityIssue): AppRowAction[] {
     },
   ]
 }
+const canConfirmDelist = computed(() => Boolean(delistDlg.value && delistRow.value && canDelist(delistRow.value)
+  && delistInfo.value?.code === delistRow.value.code
+  && delistReason.value.trim() && (delistRevoke.value ? delistInfo.value?.delist_date_manual : delistDate.value)))
 async function confirmDelist() {
-  if (!delistRow.value) return
-  if (!delistRevoke.value && !delistDate.value) { ElMessage.warning('请指定正式退市日期'); return }
-  if (!delistReason.value.trim()) { ElMessage.warning('请填写依据或撤销原因'); return }
+  if (!delistRow.value || !canConfirmDelist.value) return
   delisting.value = true
   try {
     const r = await markDelisted(delistRow.value.id, delistRevoke.value ? null : delistDate.value, delistReason.value.trim())
@@ -441,7 +489,7 @@ function toggleIssueType(issueType: string) {
 
 const verifyRunning = ref(false)
 async function runVerify() {
-  if (verifyRunning.value) return
+  if (!mayRun.value || mutationBusy.value || confirmingRecovery.value) return
   verifyRunning.value = true
   try {
     const { task_id } = await createTask('verify')
@@ -471,6 +519,7 @@ async function locateCheckupIssue(item: CheckupIssueItem) {
   if (item.status === 'unrecorded') ElMessage.info('该缺口尚未入账，请先运行数据质检')
 }
 async function runCheckup() {
+  if (!mayRun.value || checkupRunning.value) return
   checkupRunning.value = true
   try {
     const { task_id } = await createTask('checkup')
@@ -486,10 +535,22 @@ async function runCheckup() {
   } catch { /* 并发/错误由拦截器提示 */ } finally { checkupRunning.value = false }
 }
 
-// 至少选一个筛选条件（类型/严重度/代码）才允许一键恢复，避免误整库恢复
-const canBatch = computed(() =>
-  !!(assetType.value !== 'all' || filters.value.issue_type.length || filters.value.severity.length || filters.value.code.trim()))
 const batching = ref(false)
+const confirmingRecovery = ref(false)
+const ignoreScopeKey = ref('')
+const batchBlockReason = computed(() => {
+  if (!mayFix.value) return '没有质检处理权限'
+  if (!Object.values(currentBatchFilter()).some(Boolean)) return '请先选择对象类型、问题类型、严重度或输入代码/名称'
+  if (loading.value) return '正在核对待处理问题'
+  if (loadError.value || !batchScope.matches.value) return '请先按当前条件查询'
+  if (!data.value?.batch_open_count) return '此范围没有待处理问题'
+  if (mutationBusy.value || delistLoadingId.value !== null) return '正在处理问题'
+  return ''
+})
+const canBatch = computed(() => !batchBlockReason.value && !confirmingRecovery.value && !ignoreDlg.value)
+const canConfirmIgnore = computed(() => ignoreDlg.value && !ignoring.value && (ignoreBatch.value
+  ? !batchBlockReason.value && batchScope.capture() === ignoreScopeKey.value
+  : Boolean(ignoreRow.value && canProcess(ignoreRow.value))))
 function currentBatchFilter() {
   const f = filters.value
   return {
@@ -500,16 +561,24 @@ function currentBatchFilter() {
   }
 }
 
-async function batchRecover() {
+function batchLabel() {
   const f = filters.value
-  const scope = [assetType.value === 'all' ? '' : assetOptions.find(o => o.value === assetType.value)?.label, f.issue_type.map((t) => enumText(ISSUE_TYPE_LABEL, t, '未识别问题类型')).join('、'),
+  return [assetType.value === 'all' ? '' : assetOptions.find(o => o.value === assetType.value)?.label, f.issue_type.map((t) => enumText(ISSUE_TYPE_LABEL, t, '未识别问题类型')).join('、'),
                  f.severity.map((s) => `${SEVERITY_LABEL[s]}危`).join('、'),
                  f.code.trim()].filter(Boolean).join(' / ')
+}
+
+async function batchRecover() {
+  if (!canBatch.value) return
+  const key = batchScope.capture()
+  const scope = batchLabel()
+  confirmingRecovery.value = true
   try {
     await ElMessageBox.confirm(
       `将对当前筛选【${scope}】下所有「待处理」问题按类型分派恢复（复检通过才标记已解决），`
       + '可能较久，可随时在任务中心「终止」。确认？', '一键恢复', { confirmButtonType: 'warning', type: 'warning' })
-  } catch { return }
+  } catch { return } finally { confirmingRecovery.value = false }
+  if (!canBatch.value || key !== batchScope.capture()) return
   batching.value = true
   try {
     const { count } = await recoverQualityBatch(currentBatchFilter())
@@ -519,12 +588,11 @@ async function batchRecover() {
 }
 
 function batchMarkNormal() {
-  const f = filters.value
+  if (!canBatch.value) return
   ignoreRow.value = null
   ignoreBatch.value = true
-  ignoreBatchLabel.value = [assetType.value === 'all' ? '' : assetOptions.find(o => o.value === assetType.value)?.label, f.issue_type.map((t) => enumText(ISSUE_TYPE_LABEL, t, '未识别问题类型')).join('、'),
-                            f.severity.map((s) => `${SEVERITY_LABEL[s]}危`).join('、'),
-                            f.code.trim()].filter(Boolean).join(' / ')
+  ignoreScopeKey.value = batchScope.capture()
+  ignoreBatchLabel.value = batchLabel()
   ignoreScope.value = 'occurrence'
   ignoreDlg.value = true
 }
@@ -598,13 +666,13 @@ const menuPageTitle = useMenuPageTitle()
       <p class="page-subtitle">本页统计业务数据异常；接口原始负数及来源差异见「结构体检」中的来源核验提醒。</p>
       </div>
       <AppControlRow class="page-head-actions">
-        <AppActionHint :text="canBatch ? '' : '请先选择类型/严重度/代码再批量恢复'" :disabled="!canBatch" label="一键恢复" v-permission="'data-quality:fix'">
+        <AppActionHint :text="batchBlockReason" :disabled="!canBatch" label="一键恢复" v-permission="'data-quality:fix'">
           <el-button type="warning" plain :loading="batching" :disabled="!canBatch"
                       @click="batchRecover">
             一键恢复
           </el-button>
         </AppActionHint>
-        <AppActionHint :text="canBatch ? '' : '请先选择类型/严重度/代码再批量标记正常'" :disabled="!canBatch" label="一键标记正常" v-permission="'data-quality:fix'">
+        <AppActionHint :text="batchBlockReason" :disabled="!canBatch" label="一键标记正常" v-permission="'data-quality:fix'">
           <el-button type="info" plain
                      :loading="ignoring && ignoreBatch" :disabled="!canBatch"
                      @click="batchMarkNormal">
@@ -612,7 +680,7 @@ const menuPageTitle = useMenuPageTitle()
           </el-button>
         </AppActionHint>
         <el-button v-permission="'data-task:manage'" type="primary"
-                   :loading="verifyRunning" :disabled="verifyRunning" @click="runVerify">立即质检</el-button>
+                   :loading="verifyRunning" :disabled="mutationBusy || confirmingRecovery" @click="runVerify">立即质检</el-button>
         <el-button v-permission="'data-task:manage'" :loading="checkupRunning" @click="runCheckup">结构体检</el-button>
         <el-button :loading="loading" @click="load">刷新</el-button>
         <PageSettingsTrigger :dirty="isDirty || layoutDirty" @click="settingsOpen = true" />
@@ -722,11 +790,13 @@ const menuPageTitle = useMenuPageTitle()
         </AppTableColumn>
         <AppTableColumn v-if="colVisible('status')" label="状态">
           <template #default="{ row }">
-            <el-tag :type="statType[row.status] ?? 'info'" size="small" effect="plain">{{ enumText(ISSUE_STATUS_LABEL, row.status, '状态未识别') }}</el-tag>
-            <span v-if="row.status === 'ignored' && row.ignore_scope" class="ignore-scope-label">
-              {{ row.ignore_active
-                ? (row.ignore_scope === 'object' ? '整体' : '本次')
-                : (row.ignore_scope === 'object' ? '整体忽略已结束' : '本次豁免已结束') }}
+            <span class="app-inline-info">
+              <el-tag :type="statType[row.status] ?? 'info'" size="small" effect="plain">{{ enumText(ISSUE_STATUS_LABEL, row.status, '状态未识别') }}</el-tag>
+              <span v-if="row.status === 'ignored' && row.ignore_scope" class="ignore-scope-label">
+                {{ row.ignore_active
+                  ? (row.ignore_scope === 'object' ? '整体' : '本次')
+                  : (row.ignore_scope === 'object' ? '整体忽略已结束' : '本次豁免已结束') }}
+              </span>
             </span>
           </template>
         </AppTableColumn>
@@ -774,7 +844,7 @@ const menuPageTitle = useMenuPageTitle()
       <template #footer>
         <el-button @click="ignoreDlg = false">取消</el-button>
         <el-button v-permission="'data-quality:fix'" type="primary" :loading="ignoring"
-                   data-testid="quality-ignore-confirm" @click="confirmIgnore">确认忽略</el-button>
+                   :disabled="!canConfirmIgnore" data-testid="quality-ignore-confirm" @click="confirmIgnore">确认忽略</el-button>
       </template>
     </AppDialog>
 
@@ -798,7 +868,7 @@ const menuPageTitle = useMenuPageTitle()
       </AppForm>
       <template #footer>
         <el-button @click="delistDlg = false">取消</el-button>
-        <el-button :type="delistRevoke ? 'warning' : 'danger'" :loading="delisting" @click="confirmDelist">确认更新</el-button>
+        <el-button :type="delistRevoke ? 'warning' : 'danger'" :loading="delisting" :disabled="!canConfirmDelist" @click="confirmDelist">确认更新</el-button>
       </template>
     </AppDialog>
 
@@ -851,7 +921,7 @@ const menuPageTitle = useMenuPageTitle()
   box-shadow: 0 0 0 1px var(--el-color-warning-light-3);
 }
 .muted { color: var(--el-text-color-secondary); }
-.ignore-scope-label { margin-left: 6px; color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); }
+.ignore-scope-label { color: var(--el-text-color-secondary); font-size: var(--app-font-size-caption); }
 .ignore-tip { margin: 0 0 var(--app-space-4); color: var(--el-text-color-secondary); }
 .ignore-scope-group { display: flex; flex-direction: column; align-items: stretch; gap: var(--app-space-3); }
 .ignore-scope-group :deep(.el-radio) { margin: 0; align-items: flex-start; }

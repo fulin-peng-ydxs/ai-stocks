@@ -1,5 +1,5 @@
 /**
- * 自适应策略摘要（P8）——校验响应式策略统一命名完整、describeResponsive 分类正确、
+ * 自适应策略摘要——校验响应式策略统一命名完整、describeResponsive 分类正确、
  * 列数按断点推导无误。把"散落在注释里的响应式口径"变成可测的单一事实源。
  */
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ import { RESPONSIVE_PROFILES, columnsAt, describeResponsive } from '../responsiv
 import { PAGE_REGISTRY, getPageLayout } from '../pageRegistry'
 import type { PageLayout } from '../schema'
 
-describe('自适应策略摘要（P8）', () => {
+describe('自适应策略摘要', () => {
   it('三类策略命名完整且有说明', () => {
     for (const key of ['single-column', 'safe-reflow', 'mixed-panel'] as const) {
       expect(RESPONSIVE_PROFILES[key].label).toBeTruthy()

@@ -1,4 +1,4 @@
-"""个股 / 数据查询 API（SDD §12，T-M3-9）。"""
+"""个股 / 数据查询 API。"""
 
 from __future__ import annotations
 
@@ -605,7 +605,7 @@ def stock_indicators(
     })
 
 
-# 数据管理页专属读接口：仅平台系统管理员可见（需求 §7 数据管理菜单 system-only；R8 守卫）。
+# 数据管理页专属读接口：仅平台系统管理员可见。
 # 注：/data/trade-dates 是全站日期选择器共享读，普通用户页面依赖，**不在此守卫内**。
 def _optional_date_text(value) -> str | None:
     """DuckDB 的空 DATE 经 pandas 成为 NaT，不能 stringify 后传入下游日期参数。"""

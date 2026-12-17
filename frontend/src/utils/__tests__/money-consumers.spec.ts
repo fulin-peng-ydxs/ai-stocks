@@ -21,7 +21,8 @@ describe('全站金额格式消费契约', () => {
     'views/StockDetailView.vue',
     'views/trade-discipline/components/TradeRuleEditor.vue',
     'views/trade-discipline/components/TradeOperationEditor.vue',
-    'views/trade-discipline/components/TradeCheckinRevisionDrawer.vue',
+    'views/trade-discipline/components/TradeLedgerWorkspace.vue',
+    'components/trade-discipline/TradeLedgerEventTable.vue',
   ])('%s 的金额展示消费统一工具', (path) => {
     expect(source(path)).toContain("@/utils/money")
   })

@@ -1721,7 +1721,7 @@ _SEED_MENU_TREE: list = [
     ]),
 ]
 
-# 功能点/资源 seed：精确权限码（§4.3）。(menu_code, code, name, type, method, path)；id=code（全局唯一）。
+# 功能点/资源 seed：精确权限码。(menu_code, code, name, type, method, path)；id=code（全局唯一）。
 _SEED_RESOURCES: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("/system/users", "user:list", "查看用户", "api", "GET", "/api/users"),
     ("/system/users", "user:create", "新建用户", "api", "POST", "/api/users"),
@@ -1748,7 +1748,7 @@ _SEED_RESOURCES: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("/system/tenants", "tenant:update", "编辑租户", "api", "PUT", "/api/tenants/{id}"),
     ("/system/tenants", "tenant:disable", "启停租户", "api", "POST", "/api/tenants/{id}/status"),
     ("/system/tenants", "tenant:delete", "删除租户", "api", "DELETE", "/api/tenants/{id}"),
-    # ── 阶段四：13 存量业务路由资源码（stage4·R21，与 stage4-existing-routes/resource-codes.sql 一致）──
+    # ── 阶段四：13 存量业务路由资源码──
     # A) baseline 登录基线：共享读 + 当前用户自持久化偏好写。挂 login 叶子作 FK 锚点；
     #    运行时由 perm_resolver 强制注入，见 SHARED_RESOURCE_CODES。不得挂 visible='system' 菜单。
     ("/board",  "layout:view",         "布局生效配置读（全站基线）", "api", "GET", "/api/layout/effective/{page_key}"),
@@ -1859,7 +1859,7 @@ _SECTOR_WATCHLIST_GRANTS_MARKER = "migration.sector_watchlist_grants_v1"
 _SECTOR_MENU_GRANTS_MARKER = "migration.sector_menu_grants_v1"
 _STAGE5_PLATFORM_CAPABILITIES_MARKER = "migration.stage5_platform_capabilities_v1"
 _STAGE6_ASSET_VISIBILITY_MARKER = "migration.stage6_asset_visibility_v1"
-# 仅作「已应用」幂等标记；回滚采用确定性基线恢复（见 asset-publish-open.sql），不依赖 marker 内容。
+# 仅作「已应用」幂等标记；回滚采用确定性基线恢复（见 rollback_asset_publish_open_v1），不依赖 marker 内容。
 _ASSET_PUBLISH_OPEN_MARKER = "migration.asset_publish_open_v2"
 # 迁移并发互斥用的事务级 advisory lock key（固定常量，避免多实例并发启动时重复执行/重复 bump）
 _ASSET_PUBLISH_OPEN_LOCK = 8410010002
@@ -2404,7 +2404,7 @@ def _upgrade_dict_item_color(client: PostgresClient) -> None:
 
 
 def _resolve_admin_password() -> tuple[str, bool]:
-    """取管理员初始密码：优先环境变量 AI_STOCKS_ADMIN_PASSWORD，缺失则随机生成。
+    """管理员初始密码优先取 AI_STOCKS_ADMIN_PASSWORD，仅 dev/test/local 可回退到随机密码。
 
     返回 (密码明文, 是否随机生成)。密钥不入码——只读环境变量；随机值仅首次 seed 时落哈希。
     """
@@ -2466,7 +2466,7 @@ def _warn_generated_admin_pwd(pwd: str, generated: bool) -> None:
     if generated:
         log.warning(
             "未设置 AI_STOCKS_ADMIN_PASSWORD，已为管理员 admin 生成随机初始密码：%s "
-            "（仅本次显示，请尽快登录改密或改用环境变量；生产部署务必显式设置）", pwd)
+            "（仅本次显示，请尽快登录改密。修改环境变量不会覆盖已有密码）", pwd)
 
 
 def _flatten_menu_tree(tree: list, parent_code: str | None = None) -> list[dict]:
@@ -3484,7 +3484,7 @@ def _backfill_asset_publish_open_v1(client: PostgresClient | None = None) -> Non
     **可逆性（确定性基线恢复）**：本次是**默认角色策略变更**，发布权在多处 seed（新装 `_seed_role_grants`、
     存量 `seed_stage6_asset_visibility`、本回填）写入，无法用「本迁移实际新增行」账本覆盖全部来源。
     回滚因此采用确定性基线恢复：把 normal/tenant_admin 的发布码恢复到 C4 前默认策略（见
-    asset-publish-open.sql）。与所有默认策略迁移一致，**不保留迁移后经角色管理页做的人工增删**。
+    rollback_asset_publish_open_v1）。与所有默认策略迁移一致，**不保留迁移后经角色管理页做的人工增删**。
 
     **并发安全**：marker 判定与写入全在**同一事务**内，并先取事务级 advisory lock 串行化多实例
     并发启动；marker 已存在则整段 no-op；仅当确有新增才 bump perm_ver。

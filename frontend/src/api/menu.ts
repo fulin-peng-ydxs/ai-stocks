@@ -30,7 +30,7 @@ export interface Resource {
   sort: number
   is_builtin: boolean
   role_count?: number
-  baseline_locked?: boolean // 登录基线共享读码：角色页恒勾选+置灰不可反选（stage4·R21）
+  baseline_locked?: boolean // 登录基线资源包含共享读取和本人偏好读写，角色页恒勾选且不可反选
   system_locked?: boolean // 普通业务菜单下仍仅系统管理员可用：角色页显示但置灰不可授
 }
 

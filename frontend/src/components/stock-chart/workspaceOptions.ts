@@ -416,12 +416,15 @@ export function stockQuoteWindow(
   }
 }
 
-export function klineQuoteWindowWidths(window: StockQuoteWindow): StockQuoteSummaryWidths {
+export function klineQuoteWindowWidths(
+  window: StockQuoteWindow,
+  grouping: 'column' | 'metric' = 'column',
+): StockQuoteSummaryWidths {
   const summaries = window.bars.map((bar, index) => buildKlineBarQuoteSummary(bar, {
     supplement: window.supplements[index],
   }))
   if (window.latestBar) summaries.push(buildKlineBarQuoteSummary(window.latestBar))
-  return stockQuoteSummaryWidths(summaries)
+  return stockQuoteSummaryWidths(summaries, grouping)
 }
 
 /** 当前缩放窗口的最高/最低价；并列时固定取最早出现者，避免重绘时标注跳动。 */

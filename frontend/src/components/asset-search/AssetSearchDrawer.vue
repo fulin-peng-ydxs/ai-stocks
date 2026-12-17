@@ -4,7 +4,7 @@ import AppControlRow from '@/components/AppControlRow.vue'
 import AppScrollArea from '@/components/AppScrollArea.vue'
 // 统一「资产搜索抽屉」（R5/R7/R14）：系统内置/租户公开/全体公开三来源分段 + 防抖关键字 +
 // 服务端分页 + 四态；操作列「加载查看 / 复制为我的」（回测为「加载查看 / 复用参数重跑」）。
-// 取数与复制通过回调注入，评分/筛选/买卖/榜单/个股详情/回测共用本组件（原型 §7.1）。
+// 取数与复制通过回调注入，评分/筛选/买卖/榜单/个股详情/回测共用本组件。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
@@ -49,7 +49,7 @@ const props = withDefaults(defineProps<{
   defaultItemKey?: string
   /** 设为/取消默认加载方案（仅榜单页评分方案传）；回调存在才渲染「设为默认」动作，其它页不传则不出现 */
   setDefaultItem?: (item: AssetBrowseItem | null) => void
-  /** 是否具备浏览（查看）权限；false 时显示无权态、不调 browse（DESIGN 权限态，§307） */
+  /** 是否具备浏览（查看）权限；false 时显示无权态、不调 browse */
   canBrowse?: boolean
   testId?: string
 }>(), {
@@ -66,7 +66,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  /** 加载查看：临时只读注入，由父级关闭抽屉后注入选择器（§7.0 契约） */
+  /** 加载查看：临时只读注入，由父级关闭抽屉后注入选择器 */
   load: [item: AssetBrowseItem]
   copied: [result: AssetCopyResult, item: AssetBrowseItem]
   /** 复用重跑完成：回传 rerunItem 返回值（回测为新 run 结果，含 run_id 供父级精确选中）+ 原行 */

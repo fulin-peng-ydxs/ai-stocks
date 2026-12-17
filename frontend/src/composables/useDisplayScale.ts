@@ -344,7 +344,10 @@ export function setCustomDisplayScalePercent(value: unknown): void {
   schedulePersist()
 }
 
+const canResetDisplayScale = computed(() => mode.value !== 'custom' || customPercent.value !== DISPLAY_SCALE_DEFAULT)
+
 export function resetDisplayScale(): void {
+  if (!canResetDisplayScale.value) return
   setCustomDisplayScalePercent(DISPLAY_SCALE_DEFAULT)
 }
 
@@ -394,6 +397,7 @@ export function useDisplayScale() {
     geometryRevision,
     setMode: setDisplayScaleMode,
     setCustomPercent: setCustomDisplayScalePercent,
+    canReset: canResetDisplayScale,
     reset: resetDisplayScale,
     syncPreference: syncDisplayScalePreference,
   }

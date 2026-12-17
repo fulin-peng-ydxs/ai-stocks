@@ -1,5 +1,5 @@
 /**
- * 组件能力目录（M1）。
+ * 组件能力目录。
  *
  * 目录从「最低尺寸表」升级为「组件能力目录」：每种组件都登记类别、尺寸、滚动归属、
  * grow/reflow 能力、默认状态占位和可配置能力说明。校验器以这里作为唯一组件登记源。
@@ -22,9 +22,9 @@ export interface ComponentMeta {
   maxH?: number
   /** 默认滚动归属（slot 未显式声明时取此）。 */
   defaultScroll: ScrollOwnership
-  /** 能否作为吃富余空间的「主表/主图」（规范 §1 放置规则 3）。 */
+  /** 能否作为吃富余空间的「主表/主图」。 */
   canGrowMain: boolean
-  /** 是否无强阅读顺序、可参与重排多列（规范 §5 条件 2/3）。 */
+  /** 是否无强阅读顺序、可参与重排多列。 */
   reflowable: boolean
   /** 状态切换默认占位策略，页面可在 slot.states 中收紧。 */
   defaultStates: Partial<Record<ComponentState, ComponentStateStrategy>>
@@ -616,5 +616,5 @@ export const COMPONENT_CATALOG: Record<ComponentKind, ComponentMeta> = {
 
 /** 取组件元信息；未登记返回 undefined（校验器据此报错）。 */
 export function getComponentMeta(kind: string): ComponentMeta | undefined {
-  return COMPONENT_CATALOG[kind as ComponentKind]
+  return Object.hasOwn(COMPONENT_CATALOG, kind) ? COMPONENT_CATALOG[kind as ComponentKind] : undefined
 }

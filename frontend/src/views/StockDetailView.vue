@@ -488,7 +488,6 @@ const tradeError = ref('')
 function tradeProfileKey(profile: TradeProfileSummary): string {
   return profile.profile_ref || profile.id
 }
-const tradeSelectRef = ref<InstanceType<typeof AssetProfileSelect> | null>(null)
 async function fetchMineTradeProfiles(): Promise<TradeProfileSummary[]> {
   if (!canViewTradeProfiles.value) return []
   return listTradeProfiles('mine')
@@ -1094,7 +1093,7 @@ onBeforeUnmount(() => {
     <template #action>
     <div class="lh-action detail-action">
       <div class="detail-nav">
-        <el-button data-button-kind="navigation"
+        <el-button data-navigation="back" data-button-kind="navigation"
           link
           :aria-label="returnLabel"
           data-testid="stock-detail-back"
@@ -1179,7 +1178,7 @@ onBeforeUnmount(() => {
             class="stock-context__collection"
             data-testid="stock-set-navigation"
           >
-            <span class="nav-label">
+            <span class="nav-label app-inline-info">
               {{ stockSet.label }}
               <span v-if="inSet" class="nav-pos">{{ setIndex + 1 }}/{{ formatNumber(collectionTotal, 'count') }}</span>
               <span v-else class="nav-pos muted">不在集合内 · 共 {{ formatNumber(collectionTotal, 'count') }} 只</span>
@@ -1189,7 +1188,7 @@ onBeforeUnmount(() => {
                 <template #icon><el-icon><ArrowLeft /></el-icon></template>
                 {{ prevLabel }}
               </el-button>
-              <el-button :loading="setLoading" :disabled="!nextCode && !canLoadNext" @click="gotoNeighbor(1)">
+              <el-button data-step="next" :loading="setLoading" :disabled="!nextCode && !canLoadNext" @click="gotoNeighbor(1)">
                 {{ nextLabel }}
                 <el-icon class="el-icon--right"><ArrowRight /></el-icon>
               </el-button>
@@ -1243,19 +1242,21 @@ onBeforeUnmount(() => {
               popper-class="app-option-popper stock-group-select-popper"
             >
               <template #tag>
-                <el-tag
-                  v-for="g in visibleSelectedGroups"
-                  :key="g.id"
-                  class="group-select-tag"
-                  size="small"
-                  closable
-                  :disable-transitions="true"
-                  :style="stockGroupTagStyle(g.color)"
-                  @close.stop="removeSelectedGroup(g.id)"
-                >{{ g.name }}</el-tag>
-                <el-tag type="info" v-if="hiddenSelectedGroupCount" class="group-select-tag more" size="small">
-                  +{{ formatNumber(hiddenSelectedGroupCount, 'count') }}
-                </el-tag>
+                <span class="app-inline-info">
+                  <el-tag
+                    v-for="g in visibleSelectedGroups"
+                    :key="g.id"
+                    class="group-select-tag"
+                    size="small"
+                    closable
+                    :disable-transitions="true"
+                    :style="stockGroupTagStyle(g.color)"
+                    @close.stop="removeSelectedGroup(g.id)"
+                  >{{ g.name }}</el-tag>
+                  <el-tag type="info" v-if="hiddenSelectedGroupCount" class="group-select-tag more" size="small">
+                    +{{ formatNumber(hiddenSelectedGroupCount, 'count') }}
+                  </el-tag>
+                </span>
               </template>
               <el-option v-for="g in groups" :key="g.id" :value="g.id" :label="g.name">
                 <span class="app-inline-info app-inline-info--fill app-inline-info--nowrap">
@@ -1410,7 +1411,6 @@ onBeforeUnmount(() => {
           <AppControlRow class="trade-head">
             <span>买卖信号评估</span>
             <AssetProfileSelect
-              ref="tradeSelectRef"
               :model-value="tradeId"
               asset-label="买卖方案"
               :fetch-mine="fetchMineTradeProfiles"
@@ -1502,6 +1502,7 @@ onBeforeUnmount(() => {
     <PageSettingsDrawer
       v-model="settingsOpen"
       title="个股详情"
+      :resettable-session="!!chartPreferences.draftRatios.value"
       :dirty="isDirty || layoutDirty"
       page-key="stock-detail"
       :config="drawerConfig"
@@ -1608,7 +1609,6 @@ onBeforeUnmount(() => {
 }
 
 .group-select-tag {
-  margin: 2px 4px 2px 0;
   border-radius: var(--app-radius-mark);
   border-style: solid;
   font-weight: var(--app-font-weight-section);
@@ -1651,7 +1651,6 @@ onBeforeUnmount(() => {
 }
 .nav-pos {
   font-weight: var(--app-font-weight-regular);
-  margin-left: var(--app-space-control-gap);
   color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
 }

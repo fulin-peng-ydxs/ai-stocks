@@ -1,17 +1,9 @@
 /**
- * 页面注册表（P0/P1）——可配置布局系统的单一事实源。
- *
- * 设计目标（plan.md §7.1）：把"哪些页面已纳入布局系统、各自原型/槽位/可编辑旋钮/响应式策略"
- * 集中到一处声明，替代两类历史散落：
- *   1. 每个 View 内联手写一份 PageLayout；
- *   2. LayoutConfigView 内手写一份 managedPages（且与真实页面声明漂移，见 P1 修正）。
- *
- * 各业务页面统一通过 getPageLayout(pageKey) 取布局；配置中心、报告页、导入校验
- * 统一通过 PAGE_REGISTRY / listManagedPages() 读取页面元信息，不再手写。
- *
- * 布局配置平台页（视觉预设/页面布局/系统组件）也纳入注册表，保证「页面布局」工作台能查看和配置这些系统页面。
+ * 页面注册表是布局与 DESIGN 页面索引的事实源。
+ * 页面通过 getPageLayout 取布局，配置中心和导入校验共用 PAGE_REGISTRY。
  */
 import type { Archetype, EditableKnob, PageLayout, SlotSpec } from './schema'
+import { densityKnob, ensureSettingsDrawer } from './archetypes'
 import { SEARCH_GROUPS } from './searchGroups'
 import { cloneLayout } from './path'
 import { CONFIG_SYSTEM_COLLAPSE_SECTIONS, CONFIG_SYSTEM_GROUP_TABS, STOCK_CONDITION_COLLAPSE_SECTIONS, STOCK_CONDITION_DEFAULT_COLLAPSED } from './configPanel'
@@ -26,7 +18,7 @@ import { createDefaultSectorAnalysisPreferences } from '@/composables/useSectorA
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination'
 import { MARKET_WORKSPACE_MIN_HEIGHT } from './marketWorkspaceSizing'
 
-/** 页面响应式策略（plan.md §14.3）。受控命名，不等于自由编辑断点。 */
+/** 页面响应式策略。受控命名，不等于自由编辑断点。 */
 export type ResponsiveProfile =
   | 'single-column' //  始终单列，依赖内部滚动（列表/详情主区单组件）
   | 'safe-reflow' //    仅允许满足最小尺寸的平级块重排（仪表盘类）
@@ -81,19 +73,6 @@ export interface SlotConfigMeta extends ComponentSlotConfigMeta {
   tabs?: { key: string; label: string }[]
   /** 组件内部可配置项（驱动 visibleItems 等动态候选字段）。 */
   items?: { key: string; label: string }[]
-}
-
-/** 信息密度旋钮——所有页面通用的 L2 可编辑项，统一文案与取值域。 */
-function densityKnob(): EditableKnob {
-  return {
-    path: 'density',
-    label: '信息密度',
-    group: '基础布局',
-    groupKey: 'base',
-    type: 'enum',
-    options: ['compact', 'standard', 'comfortable'],
-    optionLabels: { compact: '紧凑', standard: '标准', comfortable: '宽松' },
-  }
 }
 
 /** 模块显隐属于页面结构，由布局旋钮统一控制，不登记为组件内部配置。 */
@@ -430,7 +409,7 @@ const REGISTRY: PageRegistryEntry[] = [
     path: '/backtest',
     archetype: 'workbench',
     responsiveProfile: 'mixed-panel',
-    // 逐笔表嵌套在 section 主区内（P5 建模为 parentId=body 的可寻址 data-table slot）；
+    // 逐笔表嵌套在 section 主区内（建模为 parentId=body 的可寻址 data-table slot）；
     // 逐笔表的列显隐/排序由 data-table 组件字段自动继承，消除 usePageSettings 双入口。
     supportsComponentConfig: true,
     componentMeta: {
@@ -460,7 +439,7 @@ const REGISTRY: PageRegistryEntry[] = [
       slots: [
         { id: 'toolbar', component: 'toolbar', region: 'action', order: 1 },
         { id: 'body', component: 'section', region: 'main', order: 1 },
-        // 逐笔成交表：嵌套在 body 分区内，进入统一可寻址模型（slots.trades.config.*），P7 已接入页面消费（排序/列显隐）。
+        // 逐笔成交表：嵌套在 body 分区内，进入统一可寻址模型（slots.trades.config.*），页面消费（排序/列显隐）。
         { id: 'trades', component: 'data-table', region: 'main', parentId: 'body', label: '逐笔成交', order: 2, config: { pagination: false, defaultSort: 'entry' } },
         { id: 'chart', component: 'chart', region: 'main', parentId: 'body', label: '交易回放图表', order: 3, config: { stockChart: createDefaultStockChartPreferences() } },
       ],
@@ -731,7 +710,7 @@ const REGISTRY: PageRegistryEntry[] = [
     },
   },
   {
-    // 租户管理（P7·R14）：list（筛选工具栏 + 数据表 + 分页 + 编辑弹窗）。与 user-manage 同构。
+    // 租户管理：list（筛选工具栏 + 数据表 + 分页 + 编辑弹窗）。与 user-manage 同构。
     pageKey: 'tenant-manage',
     label: '租户管理',
     path: '/system/tenants',
@@ -767,7 +746,7 @@ const REGISTRY: PageRegistryEntry[] = [
     },
   },
   {
-    // 菜单与功能管理（P6·R12+R13）：master-detail（左 AppReorderTree + 右属性表单 + 功能子表）。
+    // 菜单与功能管理：master-detail（左 AppReorderTree + 右属性表单 + 功能子表）。
     pageKey: 'menu-manage',
     label: '菜单与功能',
     path: '/system/menus',
@@ -1072,7 +1051,7 @@ const REGISTRY: PageRegistryEntry[] = [
           },
         },
         {
-          id: 'panorama', component: 'kpi-grid', region: 'main', label: '全景分类内指标', order: 2,
+          id: 'panorama', component: 'kpi-grid', region: 'main', label: '数据全景 · 分类指标', order: 2,
           config: { visibleItems: DATA_OVERVIEW_DOMAIN_ITEMS.map(item => item.key) },
         },
         { id: 'workspace', component: 'tabs', region: 'main', growMain: true, minH: 520, label: '数据治理工作区', order: 3, config: { defaultActive: 'assets' } },
@@ -1413,16 +1392,7 @@ for (const group of Object.values(SEARCH_GROUPS)) {
 // 显式 supportsPageSettings=false，只管理系统配置，不声明 page/user 设置能力。
 for (const entry of REGISTRY) {
   if (entry.supportsPageSettings === false) continue
-  if (!entry.layout.slots.some((s) => s.component === 'settings-drawer')) {
-    const overlayCount = entry.layout.slots.filter((s) => s.region === 'overlay').length
-    entry.layout.slots.push({
-      id: 'settings',
-      component: 'settings-drawer',
-      region: 'overlay',
-      label: '设置抽屉',
-      order: overlayCount + 1,
-    })
-  }
+  ensureSettingsDrawer(entry.layout)
   entry.supportsComponentConfig = true
 }
 
@@ -1460,7 +1430,7 @@ export interface ComponentUsage {
 
 /**
  * 列出某组件种类在已登记页面中的消费关系（哪些页面、哪些 slot 在用它）。
- * 供「系统组件」工作区展示组件消费页面（plan.md §15.2 / requirement §5.7）。
+ * 供「系统组件」工作区展示组件消费页面。
  */
 export function listComponentUsage(kind: string): ComponentUsage[] {
   const out: ComponentUsage[] = []

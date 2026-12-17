@@ -1,7 +1,6 @@
 import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript'
-import { designSources, scriptAst, sourceParts, walkScript, walkTemplate } from './design-source.mjs'
+import { designSources, sourceParts, vueDependencies, walkTemplate } from './design-source.mjs'
 
 const canonical = tag => tag.replaceAll('-', '').toLowerCase()
 const namedSlot = node => node.type === 1 && node.tag === 'template' && node.props.some(
@@ -12,14 +11,11 @@ const namedSlot = node => node.type === 1 && node.tag === 'template' && node.pro
 export function auditSettingsStructure(sources) {
   const violations = []
   const components = sources.filter(({ file }) => file.endsWith('.vue')).map(({ file, source }) => {
-    const { template, scripts } = sourceParts(file, source)
+    const { template } = sourceParts(file, source)
     const aliases = new Map()
-    for (const script of scripts) walkScript(scriptAst(file, script), node => {
-      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)
-        && node.moduleSpecifier.text.endsWith('.vue') && node.importClause?.name) {
-        aliases.set(canonical(node.importClause.name.text), canonical(basename(node.moduleSpecifier.text, '.vue')))
-      }
-    })
+    for (const [path, names] of vueDependencies(file, source)) {
+      for (const name of names) aliases.set(canonical(name), canonical(basename(path, '.vue')))
+    }
     const nodes = []
     walkTemplate(template, (node, ancestors) => nodes.push({ node, ancestors }))
     return { file, name: canonical(basename(file, '.vue')), nodes,

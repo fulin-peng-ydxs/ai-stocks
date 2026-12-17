@@ -1,4 +1,4 @@
-"""一键日常流程编排（T-M7-1，SDD §13/§14）。
+"""一键日常流程编排。
 
 把全链路串成一条命令：更新行情（含补市值）→ 数据质检 →（可选）结构体检。
 每步留痕：名称 / 状态 / 耗时 / 摘要；关键链路任一步失败即中止并返回已完成部分（可观测、可断点续跑）。
@@ -24,7 +24,7 @@ import pandas as pd
 from backend.common.logging import get_logger
 from backend.services import eod_dates
 from backend.services.async_task import TaskCancelled
-from backend.services.collection_quality import collection_summary
+from backend.services.collection_quality import collection_failed, collection_summary
 from backend.services.task_progress import TaskProgressScope
 from backend.storage.duckdb_client import get_client
 
@@ -71,8 +71,7 @@ class DailyPipeline:
                 ) if ctx else None
                 detail = fn(stage_ctx)
                 secs = round(time.time() - t0, 1)
-                if isinstance(detail, dict) and (detail.get("ok") is False
-                                                 or detail.get("stage_failures") or detail.get("fail")):
+                if isinstance(detail, dict) and collection_failed(detail):
                     reason = detail.get("failed") or detail.get("message") or "步骤部分失败"
                     steps.append({"step": name, "status": "failed", "secs": secs,
                                   "detail": detail})
@@ -177,7 +176,8 @@ class DailyPipeline:
         if verify:
             def _verify(stage_ctx):
                 from backend.services.data_verify import DataVerifier
-                return {"passed": DataVerifier(self.c).run(cross=False)}
+                passed = DataVerifier(self.c).run(cross=False)
+                return {"passed": passed, "ok": passed}
             step("数据体检", _verify)
 
         ok = all(s["status"] == "ok" for s in steps)

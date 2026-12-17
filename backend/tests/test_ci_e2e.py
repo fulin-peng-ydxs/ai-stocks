@@ -177,6 +177,29 @@ def test_ci_e2e_refuses_to_stop_production_or_unknown_environment(tmp_path, monk
 
 @pytest.mark.parametrize("paths,required", [
     ({"README.md"}, set()),
+    ({"frontend/src/composables/useScopedConfirmation.ts"},
+     {"e2e-sectors", "e2e-correlation", "e2e-assets", "e2e-backtest", "e2e-layout",
+      "e2e-rbac", "e2e-schedule", "e2e-trade", "e2e-trade-ui"}),
+    ({"frontend/src/composables/useCommandGuard.ts"},
+     {"e2e-sectors", "e2e-correlation", "e2e-assets", "e2e-backtest", "e2e-layout",
+      "e2e-rbac", "e2e-schedule"}),
+    ({"frontend/src/composables/useProfileCommands.ts"},
+     {"e2e-sectors", "e2e-correlation", "e2e-assets"}),
+    ({"backend/services/user_admin_service.py"}, {"e2e-layout"}),
+    ({"frontend/src/views/system/TenantManageView.vue"}, {"e2e-layout"}),
+    ({"frontend/src/composables/useResultScope.ts"},
+     {"e2e-stocks", "e2e-correlation", "e2e-sectors", "e2e-ladder"}),
+    ({"frontend/src/components/StockGroupBatchActions.vue"}, {"e2e-stocks", "e2e-correlation"}),
+    ({"frontend/src/components/ComponentAutoSettings.vue"}, {"e2e-settings"}),
+    ({"frontend/src/views/layout/LayoutPagesView.vue"}, {"e2e-layout"}),
+    ({"frontend/src/components/IconPicker.vue"}, {"e2e-rbac"}),
+    ({"frontend/src/components/rowActions.ts"}, {"e2e-layout"}),
+    ({"frontend/src/views/layout/LayoutPresetsView.vue"}, {"e2e-layout"}),
+    ({"frontend/src/views/system/AuditLogView.vue"}, {"e2e-layout"}),
+    ({"frontend/src/components/TopNavigation.vue"}, {"e2e-display-scale"}),
+    ({"frontend/e2e/fixtures/display-scale-popper-preview.ts"}, {"e2e-display-scale"}),
+    ({"frontend/src/utils/displayScaleGeometry.ts"}, {"e2e-display-scale", "e2e-stocks"}),
+    ({"frontend/e2e/fixtures/stock-chart-workspace-preview.ts"}, {"e2e-stocks"}),
     ({"backend/services/intraday_archive.py"}, {"backend-scale"}),
     ({"frontend/src/router/index.ts"}, "all-e2e"),
     ({"frontend/e2e/data-overview-low-viewport.spec.ts"}, {"e2e-sectors"}),
@@ -186,8 +209,8 @@ def test_ci_e2e_refuses_to_stop_production_or_unknown_environment(tmp_path, monk
     ({"frontend/src/utils/sectorCompare.ts"}, {"e2e-sectors"}),
     ({"frontend/src/components/ChartOperationGroup.vue"}, {"e2e-stocks", "e2e-sectors"}),
     ({"frontend/src/components/KlineRangeSelect.vue"}, {"e2e-stocks", "e2e-sectors"}),
-    ({"frontend/src/components/MarketAnalysisHeader.vue"}, {"e2e-stocks", "e2e-sectors"}),
-    ({"frontend/src/composables/useKlineHeaderQuote.ts"}, {"e2e-stocks", "e2e-sectors"}),
+    ({"frontend/src/components/MarketAnalysisHeader.vue"}, {"e2e-stocks", "e2e-sectors", "e2e-ladder"}),
+    ({"frontend/src/composables/useKlineHeaderQuote.ts"}, {"e2e-stocks", "e2e-sectors", "e2e-ladder"}),
     ({"frontend/src/composables/useKlinePrefs.ts"}, {"e2e-stocks", "e2e-sectors"}),
     (None, "all-specials"),
 ])
@@ -201,7 +224,7 @@ def test_impact_assessment_lists_required_not_executed_specials(monkeypatch, pat
         required = browser_suites | ({"backend-scale"} if required == "all-specials" else set())
     assert {entry["suite"] for entry in result["required_specials"]} == required
     assert all(entry["status"] == "not-executed" for entry in result["required_specials"])
-    assert bool(result["not_integrated_e2e"])
+    assert result["not_integrated_e2e"] == []
     assert result["scope"] == ("review-required" if paths is None else "known")
 
 
@@ -242,3 +265,12 @@ def test_ci_frontend_port_does_not_reuse_existing_preview():
         occupied.listen()
         chosen = ci_e2e.frontend_port()
         assert chosen != original
+
+
+def test_each_browser_spec_triggers_its_own_suite(monkeypatch):
+    data = ci.registry()
+    for path, entry in data["special_files"].items():
+        if path.startswith("frontend/e2e/"):
+            monkeypatch.setattr(ci, "changed_paths", lambda _, file=path: {file})
+            selected = {item["suite"] for item in ci.assess()["required_specials"]}
+            assert entry["suite"] in selected, path

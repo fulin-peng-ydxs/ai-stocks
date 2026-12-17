@@ -7,7 +7,7 @@ import { vKeyboardActivate } from '@/directives/keyboardActivate'
 // 内置「搜索」入口打开 AssetSearchDrawer；「加载查看」注入会话内临时只读选中项
 // （不进「我的」、切换保留、显式移除、不持久化）；「复制为我的」
 // 成功后刷新「我的」并选中新资产。五页选择器实例统一消费本组件，不允许页面私有同类逻辑。
-// 权限态（§307）：配置 viewPermission 后，无权限角色不渲染搜索入口与复制引导，
+// 权限态：配置 viewPermission 后，无权限角色不渲染搜索入口与复制引导，
 // 不调用 browse（避免 403），抽屉内显示「无权限查看」无权态——不把无权伪装成空态。
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
   browse: (params: AssetBrowseParams) => Promise<AssetBrowseResult>
   copyItem: (item: ProfileSummary) => Promise<AssetCopyResult>
   copyPermission?: string
-  /** 查看（browse）权限码；传入且无权限时不渲染搜索入口与复制引导，抽屉显示无权态（DESIGN 权限态，§307） */
+  /** 查看（browse）权限码；传入且无权限时不渲染搜索入口与复制引导，抽屉显示无权态 */
   viewPermission?: string
   placeholder?: string
   labelMine?: string
@@ -291,7 +291,7 @@ function onRemoveTemp(p: ProfileSummary, event: MouseEvent) {
             :label="p.name"
             :value="assetItemKey(p)"
           >
-            <div class="asset-profile-select__option">
+            <div class="asset-profile-select__option" :class="{ 'has-remove': isTempRow(p) }">
               <AssetProfileLabel
                 :name="p.name"
                 :version="p.version"
@@ -398,7 +398,7 @@ function onRemoveTemp(p: ProfileSummary, event: MouseEvent) {
             :key="assetItemKey(p)"
             class="asset-profile-select__item app-interaction-list-item app-interaction-list-item--outlined"
             :aria-busy="loadingMine"
-            :class="{ active: assetItemKey(p) === modelValue }"
+            :class="{ active: assetItemKey(p) === modelValue, 'has-remove': isTempRow(p) }"
           >
             <AssetProfileLabel
               class="asset-profile-select__item-label app-list-item-trigger"
@@ -525,11 +525,15 @@ function onRemoveTemp(p: ProfileSummary, event: MouseEvent) {
   min-width: 0;
 }
 
+.asset-profile-select__item.has-remove,
+.asset-profile-select__option.has-remove {
+  padding-inline-end: var(--app-space-2);
+}
+
 /* 行内「×」：给「加载查看」临时预览项靠右放置，仅从列表移除预览（不删数据），用中性色区别于破坏性删除 */
 .asset-profile-select__remove {
   flex: 0 0 auto;
   margin-left: auto;
-  margin-right: 8px;
 }
 .asset-profile-select__empty {
   display: flex;

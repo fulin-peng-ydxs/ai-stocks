@@ -1,0 +1,273 @@
+# 系统菜单 / 权限 / 多租户
+
+认证、菜单与功能点、角色授权、租户状态和用户资产归属统一由后端校验。本文说明登录会话、授权与隔离机制，以及新页面和功能的权限接入。
+
+## 核心技术
+
+### 1. 鉴权入口与请求上下文
+
+- **默认拒绝中间件**：`backend/auth/middleware.py` 的 `AuthMiddleware` 对非白名单 `/api/**` 强制校验 access token。公开路径只包括 `/api/health` 与 `/api/auth/*`；鉴权关键依赖不可用时返回 503，避免在权限链路上 fail-open。
+- **瘦 JWT**：access / refresh token 只承载用户、租户和 `perm_ver`。角色、菜单、功能码不写入 token，而是在请求进入后由 `AuthService` 和 `perm_resolver` 按用户重新解析。
+- **请求上下文**：中间件把 `AuthContext` 注入 ContextVar，服务和仓库通过 `get_current_context()` / `get_current_owner()` 读取 `user_id`、`tenant_id`、角色和授权集合。普通业务请求不从前端参数决定资产归属。
+- **安全补充**：`SecurityMiddleware` 在 API 层提供 per-IP 粗粒度限流和基础安全响应头；主防护仍应由反向代理承担。限流键 IP 取值口径全站统一（认证端点 `_client_ip`、全局中间件 `_scope_ip`、审计留痕）：默认用不可伪造的 socket 连接地址，仅 `server.trust_forwarded_for=true` 时取 `X-Forwarded-For` 首段。
+
+### 2. RBAC 数据模型
+
+RBAC 主数据落 PostgreSQL，核心表由 `backend/storage/pg_ddl.py` 创建：
+
+| 表 | 职责 |
+|----|------|
+| `sys_tenant` | 租户、状态、管理员关系 |
+| `sys_user` | 用户、租户归属、账号状态、`perm_ver` |
+| `sys_role` | 平台级角色，内置 system / tenant_admin / normal，另支持系统管理员创建自定义角色 |
+| `sys_menu` | 导航树，区分分组和叶子，记录路由、图标、可见域 |
+| `sys_resource` | 功能点，记录资源码、类型、API 方法和路径元数据 |
+| `sys_user_role` | 用户与角色关系 |
+| `sys_role_menu` | 角色可见菜单 |
+| `sys_role_resource` | 角色可用功能点 |
+
+租户名称、平台角色名称和角色标识均按“去首尾空白后忽略大小写”全局唯一；账号与邮箱统一去首尾
+空白并转小写后全局唯一。服务层负责友好校验，PostgreSQL 表达式唯一索引负责并发和
+旁路写入兜底。软删除用户仍保留账号与邮箱占用，避免历史审计身份被新用户接管。
+
+`perm_resolver.resolve(user_id)` 是有效权限解析入口：system 角色拥有全量菜单和功能点；非 system 用户取所有角色菜单与功能点并集；无角色用户返回空权限。[登录基线资源](../../backend/auth/constants.py)以 `SHARED_RESOURCE_CODES` 为准，包括布局、交易日、指标和字典的共享读取，以及当前用户自己的布局和偏好读写。[权限解析](../../backend/auth/perm_resolver.py)只向有角色的非 system 用户强制并入基线，无角色不注入，角色页不持久化基线授权。
+
+**system 判定认结构标记而非具体账号**：解析时以 `sys_role.code='system' OR sys_role.kind='system'` 识别系统角色（`backend/auth/constants.py` 的 `ROLE_SYSTEM` 是唯一角色常量），命中即短路返回全量菜单 + 全量功能点，不查 `sys_role_menu` / `sys_role_resource`。也就是说「系统角色」是一种结构化语义——把任一角色 `kind` 置为 `system` 即获得该特权，而非写死某个角色 ID 或账号；这是设计上唯一的固定特权边界，全系统没有其他按角色名 / 角色 ID 写死放行的分支。
+
+### 3. 接口级授权
+
+接口授权在 FastAPI 依赖层完成，入口在 `backend/auth/deps.py`：
+
+| 依赖 | 用途 | 运行时语义 |
+|------|------|------------|
+| `require_perm(code)` | 可授权业务功能点 | system 恒过；非 system 必须拥有精确功能码 |
+| `require_system()` | 系统管理员硬边界 | 非 system 一律 403 |
+| `require_system_perm(code)` | system-only 端点的精确资源码标注 | 运行时等同 system 守卫，同时给路由扫描和审计保留资源码 |
+
+权限码精确匹配，不使用通配符。用户状态、租户状态、角色授权、菜单资源变更会让受影响用户 `perm_ver` 自增；业务写入和 `perm_ver` 自增在同一 PG 事务提交，Redis 清缓存只是提交后的优化。旧 token 下次请求因 `perm_ver` 不一致失效。
+
+system-only 边界在数据层还有一道防线：`role_repository` 的 `system_only_resource_ids()` 同时归集 `visible='system'` 菜单下的资源码，以及普通业务页内显式登记在 `EXPLICIT_SYSTEM_ONLY_RESOURCE_CODES` 的管理员操作。角色授权（`PUT /api/roles/{id}/perms`）落库时拦下这些码，前端权限树依据 `system_locked` 显示但置灰不可授——即「接口硬守卫 + 数据层拦截 + 统一交互」三层一致。业务页管理员操作应归属真实业务菜单，不能为了表达 system-only 而挂到无关系统菜单。
+
+### 4. 前端授权消费
+
+前端只消费后端下发的授权结果，不作为安全边界：
+
+- `frontend/src/stores/auth.ts` 从 `/api/auth/me` 获取用户、租户、角色、菜单树和功能码。
+- `frontend/src/components/SideMenu.vue` 使用后端菜单树渲染侧栏；加载失败时 fail-closed，不回退静态全量菜单。
+- `frontend/src/router/index.ts` 保留静态路由表；路由守卫通过 `resolveMenuGuard` 判断当前路径是否落在授权菜单叶子内。
+- `frontend/src/directives/permission.ts` 提供 `v-permission`，按钮无权时直接移除 DOM 元素。
+- `frontend/src/utils/permission.ts` 承载菜单路径收集、首个安全落点、路由判定和按钮判定的纯逻辑，便于单测覆盖。
+
+### 5. 多租户资产归属与公开能力
+
+行情和参考数据仍在 DuckDB 中作为全局只读分析库；用户资产和平台配置在 PostgreSQL 中隔离：
+
+- 用户方案、分组、回测、训练、快照、布局用户覆盖等表以 `(tenant_id, owner_user_id, 业务键)` 为复合归属键。
+- `AssetRepository` 和各业务服务默认从请求上下文取归属；CLI、初始化和公共榜单这类非请求链路显式使用系统上下文或平台预设归属。
+- 评分方案、筛选方案、买卖方案和回测记录支持 `private / tenant / public` 可见性。前端只透传不透明的 `profile_ref` 或 `run_ref`。榜单、筛选、评分和回测服务解析可见资产的真实所有者，不能从前端参数推断归属。
+- 方案类公开资产对非 owner 只读，可复制当前版本或指定历史版本为 viewer 自己的 private；公开回测记录只读可见，可复用参数重跑，新的运行结果仍归当前执行者。方案从 `public` 收窄到 `tenant/private` 或从 `tenant` 收窄到 `private` 时，同一事务内同步收窄所有引用它且范围更大的回测，保留历史结果并返回 `affected_run_count` 供提示与审计；方案可见性变更与回测发布校验通过同一 advisory lock 串行化，避免并发产生公开回测引用已私有方案。公开回测记录发布前需校验引用方案不低于目标公开范围，并把历史 legacy id 依赖写回真实 owner 的 opaque ref。
+- 其他资产类型如需开放租户可见或全局公开，应复用“显式可见性 + 引用解析 + 权限码”的模型，不直接放宽所有权查询。
+
+#### 资产发布授权与来源分段
+
+筛选、评分、买卖方案收窄公开范围或删除时固定方案引用，确认后复核可见性和可编辑状态。历史回测按发起时的记录引用回写，切换记录后不清空新选择。
+
+- **发布授权**：8 个 `*:publish-tenant` / `*:publish-public` 发布码属于 normal / tenant_admin 的默认业务授权（`backend/auth/constants.py`）；存量库通过 marker `migration.asset_publish_open_v2` 一次性补齐，并在同一事务内递增受影响用户的 `perm_ver`，使其重新登录。可见性接口仍为 owner-only，发布权限不能用于修改他人资产。回滚走确定性基线恢复 + tombstone（见 [正式回滚函数](../../backend/storage/pg_ddl.py) 和[应急回滚模板](../development-process/asset-ownership-refactor/rollback-asset-publish-open.sql)），不保留迁移后经角色页的人工增删。
+- **来源分段取数**：各资产下拉固定 `source=mine`（纯 owner，排除平台槽全部预设）；搜索抽屉按 `preset / tenant / public` 三来源互斥浏览——`preset` 严格 `is_preset AND visibility=public AND 平台槽 PUBLIC_BOARD_OWNER`（只读、永不泄露 private），`tenant / public` 排除自己且 `public` 强制补集排除平台槽公开预设。取数在 `visible_sql` 之上叠加来源条件，全程归属键 + opaque ref，owner 脱敏不回显真实 user_id。
+- **收回逃生口**：已发布资产的 owner 即使后来失去 publish 权限，仍可凭 view 基线把自己的资产收回为 private；发布到 tenant/public 继续要求对应 publish 权限。前端已发布标签保留收回入口，后端 `require_visibility_perm` 对 private 目标按 view 资源码守卫。
+- 平台预设的归属和初始化以 `pg_ddl.PUBLIC_BOARD_OWNER`、`services/asset_visibility.py::publish_platform_presets` 及当前 PG 资产表为准，不从开发阶段材料推导线上归属或迁移完成状态。
+
+## 旧版用户资产的一次性迁移
+
+本节维护 `backend/services/migrate_rbac.py::migrate_rbac` 的操作条件，不适用于已有线上 PG 资产的日常同步。命令入口为 `backend/cli.py::cmd_migrate_rbac`；任务/日志/调度运行态另走 [任务运行态迁移](task-runtime.md#一次性升级与受控回滚)，不得用用户资产迁移替代它。
+
+迁移从 DuckDB 旧资产表读取方案、分组、回测、训练等数据，按 `_ASSET_TABLES` 和 `_transform` 补齐归属后写入 PG；默认归属为 `default/admin`，旧布局用户 `local` 映射为 admin，其他布局用户身份按转换规则保留。行情事实不迁移、不修改；平台 `app_config` 仅补缺，不覆盖已有配置。具体表集合以 PG DDL 与迁移器为准。
+
+这是有前置条件的维护参考，不代表对具体目标库已经完成运行验证：
+
+1. 确认目标连接、DuckDB 源文件和旧库升级场景，检查任务并安全停服，备份两库。PG 已有需要保留的新资产时不得重跑；`--apply` 会先删除目标资产表中 `default` 租户行再重载，并非只补缺失数据。
+2. 准备 CLI 所需环境后，在仓库根目录预演：
+
+   ```bash
+   python -m backend.cli migrate-rbac
+   ```
+
+   默认预演不复制或删除用户资产行，但实现会调用 `init_pg_db()` 初始化 schema/seed，因此不能当成完全只读探活。报告应无映射、主键或孤儿问题，退出码为 0；有问题时先处理目标和源数据，不能直接跳到 apply。
+3. 确认备份、归属映射及预演报告后执行：
+
+   ```bash
+   python -m backend.cli migrate-rbac --apply
+   ```
+
+   成功须退出码 0，并核对源与目标行数、字段映射、归属非空及外键关系；`app_config` 是补缺合并，不能要求其总行数等于源。资产按表删除和载入，不是全库单一事务；失败后保持停服并核对受影响表，不将部分完成当作成功。`--recreate` 会 DROP/重建资产表，仅能作为已单独确认的旧主键升级处理，不能加入通用迁移步骤。
+4. 验证通过后恢复原服务方式，检查健康、登录和授权范围内资产。若原本停止则保持停止。
+
+该入口没有自动反向迁移命令。需要恢复时协调同一版本代码、PG 备份和保留的 DuckDB 源；PG 已产生新业务数据后，不能用重跑 `--apply`、清空 default 租户或只回退代码代替数据恢复。
+
+## 业务架构
+
+```mermaid
+flowchart LR
+  A["登录 / 注册 / 刷新"] --> B["AuthService"]
+  B --> C["JWT\nuser_id / tenant_id / perm_ver"]
+  C --> D["AuthMiddleware"]
+  D --> E["AuthContext"]
+  E --> F["业务 API\nrequire_perm / require_system"]
+  E --> G["资产仓库\n自动注入 tenant_id + owner_user_id"]
+  H["sys_role / sys_menu / sys_resource"] --> I["perm_resolver"]
+  I --> B
+  I --> J["/api/auth/me\n菜单树 + 功能码"]
+  J --> K["SideMenu / Router Guard / v-permission"]
+```
+
+系统管理模块提供四个页面：
+
+| 页面 | 路由 | 主要 API | 后端边界 |
+|------|------|----------|----------|
+| 用户管理 | `/system/users` | `/api/users`、`/api/roles/assignable` | `user:*` 功能码控制列表、创建、编辑、停启、重置密码、删除；system 可跨租户，租户管理员只管本租户 |
+| 角色管理 | `/system/roles` | `/api/roles`、`/api/roles/{id}/perms` | system-only；维护角色基础信息、菜单授权和功能点授权 |
+| 菜单与功能点 | `/system/menus` | `/api/menus`、`/api/resources` | system-only；维护导航树、菜单可见性、功能码、API 方法与路径元数据 |
+| 租户管理 | `/system/tenants` | `/api/tenants` | system-only；维护租户名称、状态和管理员关系；停用租户会让租户内用户会话失效 |
+
+`/system/*` 是系统管理域。评分规则和买卖指标属于业务可授权配置；技术指标、系统设置、角色、菜单/功能点、租户和全局布局配置保持 system-only；用户管理可授权给租户管理员，但服务层仍按租户范围收口。
+
+## 业务流程
+
+### 登录与加载授权
+
+1. 用户登录或注册，`AuthService` 校验账号、密码、租户状态和账号状态。
+2. 后端签发 access / refresh token，token 携带当前 `perm_ver`。
+3. 前端调用 `/api/auth/me`，后端按 PG 权威权限解析角色、菜单和功能码。
+4. 前端写入 auth store，侧栏、路由守卫和按钮权限统一消费这份结果。
+
+### 访问受控接口
+
+1. 请求进入 `AuthMiddleware`，白名单外必须携带有效 access token。
+2. 后端校验签名、过期、黑名单、账号状态、租户状态和 PG 当前 `perm_ver`。
+3. 通过后注入 `AuthContext`。
+4. 路由依赖执行 `require_perm` 或 system 守卫。
+5. 服务和仓库从上下文读取租户与用户归属，完成业务读写。
+
+### 权限或状态变更
+
+1. 服务层在写入前计算受影响用户集合。
+2. 在同一 PG 事务中写业务变更并自增受影响用户 `perm_ver`。
+3. 提交后尽力清理 Redis 权限缓存。
+4. 受影响用户旧 token 在下一次请求时失效，重新登录后加载新权限。
+
+### 认证与权限缓存
+
+认证域通过 `backend/auth/session_store.py` 保存 token 黑名单、权限缓存、验证码和限流状态，权限解析由 `perm_resolver.py` 与 `services/auth_service.py` 编排。`auth:perms:{user_id}` 保存解析结果，登录回填 TTL 为 `access_ttl_min × 60`；权限与状态的权威仍在 PG。
+
+授权或用户/租户状态变更必须在 PG 同事务更新 `perm_ver`，提交后尽力清理 Redis；旧 token 下一次请求失效，不能依靠缓存 TTL 才撤销权限。认证关键 Redis 操作失败时拒绝请求，不能按匿名或空权限继续执行。
+
+这只是认证域的缓存契约。来源共享额度、分时归档读取、指标进程缓存和业务快照由 [系统架构](system-architecture.md#缓存与物化结果) 指向各自正文，不在权限文档定义全系统缓存用途。
+
+### 系统管理对象操作闭环
+
+#### 用户
+
+用户和角色验收按[测试账号](../testing/test-users.md)区分系统管理员、租户管理员和普通用户。重置密码用用户列表返回的 `min_password_len` 校验长度，并检查字母、数字和两次输入一致性。服务端以 `check_strength` 为准。编辑和独立启停入口共用状态限制，确认启停、解锁或删除后须复核对象、权限与状态。
+| 操作 | 入口与守卫 | 服务层规则 | 联动 |
+|------|------------|------------|------|
+| 查询 | `GET /api/users`，`require_perm("user:list")` | system 可全局查询并按租户过滤；非 system 固定本租户；软删用户不出现在列表 | 无写联动 |
+| 新增 | `POST /api/users`，`require_perm("user:create")` | system 可指定未软删且 active 的租户；非 system 固定本租户；账号和邮箱唯一口径包含软删行；角色必须来自当前调用者可分配集合 | 写 `sys_user` 与 `sys_user_role` |
+| 更新 | `PUT /api/users/{id}`，`require_perm("user:update")` | 目标必须在可管理域内；不能变更自己的状态或移除自己的 system 角色；角色必须可分配；用户归属租户不可改 | 更新资料、状态和角色关系，并在同一事务自增目标用户 `perm_ver` |
+| 禁用 / 锁定 / 启用 / 解锁 | `POST /api/users/{id}/status`，`require_perm("user:disable")` | 目标必须在可管理域内；不能变更自己的账号状态；最后一个租户管理员不做特殊保护 | 状态写入与目标用户 `perm_ver` 自增同事务；禁用/锁定时把该用户非 private 的评分、筛选、买卖方案和回测记录下线为 private，回测引用列恢复为裸 id |
+| 删除 | `DELETE /api/users/{id}`，`require_perm("user:delete")` | 目标必须在可管理域内；不能删除自己；system 可删除任意租户的其他用户；最后一个租户管理员不做特殊保护 | 逻辑删除 `sys_user.deleted_at`、清空 `sys_user_role`；该用户 token 因 `deleted_at` 实时拒绝；该用户非 private 资产下线为 private |
+| 重置密码 | `POST /api/users/{id}/reset-password`，`require_perm("user:reset-password")` | 目标必须在可管理域内；新密码按强度校验 | [用户管理服务](../../backend/services/user_admin_service.py)在同一 PG 事务写密码哈希并递增 `perm_ver`，提交后清缓存，旧令牌下次请求失效。记录重置审计 |
+
+#### 角色
+
+切换角色须隔离授权状态。全选、清空只计算授权加载成功后的可编辑叶子，排除系统锁定和基线锁定项。还原成功才替换权限草稿与基线，失败保留草稿供重试。仅在确认关联用户数为零后允许删除自定义角色。
+| 操作 | 入口与守卫 | 服务层规则 | 联动 |
+|------|------------|------------|------|
+| 查询 | `GET /api/roles`，`require_system`；`GET /api/roles/assignable`，`require_perm("user:list")` | 角色管理页 system-only；用户页角色下拉按调用者分流，system 可取全部角色，租户管理员只取 `tenant_assignable=true` 的非 system 角色 | 无写联动 |
+| 新增 | `POST /api/roles`，`require_system` | 只能创建 custom 角色；新角色 ID 为 32 位小写无连字符 UUIDv4；角色码由平台必填，不根据名称自动生成，统一转小写，须符合稳定编码格式且不能撞内置或现有角色；默认不向租户开放，也可在创建时显式开启 | 写 `sys_role`；存量角色 ID 不迁移 |
+| 更新 | `PUT /api/roles/{id}`，`require_system` | system 超管锁定角色不可改；可改名称、描述和 `tenant_assignable`，不改 code/kind；system 始终不可下放 | 写 `sys_role`；关闭下放不撤销存量用户角色 |
+| 授权 | `PUT /api/roles/{id}/perms`，`require_system` | 锁定角色不可授权；菜单和功能点 id 必须存在；system-only 功能点不能授给非 system 角色；登录基线资源不持久化到角色授权 | 替换 `sys_role_menu` 和 `sys_role_resource`，并与该角色成员 `perm_ver` 自增同事务 |
+| 删除 | `DELETE /api/roles/{id}`，`require_system` | 内置角色不可删；仍有用户成员时不可删 | 删除 `sys_role`；`sys_role_menu` / `sys_role_resource` 由 FK cascade 清理；因无成员才允许删除，不需要踢用户 |
+
+#### 租户
+
+确认启停或删除后重新核对目标、权限和状态，由后端复核成员数及默认租户保护。停用后登录、刷新和已有令牌的下一次鉴权均拒绝。
+| 操作 | 入口与守卫 | 服务层规则 | 联动 |
+|------|------------|------------|------|
+| 查询 | `GET /api/tenants`，`require_system` | 只返回未软删租户；`user_count` 只统计未软删用户 | 无写联动 |
+| 新增 | `POST /api/tenants`，`require_system` | ID 使用后端生成的 32 位小写无连字符 UUIDv4，与用户 ID 同口径且不从名称派生；名称全局唯一；创建时可选择 active 或 disabled | 写 `sys_tenant`；存量租户 ID 不迁移 |
+| 更新 | `PUT /api/tenants/{id}`，`require_system` | 名称全局唯一；`admin_user_id` 必须指向该租户内未软删用户 | 写租户名称和管理员关系 |
+| 停用 / 启用 | `POST /api/tenants/{id}/status`，`require_system` | `default` 租户不可停用；状态只能是 active/disabled | 停用时租户状态写入、租户内用户 `perm_ver` 自增和整租户非 private 资产下线同事务；启用只恢复租户状态，不自动重新公开资产 |
+| 删除 | `DELETE /api/tenants/{id}`，`require_system` | `default` 租户不可删；未软删用户数必须为 0；不要求先停用 | 逻辑删除 `sys_tenant.deleted_at`；整租户非 private 资产下线为 private；后续登录、刷新和请求鉴权把软删租户视为不存在 |
+
+#### 菜单与功能点
+
+菜单控制导航，功能点控制操作授权，两者全平台共享。`sys_menu` 和 `sys_resource` 同时是运行时事实源，由系统管理员通过菜单与功能点页面/API 维护，服务层负责唯一性、防成环、权限版本失效和 before/after 审计。初始化、普通升级和特殊覆盖迁移统一遵守 [数据库基础数据策略](database-lifecycle.md#机制初始化数据范围与覆盖策略)，代码默认值不持续覆盖运行时配置。
+
+测试不得把真实内置菜单当夹具。状态机测试使用随机菜单、功能点和 marker 命名空间；其他平台级写测试也应使用临时身份并精确清理。若无法隔离，必须改用独立测试数据库，禁止在共享开发库中先删除真实配置、测试后再按代码默认值重建。
+| 操作 | 入口与守卫 | 服务层规则 | 联动 |
+|------|------------|------------|------|
+| 菜单查询 | `GET /api/menus`，`require_system` | 返回整棵平台菜单树，角色页和菜单页共用 | 无写联动 |
+| 菜单新增 | `POST /api/menus`，`require_system` | `id` 由后端生成 UUID；菜单编码由平台必填，不根据标题自动生成，统一转小写、全局唯一且创建后不可改；`route_path` 只承载叶子路由；`type` 为 group/leaf；`visible` 为 login/system；parent 必须存在 | 写 `sys_menu`；新节点尚无授权引用，不失效用户；存量内置菜单继续兼容历史 `id=code/route` |
+| 菜单更新 | `PUT /api/menus/{id}`，`require_system` | 标题必填；route 唯一；移动时目标父不能是自身或子孙 | 可见性变化或移动节点时，先计算引用该菜单及子树的用户，再与菜单写入和 `perm_ver` 自增同事务；纯标题、图标、route 展示修改不失效 |
+| 菜单排序 / 移动 | `POST /api/menus/reorder`，`require_system` | 每个节点必须存在；parent 变化同样做防成环校验 | 纯排序不失效；移动节点会按被移动子树计算受影响用户并自增 `perm_ver` |
+| 菜单删除 | `DELETE /api/menus/{id}`，`require_system` | 内置菜单不可删；有子节点不可删；菜单下还有功能点不可删 | 删除前计算引用该菜单及子树的用户；删除 `sys_menu`，`sys_role_menu` 级联清理，并与 `perm_ver` 自增同事务 |
+| 功能点查询 | `GET /api/resources`，`require_system` | 可按 `menu_id` 过滤；角色授权树和功能点子表共用 | 无写联动 |
+| 功能点新增 | `POST /api/resources`，`require_system` | code 全局唯一且不可复用；menu 必须存在；type 为 button/api | 写 `sys_resource`；新功能点尚无授权引用，不失效用户 |
+| 功能点更新 | `PUT /api/resources/{id}`，`require_system` | 内置功能点 code 不可改；code 变化不能撞现有功能点；menu 必须存在 | code 变化会先计算引用用户与 system 用户，再与功能点写入和 `perm_ver` 自增同事务；改名称、类型、API 元数据或移动菜单不失效 |
+| 功能点删除 | `DELETE /api/resources/{id}`，`require_system` | 内置功能点不可删 | 删除前计算引用用户与 system 用户；删除 `sys_resource`，`sys_role_resource` 级联清理，并与 `perm_ver` 自增同事务 |
+
+菜单管理页的排序通过 `AppReorderTree` 提交移动意图，指针与同级键盘排序共用 `onMenuReorder`。保存期间锁定重复排序与属性操作；有未保存菜单属性或正在编辑功能点时先保存/还原编辑。请求仅更新顺序或归属发生变化的兄弟组，其他节点原排序值不重置。成功后重载菜单并以 `auth.fetchMe({ background: true })` 刷新 `/me` 导航，已就绪时不进入 loading 拆卸工作区，鉴权刷新失败仍进入 error；排序失败恢复服务端顺序；选中节点与展开状态保留。键盘边界以 `DESIGN.md`「键盘能力与适用边界」为准。
+
+### 新增受控功能
+
+新增 API 先确定谁能执行，再按[路由扫描测试](../../backend/tests/test_stage4_resource_codes.py)核对路径和守卫。所有新增端点都纳入扫描。通过身份检查不等于满足精确资源码要求。
+
+- `test_no_unguarded_api_route` 核对非公开端点是否有守卫。`test_stage4_business_routes_have_precise_code` 另对业务与数据路径强制检查精确资源码，包括 `/api/data` 下的系统专属接口。前缀范围和平台管理边界以测试中的 `_STAGE4_PREFIXES`、`_MANAGE_PREFIXES` 为准。
+- 动态范围接口按请求内容分流授权。仅 `_DYNAMIC_SCOPE_ROUTES` 已登记的路径适用扫描例外，仍须在接口内执行权限检查，见 [layout/reset](../../backend/api/layout.py)。
+
+| 变更场景 | 守卫与授权 | 正式 seed 与旧库升级 |
+| --- | --- | --- |
+| 复用已有业务功能点 | 核对动作和授权范围，端点用 `require_perm(code)`，按钮使用同一码 | 核对现有 seed 与守卫，不重复插入或补授。示例见[交易纪律记账权限](../architecture/trade-discipline.md#菜单授权与回滚) |
+| 新增可授权功能点 | 定义唯一资源码、所属菜单及默认角色策略，端点挂 `require_perm(code)` | 同步 `_SEED_RESOURCES` 和涉及的菜单 seed。明确旧库是否补授及其权限版本更新策略 |
+| 必须标注资源码的系统专属功能 | 使用 `require_system_perm(code)`，单独使用 `require_system()` 无法通过精确码扫描 | 按资源码是否已有，分别复用登记或新增 seed |
+| 仅需校验系统身份的平台管理功能 | 在允许身份守卫且无需资源码的路径使用 `require_system()`，例如[租户管理](../../backend/api/tenants.py) | 不为单纯身份检查新增资源 |
+| 覆盖既有菜单、功能点或授权 | 不得把新增接口视为覆盖授权 | 遵守[初始化数据策略](database-lifecycle.md#机制初始化数据范围与覆盖策略)，专项迁移保留确认、审计与回退依据 |
+
+权限数据变化遵循[数据库接入与验收](database-lifecycle.md#接入扩展与变更影响)。需要额外授权或人工回滚时，先核对[独立 SQL 的使用条件](database-lifecycle.md#独立-sql-的使用条件)。新增用户资产从请求上下文取 `tenant_id + owner_user_id`，贯穿表结构和查询。
+
+同一 visibility 路由同时承载“收回/租户公开/全体公开”时，路由依赖使用 `require_visibility_perm(view, publish-tenant, publish-public)`：运行时先对请求体 `visibility` 做统一 `strip/lower` 规范化，再按规范化后的值写入实际 `request.state.resource_code`，函数体继续做 owner-only 与 publish 权限校验；API body 与仓库落库也使用同一规范化 helper，非法值在请求校验阶段拒绝。路由元数据暴露三类资源码，供扫描测试和 API 横切审计追踪，不把发布请求误记为普通 view。
+
+### 新页面接入菜单和权限
+
+新增页面不会因为新增一个 Vue 文件就自动进入系统。当前是“代码登记 + 启动 seed + 角色授权”的可控接入模型：
+
+| 环节 | 怎么维护 | 是否自动 |
+|------|----------|----------|
+| 前端路由 | 在 `frontend/src/router/index.ts` 增加静态路由，页面组件按[设计规范](../../DESIGN.md)和[页面实施流程](../configurable-layout-system/page-template.md#1-实施流程)完成页面登记与布局验收 | 不自动 |
+| 菜单节点 | 内置页面在 `backend/storage/pg_ddl.py` 的 `_SEED_MENU_TREE` 登记；运行期自定义菜单可在「系统管理 → 菜单与功能」维护 | 仅缺失时由 seed 插入，存量配置不覆盖 |
+| 功能点 | 内置 API / 按钮权限在 `_SEED_RESOURCES` 登记，资源码全局唯一并绑定菜单 | 仅缺失时由 seed 插入，存量配置不覆盖 |
+| 接口守卫 | 按[新增受控功能](#新增受控功能)区分业务授权、系统身份和组合权限 | 不自动 |
+| 按钮权限 | 前端按钮、危险操作、导入导出等动作使用 `v-permission="'xxx:action'"` | 不自动 |
+| 默认授权 | system 角色每次 seed 自动补齐全量；normal / tenant_admin 不覆盖已配置授权，需要角色页授权或显式一次性回填 | system 自动，业务角色需决策 |
+| 用户资产 | 新表和查询必须带 `tenant_id + owner_user_id`，服务层从上下文取归属 | 不自动 |
+
+默认授权决策按页面性质处理：
+
+- **system-only 页面**：菜单 `visible=system`，接口挂 system 守卫，只让 system 角色自动拥有。
+- **普通业务页面**：菜单 `visible=login`，资源码加入业务授权集合；新库会随 seed 拿到默认授权，已有库要通过角色页或一次性回填给既有角色补授权。
+- **需要确定性撤回的普通业务页面**：使用独立迁移标记管理初始授权与撤回时，通用 seed 循环必须跳过对应菜单和资源，防止重启恢复已撤回的授权。参见[交易纪律授权与回滚](../architecture/trade-discipline.md#菜单授权与回滚)。
+- **跨阶段页面发布门控**：后端菜单/资源/API 先行、正式前端尚未闭环时，菜单码必须进入 `STAGED_FRONTEND_MENU_CODES`，使 `/me` 对包括 system 在内的所有角色隐藏入口。只有前端静态路由、页面、pageRegistry、DESIGN marker 和路由解析测试同批就绪后才能移除；授权不等于可导航发布。
+- **租户管理员页面**：上级菜单不能是 system-only；资源码只授给 tenant_admin 或指定自定义角色，服务层仍按本租户收口。
+- **临时或租户自定义菜单**：可以走菜单与功能点管理页维护，但它只控制已有前端路由和已有后端 API 的可见与授权，不生成代码。
+
+上线前对照上表核实叶子菜单路径与静态路由一致，目标角色能看到入口且只能执行获授权的动作。按[总维护清单](../testing/guide.md#总维护清单)验证前端构建、路由守卫、资源码扫描及菜单和资源 seed。
+
+## 风险事项
+
+| 等级 | 风险点 | 影响 | 建议 |
+|------|--------|------|------|
+| <span style="color:#f59e0b">●</span> 中 | 邮件真实发信默认关闭、依赖部署侧环境变量 | 漏配 `AI_STOCKS_SMTP_*` 时开关虽开但只写日志、用户收不到验证码 | 真实 SMTP 已就绪（先存后发、失败按值 CAS 回滚、双维度限流、已注册邮箱不真发）；上线用环境变量开启，系统设置页只读徽标（`mail_status.mode`）可见就绪度 |
+| <span style="color:#dc2626">●</span> 高 | 前端权限只提供体验收口 | 如果后端漏挂依赖，隐藏菜单或按钮不能阻止接口被调用 | 新增 API 必须挂后端守卫，并保留路由扫描测试 |
+| <span style="color:#f59e0b">●</span> 中 | 公开资产范围仍限评分/筛选/买卖/回测 | 自选股分组、盘感训练记录、布局配置等资产仍不能跨用户共享 | 这些类型若要开放共享，需按现有显式可见性模型单独设计和排期 |
+| <span style="color:#f59e0b">●</span> 中 | PG 和 Redis 是鉴权关键依赖 | 依赖不可用时登录态接口会拒绝，影响全站访问 | 部署前做好健康检查、备份和监控；本地开发先启动 PG/Redis |
+| <span style="color:#16a34a">●</span> 低 | 菜单和资源是平台级全局配置 | 多租户无法自定义各自导航结构 | 当前 SaaS 形态优先保证统一安全语义；租户个性化应另设配置层 |

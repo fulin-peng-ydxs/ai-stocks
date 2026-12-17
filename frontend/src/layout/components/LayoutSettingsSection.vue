@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 布局自定义表单（M3）：由 PageLayout.editable 白名单**自动**渲染控件，
+ * 布局自定义表单：由 PageLayout.editable 白名单**自动**渲染控件，
  * 每个旋钮按 type 选控件（enum→分段器 / bool→开关 / int·number→数字输入）。
  * 取值/写值经 useLayoutConfig 的 valueOf/set（set 内含取值域守门）。复用既有设置面板组件，风格统一。
  */

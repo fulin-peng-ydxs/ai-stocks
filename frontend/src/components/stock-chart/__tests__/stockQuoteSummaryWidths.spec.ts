@@ -64,6 +64,23 @@ describe('可视窗口行情摘要容量', () => {
     wrapper.unmount()
   })
 
+  it('外层摘要按字段绑定窗口宽度，详情保留每列四项', async () => {
+    const short = buildKlineBarQuoteSummary(bar(9))
+    const long = buildKlineBarQuoteSummary(bar(12345))
+    const widths = stockQuoteSummaryWidths([short, long], 'metric')
+    const wrapper = mount(StockQuoteSummary, { props: { summary: short, widths, adaptive: true } })
+    const values = () => wrapper.findAll('.stock-quote-summary__metric dd')
+      .map((item) => (item.element as HTMLElement).style.width)
+    expect(values()).toEqual(widths.columns.map((column) => column.value))
+    const before = values()
+    await wrapper.setProps({ summary: long })
+    expect(values()).toEqual(before)
+    await wrapper.setProps({ adaptive: false, widths: stockQuoteSummaryWidths([short, long]) })
+    expect(wrapper.findAll('.stock-quote-summary__column')
+      .map((column) => column.findAll('dd').length)).toEqual([4, 4])
+    wrapper.unmount()
+  })
+
   it('数值只预留一个字符，不叠加其他字段的中文单位宽度', () => {
     const summary = buildKlineBarQuoteSummary(bar(10))
     summary.metrics = [

@@ -1,6 +1,6 @@
 """多租户 RBAC 阶段三 · T10：/me 填充 + 权限消费（按角色授权 ∩ 可见性双过滤的菜单树 + 功能码）。
 
-覆盖 §6.10：system 全菜单（含系统专属分支）/ tenant_admin 过滤后菜单（业务 + 用户管理，无数据管理/
+覆盖：system 全菜单（含系统专属分支）/ tenant_admin 过滤后菜单（业务 + 用户管理，无数据管理/
 角色·租户管理）/ normal 仅业务菜单（无系统分组）/ 空分组剪除 / permissions 功能码准确 / MenuNode 形状。
 
 真实 PG + Redis。直接调 AuthService().me()（不经 token/中间件）。临时租户/用户清理。

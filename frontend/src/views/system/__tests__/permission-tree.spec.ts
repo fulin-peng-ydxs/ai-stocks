@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 阶段四 T9：角色权限树 PermissionTree 的 baseline_locked 行为（勾选 + 置灰 + 不可反选 + 基线标签）。
-// baseline 共享读码在角色页对所有角色**恒勾选、置灰不可反选**（与 sysLocked 相反语义：sysLocked=off 置灰、
+// 登录基线资源在角色页对所有角色**恒勾选、置灰不可反选**（与 sysLocked 相反语义：sysLocked=off 置灰、
 // baselineLocked=on 置灰）。此处直接 mount 展示组件、构造含三类功能点的叶子菜单节点，断言渲染态。
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -98,6 +98,7 @@ describe('PermissionTree baseline_locked（stage4 T9）', () => {
     const region = w.get('.pt-resource-list')
 
     expect(trigger.attributes('aria-label')).toBe('每日榜单功能权限 1/3')
+    expect(trigger.classes()).not.toContain('el-button--small')
     expect(trigger.attributes('aria-expanded')).toBe('true')
     expect(trigger.attributes('aria-controls')).toBe(region.attributes('id'))
     expect(region.attributes('role')).toBe('region')

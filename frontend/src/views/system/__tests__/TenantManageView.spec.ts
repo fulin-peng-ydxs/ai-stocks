@@ -151,6 +151,18 @@ afterEach(() => {
 })
 
 describe('TenantManageView 状态字典复用', () => {
+  it('有成员的租户禁止直接删除，启用请求去重', async () => {
+    const wrapper = await mountView()
+    const vm = wrapper.vm as any
+    const row = vm.list[0]
+    row.user_count = 1
+    await vm.removeTenant(row)
+    expect(tenantApi.deleteTenant).not.toHaveBeenCalled()
+    await Promise.all([vm.changeStatus(row, 'enable'), vm.changeStatus(row, 'enable')])
+    expect(tenantApi.setTenantStatus).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('重置筛选恢复页面默认值且只重新查询一次', async () => {
     const wrapper = await mountView()
     const reset = wrapper.findAll('button').find((button) => button.text() === '重置筛选')!

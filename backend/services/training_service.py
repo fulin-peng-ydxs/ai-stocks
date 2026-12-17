@@ -1,4 +1,4 @@
-"""盘感训练服务（agent-works/market-sense-training/）。
+"""盘感训练服务（agent-works/architecture/market-sense-training.md）。
 
 手动交易训练：盲测 + 逐日揭示 + 真实撮合（买 T+0 / 卖 T+1）。
 - 一局 session = N 个回合 round；每回合 = 一只随机股 + 区间内随机起点 + 连续 window_days 个交易日窗口。

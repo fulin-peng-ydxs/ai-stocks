@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, provide, reactive, ref, type Component } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -675,7 +675,13 @@ describe('代表性页面四态回归', () => {
     expect(wrapper.text()).not.toContain(st_status_error)
     const error = vi.spyOn(ElMessage, 'error')
     // 已有榜单结果时，导出请求也可能遇到 ST 批次重新发布。
-    ;(wrapper.vm as any).total = 1
+    const calls = vi.mocked(boardApi.runBoardProfile).mock.calls.length
+    await (wrapper.vm as any).exportCsv()
+    expect(boardApi.runBoardProfile).toHaveBeenCalledTimes(calls)
+    vi.mocked(boardApi.runBoardProfile).mockResolvedValueOnce({
+      run_date: '2024-12-31', top: 50, count: 1, list: [{ code: '000001' }],
+    } as any)
+    await (wrapper.vm as any).loadBoard(false)
     await (wrapper.vm as any).exportCsv()
     expect(boardApi.runBoardProfile).toHaveBeenLastCalledWith(expect.objectContaining({ export_all: true }), { skipGlobalError: true })
     expect(error).toHaveBeenCalledWith('ST 状态刷新尚未完整发布，请等待完成后重试')
@@ -808,6 +814,26 @@ describe('代表性页面四态回归', () => {
     expect((wrapper.vm as unknown as { rows: unknown[] }).rows).toEqual([])
   })
 
+  it('调度执行确认期间阻止重复操作，目标被刷新则不提交，失败后可以重试', async () => {
+    const wrapper = await mountView(ScheduleView)
+    const vm = wrapper.vm as any
+    vm.jobs = [{ id: 'test', name: '测试任务', task_type: 'verify', params: {}, enabled: false }]
+    const row = vm.jobs[0]
+    const dialog = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    try {
+      const pending = vm.runNow(row)
+      const toggle = vm.toggleEnabled(row)
+      vm.jobs = [{ ...row }]
+      await Promise.all([pending, toggle])
+      expect(dataApi.setScheduleEnabled).not.toHaveBeenCalled()
+      expect(dataApi.runSchedule).not.toHaveBeenCalled()
+      vi.mocked(dataApi.runSchedule).mockRejectedValueOnce(new Error('busy'))
+      await vm.runNow(vm.jobs[0])
+      expect(vm.jobBlocked(vm.jobs[0])).toBe(false)
+      expect(dataApi.runSchedule).toHaveBeenCalledTimes(1)
+    } finally { dialog.mockRestore(); wrapper.unmount() }
+  })
+
   it('调度上游多选回填、跨搜索保留选值并提交完整数组', async () => {
     const parents = [
       { id: 'parent-a', name: '个股采集', enabled: true },
@@ -815,12 +841,13 @@ describe('代表性页面四态回归', () => {
     ]
     const wrapper = await mountView(ScheduleView)
     const vm = wrapper.vm as any
-    vm.openEdit({
+    vm.jobs = [{
       id: 'shared-child', name: '共享质检', task_type: 'verify', params: {}, freq_type: null,
       freq_config: {}, trigger_mode: 'dependency', dependency_job_ids: parents.map(p => p.id),
       dependency_jobs: parents, dependency_job_id: 'parent-a', enabled: true,
       trading_day_only: false,
-    })
+    }]
+    vm.openEdit(vm.jobs[0])
     await flushPromises()
     expect(vm.form.dependency_job_ids).toEqual(['parent-a', 'parent-b'])
     expect(vm.dependencyOptions).toEqual(parents)
@@ -853,11 +880,12 @@ describe('代表性页面四态回归', () => {
     vi.mocked(dataApi.listScheduleOptions).mockReturnValueOnce(
       new Promise<any>((resolve) => { resolveOld = resolve }),
     )
-    vm.openEdit({
+    vm.jobs = [{
       id: 'old-child', name: '旧配置', task_type: 'verify', params: {}, freq_type: null,
       freq_config: {}, trigger_mode: 'dependency', dependency_job_id: 'legacy-parent',
       dependency_job_name: '旧上游', enabled: true, trading_day_only: false,
-    })
+    }]
+    vm.openEdit(vm.jobs[0])
     expect(vm.form.dependency_job_ids).toEqual(['legacy-parent'])
     vm.openCreate()
     resolveOld({ list: [{ id: 'stale-parent', name: '迟到候选', enabled: true }] })
@@ -965,14 +993,22 @@ describe('代表性页面四态回归', () => {
     const wrapper = await mountView(OverviewView, {}, { PageSegmented: false })
     const vm = wrapper.vm as any
     const pane = wrapper.get('[data-testid="overview-panorama"]')
-    expect(pane.findAll('article')).toHaveLength(6)
+    expect(pane.findAll('.domain-choice')).toHaveLength(6)
     expect(pane.get('[data-testid="overview-domain-market"]').text()).toContain('2 张表')
+    expect(pane.findAll('.table-cell')).toHaveLength(4)
+    expect(pane.findAll('.table-cell.flagged')).toHaveLength(1)
+    expect(pane.get('[data-testid="overview-choice-basic"]').text()).toContain('指标异常')
+    await pane.get('[data-testid="overview-choice-system"]').trigger('click')
     expect(pane.get('[data-testid="overview-domain-system"]').text()).toContain('任务与调度1张表')
     await pane.get('[data-testid="overview-attention-true"]').trigger('click')
-    expect(pane.findAll('article')).toHaveLength(2)
+    expect(pane.findAll('.domain-choice')).toHaveLength(2)
+    expect(pane.get('[data-testid="overview-choice-market"]').attributes('aria-pressed')).toBe('true')
+    await pane.get('[data-testid="overview-choice-basic"]').trigger('click')
     expect(pane.text()).toContain('刷新失败，尚未发布')
+    await pane.get('[data-testid="overview-choice-market"]').trigger('click')
     const market = pane.get('[data-testid="overview-domain-market"]')
     expect(market.text()).toContain('1 张异常表')
+    expect(market.get('.domain-alert').attributes('data-navigation')).toBe('local')
     await market.get('.domain-alert').trigger('click')
     expect(vm.displayedAssets.map((row: any) => row.key)).toEqual(['b'])
     const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
@@ -987,21 +1023,30 @@ describe('代表性页面四态回归', () => {
     vm.locateWorkspace('stocks')
     await flushPromises()
     expect(wrapper.get('#pane-stocks').text()).toContain('日线四层质量')
-    await wrapper.get('[aria-label="收起日线四层质量"]').trigger('click')
+    const collapse = wrapper.get('[aria-label="收起日线四层质量"]')
+    expect(collapse.classes()).not.toContain('el-button--small')
+    expect(collapse.attributes('aria-expanded')).toBe('true')
+    await collapse.trigger('click')
+    expect(wrapper.get('[aria-label="展开日线四层质量"]').attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('.quality-layer-grid').exists()).toBe(false)
     expect(wrapper.find('[data-testid="overview-stock-table"]').exists()).toBe(true)
     await market.findAll('button').find(button => button.text().includes('查看资产'))!.trigger('click')
     expect(vm.activeWorkspaceTab).toBe('assets')
     expect(vm.displayedAssets.map((row: any) => row.key)).toEqual(['b', 'c'])
-    await wrapper.get('[data-testid="overview-clear-domain"]').trigger('click')
+    const clear = wrapper.get('[data-testid="overview-clear-domain"]')
+    expect(clear.attributes('data-button-kind')).toBeUndefined()
+    await clear.trigger('click')
     expect(vm.displayedAssets).toHaveLength(4)
     expect(vm.attentionOnly).toBe(true)
     await pane.get('[data-testid="overview-attention-false"]').trigger('click')
-    expect(pane.findAll('article')).toHaveLength(6)
+    expect(pane.findAll('.domain-choice')).toHaveLength(6)
+    vm.settings.defaultDomain = 'board'
+    await wrapper.vm.$nextTick()
+    expect(pane.get('[data-testid="overview-choice-market"]').attributes('aria-pressed')).toBe('true')
     vm.settings.visibleDomains = ['user']
     vm.settings.defaultAttentionOnly = true
     await wrapper.vm.$nextTick()
-    expect(pane.findAll('article')).toHaveLength(1)
+    expect(pane.findAll('.domain-choice')).toHaveLength(1)
     expect(pane.text()).toContain('用户业务数据')
     expect(vm.attentionOnly).toBe(false)
     vm.settings.visibleDomains = []
@@ -1603,6 +1648,7 @@ describe('代表性页面四态回归', () => {
       latest: '2026-10-16', stale: !confirmed, state: confirmed ? '缺失已人工确认' : '滞后',
     })
     expect(wrapper.get('#pane-board').text()).toContain('暂无待处理的板块问题')
+    await wrapper.get('[data-testid="overview-choice-board"]').trigger('click')
     const summary = wrapper.get('[data-testid="overview-domain-board"]')
     expect(summary.text()).toContain('0.00%')
     if (confirmed) expect(summary.text()).toContain('缺失已确认 481')
@@ -1711,6 +1757,47 @@ describe('代表性页面四态回归', () => {
     wrapper.unmount()
   })
 
+  it('退市资料只接纳最后选择的股票，列表更新后旧弹窗不能提交', async () => {
+    const list = [1, 2].map(id => ({ id, code: String(id), status: 'open', issue_type: 'data_gap' }))
+    vi.mocked(dataApi.getDataQuality).mockResolvedValue({ list, total: 2, summary: [] } as any)
+    const wrapper = await mountView(QualityView)
+    const vm = wrapper.vm as any
+    let resolve!: (value: unknown) => void
+    vi.mocked(dataApi.getDelistingInfo).mockReturnValueOnce(new Promise<any>(r => { resolve = r }))
+      .mockResolvedValueOnce({ code: '2', delist_date: '2025-02-01' } as any)
+    const first = vm.openDelist(vm.data.list[0])
+    await vm.openDelist(vm.data.list[1])
+    resolve({ code: '1', delist_date: '2025-01-01' })
+    await first
+    expect(vm.delistDate).toBe('2025-02-01')
+    vm.delistReason = '核验'
+    expect(vm.canConfirmDelist).toBe(true)
+    vm.data = { list: [] }
+    await vm.confirmDelist()
+    expect(dataApi.markDelisted).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('立即质检与单条及批量修复双向互斥', async () => {
+    vi.mocked(dataApi.getDataQuality).mockResolvedValue({
+      list: [{ id: 1, code: '1', status: 'open', issue_type: 'data_gap' }], batch_open_count: 1, total: 1, summary: [],
+    } as any)
+    const wrapper = await mountView(QualityView)
+    const vm = wrapper.vm as any
+    vm.filters.code = '1'
+    await vm.load()
+    expect(vm.canBatch).toBe(true)
+    vm.verifyRunning = true
+    expect(vm.canBatch).toBe(false)
+    await vm.fixOne(vm.data.list[0])
+    expect(dataApi.fixQualityIssue).not.toHaveBeenCalled()
+    vm.verifyRunning = false
+    vm.batching = true
+    await vm.runVerify()
+    expect(dataApi.createTask).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('人工退市已解决记录仍能修正并等待写任务完成', async () => {
     ;(dataApi.getDataQuality as ReturnType<typeof vi.fn>).mockResolvedValue({
       list: [{ id: 8, code: '000004.SZ', name: '测试', issue_type: 'history_data_gap', status: 'resolved', detail: '', severity: 'mid' }], total: 1, summary: [],
@@ -1720,7 +1807,7 @@ describe('代表性页面四态回归', () => {
     ;(dataApi.getTask as ReturnType<typeof vi.fn>).mockResolvedValue({ status: 'done', message: '已更新并复检' })
     const wrapper = await mountView(QualityView)
     // 共用表格在该测试集被 stub，直接调用传给 AppRowActions 的动作，再验证真实弹窗。
-    const actions = (wrapper.vm as any).qualityRowActions({ id: 8, code: '000004.SZ', issue_type: 'history_data_gap', status: 'resolved' })
+    const actions = (wrapper.vm as any).qualityRowActions((wrapper.vm as any).data.list[0])
     expect(actions[0].label).toBe('修正退市标记')
     await actions[0].onClick()
     await flushPromises()
@@ -1772,9 +1859,24 @@ describe('代表性页面四态回归', () => {
     expect(wrapper.find('.app-data-table').exists()).toBe(false)
   })
 
+  it('质检范围内没有待处理记录时，即使有其他状态记录也禁止批量处置', async () => {
+    ;(dataApi.getDataQuality as ReturnType<typeof vi.fn>).mockResolvedValue({
+      list: [], total: 5, batch_open_count: 0, summary: [],
+    })
+    const wrapper = await mountView(QualityView)
+    const search = wrapper.find('[data-search-field="keyword"] input')
+    await search.setValue('309121')
+    await search.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    for (const label of ['一键恢复', '一键标记正常']) {
+      const button = wrapper.findAll('button').find(item => item.text().includes(label))!
+      expect(button.attributes('disabled')).toBeDefined()
+    }
+  })
+
   it('数据质量批量标记正常复用范围弹窗并提交整体忽略', async () => {
     ;(dataApi.getDataQuality as ReturnType<typeof vi.fn>).mockResolvedValue({
-      list: [], total: 0, summary: [],
+      list: [], total: 0, batch_open_count: 2, summary: [],
     })
     ;(dataApi.ignoreQualityBatch as ReturnType<typeof vi.fn>).mockResolvedValue({
       count: 2, status: 'ignored', ignore_scope: 'object',
@@ -1784,6 +1886,10 @@ describe('代表性页面四态回归', () => {
     await search.setValue('309121')
     const batchButton = wrapper.findAll('button')
       .find((button) => button.text().includes('一键标记正常'))!
+    expect(batchButton.attributes('disabled')).toBeDefined()
+    await search.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(batchButton.attributes('disabled')).toBeUndefined()
     await batchButton.trigger('click')
     await flushPromises()
 
@@ -2134,7 +2240,7 @@ describe('代表性页面四态回归', () => {
     expect(wrapper.text()).not.toContain('registry failed')
   })
 
-  // 「加载查看」（R5/§7.0）：组件 emit loaded 后页面经 onScreenSelect 载入该公开方案详情进编辑器
+  // 「加载查看」：组件 emit loaded 后页面经 onScreenSelect 载入该公开方案详情进编辑器
   // 做只读展示（list 形态临时项高亮为选中态，与评分页同口径）。
   it('筛选页加载查看公开方案：按 profile_ref 页面级载入只读详情', async () => {
     ;(screeningApi.getProfile as ReturnType<typeof vi.fn>).mockResolvedValue({

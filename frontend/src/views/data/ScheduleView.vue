@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { scheduleParams, type ScheduleEdit } from '@/utils/scheduleParams'
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useAuthStore } from '@/stores/auth'
+import { hasPermission } from '@/utils/permission'
+import { useCommandGuard } from '@/composables/useCommandGuard'
 import { formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
 import AppForm from '@/components/AppForm.vue'
@@ -9,7 +14,6 @@ import IntradayTaskScopeFields from '@/components/data/IntradayTaskScopeFields.v
 import { buildIntradayIngestParams, createIntradayIngestForm } from '@/utils/intradayIngest'
 
 import AppSelect from '@/components/AppSelect.vue'
-import AppHoverInfo from '@/components/AppHoverInfo'
 import { useMenuPageTitle } from '@/composables/useMenuPageTitle'
 import AppTableColumn from '@/components/AppTableColumn.vue'
 import AppDataTable from '@/components/AppDataTable.vue'
@@ -136,7 +140,9 @@ const { sortBy, sortOrder, elementDefaultSort, onSortChange } = useTableSort<(ty
 })
 const taskTypes = ref<TaskType[]>([])
 const qualityIssueTypes = ref<string[]>([...ISSUE_TYPES_ACTIVE])
-const togglingId = ref('')
+const auth = useAuthStore()
+const confirmation = useScopedConfirmation()
+const jobCommands = useCommandGuard()
 
 const FREQ_OPTIONS: { label: string; value: FreqType }[] = [
   { label: '每日', value: 'daily' }, { label: '每周', value: 'weekly' },
@@ -174,6 +180,7 @@ function fmtTime(value?: string | null): string {
 // ── 新建/编辑对话框 ──
 const dlg = ref(false)
 const editingId = ref('')
+let editingParams: ScheduleEdit | null = null
 const saving = ref(false)
 const form = reactive({
   name: '', task_type: 'stock_ingest' as TaskType,
@@ -241,6 +248,7 @@ function openCreate() {
   dependencyOptionsRequest.invalidate()
   dependencyOptionsLoading.value = false
   editingId.value = ''
+  editingParams = null
   Object.assign(form, {
     name: '', task_type: 'stock_ingest', stock: createStockIngestForm(), intraday: createIntradayIngestForm(),
     resultMaintenance: createResultMaintenanceTaskForm(),
@@ -267,6 +275,7 @@ function openResultScheduleFromIntent() {
 }
 
 function openEdit(j: ScheduledJob) {
+  if (jobBlocked(j)) return
   dependencyOptionsRequest.invalidate()
   dependencyOptionsLoading.value = false
   editingId.value = j.id
@@ -304,6 +313,12 @@ function openEdit(j: ScheduledJob) {
     max_retries: j.retry_config?.max_retries ?? 1,
     trading_day_only: j.trading_day_only, enabled: j.enabled,
   })
+  // 旧原子任务编辑时转换为统一方案，不能把旧参数带入新契约。
+  editingParams = j.task_type === form.task_type ? {
+    type: form.task_type,
+    stored: j.params ?? {},
+    initial: JSON.parse(JSON.stringify(buildTaskParams(false) ?? {})),
+  } : null
   dependencyOptions.value = j.dependency_jobs?.length ? [...j.dependency_jobs] : j.dependency_job_id
     ? [{
         id: j.dependency_job_id,
@@ -316,26 +331,29 @@ function openEdit(j: ScheduledJob) {
   dlg.value = true
 }
 
-function buildPayload(): ScheduledJobInput | null {
-  if (!form.name.trim()) { ElMessage.warning('请填写任务名称'); return null }
+function buildTaskParams(notify: boolean): Record<string, unknown> | null {
+  function invalid(message: string) {
+    if (notify) ElMessage.warning(message)
+    return null
+  }
   const params: Record<string, unknown> = {}
   if (form.task_type === 'stock_ingest') {
     const built = buildStockIngestParams(form.stock)
-    if (built.error) { ElMessage.warning(built.error); return null }
+    if (built.error) return invalid(built.error)
     Object.assign(params, built.params)
   } else if (form.task_type === 'intraday_ingest') {
     const built = buildIntradayIngestParams(form.intraday)
-    if (built.error) { ElMessage.warning(built.error); return null }
+    if (built.error) return invalid(built.error)
     Object.assign(params, built.params)
   } else if (isResultMaintenanceTask(form.task_type)) {
     const built = buildResultMaintenanceTaskParams(form.task_type, form.resultMaintenance)
-    if (built.error) { ElMessage.warning(built.error); return null }
+    if (built.error) return invalid(built.error)
     Object.assign(params, built.params)
   } else if (form.task_type === 'fix') {
-    if (!form.issue_type) { ElMessage.warning('质检问题恢复需选择问题类型'); return null }
+    if (!form.issue_type) return invalid('质检问题恢复需选择问题类型')
     params.issue_type = form.issue_type
   } else if (form.task_type === 'board') {
-    if (!form.board_stages.length) { ElMessage.warning('请至少选择一项板块采集内容'); return null }
+    if (!form.board_stages.length) return invalid('请至少选择一项板块采集内容')
     params.mode = form.board_mode
     params.only = form.board_stages
     if (form.board_type) params.board_type = form.board_type
@@ -346,6 +364,14 @@ function buildPayload(): ScheduledJobInput | null {
       && (form.board_stages.includes('bar') || form.board_stages.includes('fund'))
     ) params.force_current_day = true
   }
+  return params
+}
+
+function buildPayload(): ScheduledJobInput | null {
+  if (!form.name.trim()) { ElMessage.warning('请填写任务名称'); return null }
+  const current = buildTaskParams(true)
+  if (!current) return null
+  const params = scheduleParams(editingParams, form.task_type, current)
   if (form.trigger_mode === 'dependency' && !form.dependency_job_ids.length) {
     ElMessage.warning('请选择上游任务'); return null
   }
@@ -396,7 +422,7 @@ function buildPayload(): ScheduledJobInput | null {
 }
 
 async function save() {
-  if (!scheduleFormChanged.value) return
+  if (jobCommands.busy.value || saving.value || !scheduleFormChanged.value) return
   const payload = buildPayload()
   if (!payload) return
   if (form.task_type === 'stock_ingest' && isHeavyStockIngestRecipe(form.stock.recipe)) {
@@ -417,42 +443,54 @@ async function save() {
   } catch { /* 拦截器弹错 */ } finally { saving.value = false }
 }
 
+function jobReady(job: ScheduledJob) {
+  return hasPermission(auth.role, auth.permissions, 'data-schedule:manage')
+    && !loading.value && !loadError.value && !saving.value && jobs.value.includes(job)
+}
+function jobBlocked(job: ScheduledJob) {
+  return jobCommands.busy.value || !jobReady(job)
+}
 async function toggleEnabled(j: ScheduledJob) {
-  if (j.enabled && j.waiting_trigger_count > 0) {
+  const { id, enabled, waiting_trigger_count: count } = j
+  await jobCommands.run(`toggle:${id}`, () => jobReady(j) && j.enabled === enabled
+    && j.waiting_trigger_count === count, async () => {
     try {
-      await ElMessageBox.confirm(
-        `停用后会取消当前 ${formatNumber(j.waiting_trigger_count, 'count')} 条等待或触发中的事件，重新启用不会自动恢复。确认停用「${j.name}」？`,
-        '停用调度任务',
-        { confirmButtonType: 'danger', type: 'warning', confirmButtonText: '确认停用' },
-      )
-    } catch { return }
-  }
-  togglingId.value = j.id
-  try {
-    await setScheduleEnabled(j.id, !j.enabled)
-    await load()
-  } catch { /* 拦截器弹错 */ } finally { togglingId.value = '' }
+      await setScheduleEnabled(id, !enabled)
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, enabled && count > 0 ? () => confirmation.confirm(
+    `停用后会取消当前 ${formatNumber(count, 'count')} 条等待或触发中的事件，重新启用不会自动恢复。确认停用「${j.name}」？`,
+    '停用调度任务', { confirmButtonType: 'danger', type: 'warning', confirmButtonText: '确认停用' },
+  ) : undefined)
 }
 
 async function remove(j: ScheduledJob) {
-  try {
-    await ElMessageBox.confirm(`确认删除调度任务「${j.name}」？删除后不再自动触发。`, '删除调度任务', { confirmButtonType: 'danger', type: 'warning' })
-  } catch { return }
-  try { await deleteSchedule(j.id); ElMessage.success('已删除'); await load() } catch { /* */ }
+  await jobCommands.run(`delete:${j.id}`, () => jobReady(j), async () => {
+    try {
+      await deleteSchedule(j.id)
+      ElMessage.success('已删除')
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, () => confirmation.confirm(`确认删除调度任务「${j.name}」？删除后不再自动触发。`,
+    '删除调度任务', { confirmButtonType: 'danger', type: 'warning' }))
 }
 
 async function runNow(j: ScheduledJob) {
-  try {
-    await ElMessageBox.confirm(
-      `立即执行一次「${j.name}」（${taskDisplayLabel(j.task_type, j.params)}）？`
-      + '将直接创建任务，不等待定时点，并按当前任务参数执行。',
-      '立即执行', { confirmButtonType: 'primary', type: 'warning' })
-  } catch { return }
-  try {
-    await runSchedule(j.id)
-    ElMessage.success('已触发，前往任务中心查看实时日志')
-    router.push('/data/ingest')
-  } catch { /* 409 等由拦截器弹出 */ }
+  await jobCommands.run(`run:${j.id}`, () => jobReady(j), async () => {
+    try {
+      await runSchedule(j.id)
+      ElMessage.success('已触发，前往任务中心查看实时日志')
+      router.push('/data/ingest')
+    } catch { /* 409 等由拦截器弹出 */ }
+  }, async () => {
+    try {
+      await ElMessageBox.confirm(
+        `立即执行一次「${j.name}」（${taskDisplayLabel(j.task_type, j.params)}）？`
+          + '将直接创建任务，不等待定时点，并按当前任务参数执行。',
+        '立即执行', { confirmButtonType: 'primary', type: 'warning' })
+      return true
+    } catch { return false }
+  })
 }
 
 const downstreamDrawer = ref(false)
@@ -528,9 +566,10 @@ function scheduleRowActions(row: ScheduledJob): AppRowAction[] {
       label: '立即执行',
       type: 'primary',
       permission: 'data-schedule:manage',
+      loading: jobCommands.isActive(`run:${row.id}`), disabled: jobBlocked(row),
       onClick: () => runNow(row),
     },
-    { key: 'edit', label: '编辑', permission: 'data-schedule:manage', onClick: () => openEdit(row) },
+    { key: 'edit', label: '编辑', permission: 'data-schedule:manage', disabled: jobBlocked(row), onClick: () => openEdit(row) },
     {
       key: 'downstream', label: '下游任务', permission: 'data-schedule:manage', placement: 'more',
       onClick: () => { downstreamJob.value = row; downstreamDrawer.value = true },
@@ -545,6 +584,7 @@ function scheduleRowActions(row: ScheduledJob): AppRowAction[] {
       type: 'danger',
       permission: 'data-schedule:manage',
       placement: 'more',
+      loading: jobCommands.isActive(`delete:${row.id}`), disabled: jobBlocked(row),
       onClick: () => remove(row),
     },
   ]
@@ -680,7 +720,8 @@ const menuPageTitle = useMenuPageTitle()
               <el-switch
                 v-permission="'data-schedule:manage'"
                 :model-value="row.enabled"
-                :loading="togglingId === row.id"
+                :loading="jobCommands.isActive(`toggle:${row.id}`)"
+                :disabled="jobBlocked(row)"
                 :data-testid="`schedule-enabled-${row.id}`"
                 @change="toggleEnabled(row)"
               />
@@ -949,7 +990,7 @@ const menuPageTitle = useMenuPageTitle()
           data-testid="schedule-save"
           type="primary"
           :loading="saving"
-          :disabled="!scheduleFormChanged"
+          :disabled="jobCommands.busy.value || !scheduleFormChanged"
           @click="save"
         >保存调度</el-button>
       </template>

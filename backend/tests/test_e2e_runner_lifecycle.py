@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LIFECYCLE = ROOT / "scripts" / "e2e-backend-lifecycle.sh"
 CORRELATION_RUNNER = ROOT / "scripts" / "run-stock-board-correlation-e2e.sh"
 SECTOR_RUNNER = ROOT / "scripts" / "run-sector-e2e.sh"
+TRADE_RUNNER = ROOT / "scripts" / "run-trade-discipline-e2e.sh"
+DESIGN_RUNNER = ROOT / "scripts" / "run-design-e2e.sh"
 
 
 def _run_helper(tmp_path: Path, *, running: bool, stop_exit: int = 0) -> subprocess.CompletedProcess[str]:
@@ -57,11 +60,31 @@ def test_idle_guard_failure_is_not_swallowed(tmp_path: Path) -> None:
     assert result.returncode == 23
 
 
+@pytest.mark.parametrize("runner", [SECTOR_RUNNER, CORRELATION_RUNNER, TRADE_RUNNER, DESIGN_RUNNER])
+def test_runner_refuses_uncertain_backend_before_takeover(tmp_path, runner):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    for source in (runner, LIFECYCLE):
+        shutil.copyfile(source, scripts / source.name)
+    (scripts / "load-local-env.sh").write_text("load_project_local_env() { :; }\n")
+    start = tmp_path / "start.sh"
+    start.write_text('#!/bin/bash\necho "$1" >> calls\necho 后端异常\nexit 1\n')
+    start.chmod(0o755)
+    env = {**os.environ, "AI_STOCKS_ENV": "test", "AI_STOCKS_E2E_WRITE": "1", "E2E_API_URL": ""}
+    result = subprocess.run(["bash", str(scripts / runner.name)], env=env, cwd=tmp_path,
+                            capture_output=True, text=True, check=False, timeout=10)
+    assert result.returncode != 0
+    assert "无法确认后端状态" in result.stderr
+    assert (tmp_path / "calls").read_text().splitlines() == ["status"]
+
+
 def test_correlation_runner_preserves_test_failure_and_signal_cleanup_contract() -> None:
     script = CORRELATION_RUNNER.read_text(encoding="utf-8")
-    assert 'local original_exit="$?"' in script
-    assert 'if [[ "$original_exit" != "0" ]]; then' in script
-    assert 'if [[ "$cleanup_exit" != "0" || "$restore_exit" != "0" ]]; then' in script
+    assert "trap 'finish_e2e_backend cleanup_correlation_fixture' EXIT" in script
+    lifecycle = LIFECYCLE.read_text(encoding="utf-8")
+    assert 'local original_exit="$?"' in lifecycle
+    assert 'if [[ "$original_exit" != "0" ]]; then' in lifecycle
+    assert 'if [[ "$cleanup_exit" != "0" || "$restore_exit" != "0" ]]; then' in lifecycle
     assert "trap 'exit 130' INT" in script
     assert "trap 'exit 143' TERM" in script
     assert '--expected-pg-fingerprint "$pg_fingerprint"' in script
@@ -81,8 +104,16 @@ def test_correlation_runner_preserves_test_failure_and_signal_cleanup_contract()
         (True, 0, 0, 0, 0, 29, 1),
     ],
 )
-def test_sector_runner_restores_runtime_and_preserves_failures(
+@pytest.mark.parametrize(("runner", "fixture"), [
+    (SECTOR_RUNNER, "e2e-board-data"),
+    (CORRELATION_RUNNER, "e2e-stock-board-correlation"),
+    (TRADE_RUNNER, "e2e-trade-discipline"),
+    (DESIGN_RUNNER, "e2e-backtest-run"),
+])
+def test_runner_restores_runtime_and_preserves_failures(
     tmp_path: Path,
+    runner: Path,
+    fixture: str,
     running: bool,
     playwright_exit: int,
     cleanup_exit: int,
@@ -94,8 +125,15 @@ def test_sector_runner_restores_runtime_and_preserves_failures(
     """在独立脚本仓库执行真实 runner；不连接项目服务或数据库。"""
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    (tmp_path / "frontend").mkdir()
-    for source in [SECTOR_RUNNER, LIFECYCLE]:
+    frontend = tmp_path / "frontend" / "e2e"
+    frontend.mkdir(parents=True)
+    (frontend / "smoke.spec.ts").touch()
+    if runner == DESIGN_RUNNER:
+        for nested in (SECTOR_RUNNER, CORRELATION_RUNNER, TRADE_RUNNER):
+            stub = scripts / nested.name
+            stub.write_text("#!/bin/bash\nexit 0\n")
+            stub.chmod(0o755)
+    for source in [runner, LIFECYCLE]:
         shutil.copyfile(source, scripts / source.name)
     (scripts / "load-local-env.sh").write_text(
         "load_project_local_env() { :; }\n", encoding="utf-8"
@@ -119,7 +157,14 @@ case "${1:-start}" in
   stop)
     [[ "$STOP_EXIT" == 0 ]] || exit "$STOP_EXIT"
     echo stopped > state ;;
-  e2e-board-data)
+  dev-users) [[ "$*" == *"--expected-pg-fingerprint $FAKE_PG"* ]] ;;
+  e2e-backtest-run)
+    [[ "$*" == *"--expected-pg-fingerprint $FAKE_PG"* && "$(cat state)" == stopped ]]
+    exit "$CLEANUP_EXIT" ;;
+  e2e-board-data|e2e-stock-board-correlation|e2e-trade-discipline)
+    if [[ "$1" != e2e-board-data ]]; then
+      [[ "$*" == *"--expected-pg-fingerprint $FAKE_PG"* ]]
+    fi
     [[ "$AI_STOCKS_ENV_FILE" == /dev/null && "$AI_STOCKS_DUCKDB_READ_ONLY" == 0 ]]
     [[ "$(cat state)" == stopped ]] || exit 32
     if [[ "$2" == seed ]]; then touch seeded; fi
@@ -133,7 +178,8 @@ case "${1:-start}" in
     echo original-runtime > restored
     echo running > state ;;
   start)
-    [[ "$AI_STOCKS_ENV_FILE" == /dev/null && "$AI_STOCKS_DUCKDB_READ_ONLY" == 0 ]]
+    [[ "$AI_STOCKS_ENV_FILE" == /dev/null ]]
+    [[ "$AI_STOCKS_DUCKDB_READ_ONLY" == 0 || "$RUNNER" == run-design-e2e.sh ]]
     echo running > state ;;
   *) exit 34 ;;
 esac
@@ -141,6 +187,13 @@ esac
         encoding="utf-8",
     )
     start.chmod(0o755)
+    curl = scripts / "curl"
+    curl.write_text(
+        '#!/bin/bash\n[[ "$(cat "$PROJECT_TEST_ROOT/state")" == running ]] || exit 1\n'
+        """printf '{"code":0,"data":{"pgFingerprint":"%s"}}' "$FAKE_PG"\n"""
+    )
+    curl.chmod(0o755)
+    (scripts / "python").symlink_to(sys.executable)
     playwright = scripts / "run-playwright.sh"
     playwright.write_text(
         '#!/usr/bin/env bash\necho playwright >> "$PROJECT_TEST_ROOT/calls"\n'
@@ -150,37 +203,50 @@ esac
     playwright.chmod(0o755)
     env = {
         **os.environ, "AI_STOCKS_ENV": "test", "AI_STOCKS_E2E_WRITE": "1",
+        "E2E_API_URL": "", "RUNNER": runner.name,
+        "PATH": f"{scripts}:{os.environ['PATH']}", "FAKE_PG": "a" * 64,
         "TMPDIR": str(tmp_path), "PROJECT_TEST_ROOT": str(tmp_path),
         "PLAYWRIGHT_EXIT": str(playwright_exit), "CLEANUP_EXIT": str(cleanup_exit),
         "RESTORE_EXIT": str(restore_exit), "SNAPSHOT_EXIT": str(snapshot_exit),
         "STOP_EXIT": str(stop_exit),
     }
     result = subprocess.run(
-        ["bash", str(scripts / SECTOR_RUNNER.name), "--grep", "probe"],
+        ["bash", str(scripts / runner.name), "--grep", "probe"],
         cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
     )
-    assert result.returncode == expected, result.stderr
+    # 完整设计入口还会在主流程中清理回测夹具，这一步的失败须原样传出。
+    if runner == DESIGN_RUNNER and cleanup_exit and not playwright_exit:
+        assert result.returncode == cleanup_exit, result.stderr
+    else:
+        assert result.returncode == expected, result.stderr
     calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
-    snapshots = list(tmp_path.glob("ai-stocks-sector-runtime.*"))
+    snapshots = list(tmp_path.glob("ai-stocks-*-runtime.*"))
+    cleanups = [call for call in calls if call.startswith(f"{fixture} cleanup")]
     if running and (restore_exit or stop_exit):
         assert len(snapshots) == 1
         assert snapshots[0].read_text().strip() == "prod:original-env:read-only"
     else:
         assert not snapshots
     if snapshot_exit:
-        assert not any(call.startswith(("stop", "e2e-board-data")) for call in calls)
+        assert not any(call.startswith(("stop", fixture)) for call in calls)
+        assert "restart" not in result.stderr
     elif stop_exit:
         assert "playwright" in calls
-        assert calls.count("e2e-board-data cleanup") == 1
-        assert (tmp_path / "seeded").exists()
+        assert len(cleanups) == 1
+        assert (tmp_path / "seeded").exists() is (runner != DESIGN_RUNNER)
         assert not any(call.startswith("restore-runtime ") for call in calls)
         assert (tmp_path / "state").read_text().strip() == "running"
     else:
         assert "playwright" in calls
-        assert calls.count("e2e-board-data cleanup") == 2
+        if runner == DESIGN_RUNNER and playwright_exit:
+            assert len(cleanups) == 1
+        else:
+            assert len(cleanups) == 2
         assert not (tmp_path / "seeded").exists()
         assert (tmp_path / "restored").exists() is (running and not restore_exit)
         assert any(call.startswith("restore-runtime ") for call in calls) is running
         if not running:
-            assert "stop-if-idle" not in calls
+            assert "stop-if-idle" not in calls[:calls.index("start")]
+            if runner == SECTOR_RUNNER:
+                assert "stop-if-idle" not in calls
             assert (tmp_path / "state").read_text().strip() == "stopped"

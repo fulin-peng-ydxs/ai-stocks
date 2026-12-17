@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckinOperation, DraftStockRule } from '@/api/tradeDiscipline'
-import { holdingCountWarning, manualConditionDefaults, checklistDefaults, checklistResultLabel, conditionFactLabel, conditionFactOptions, checklistResultOptions, stockConditionSummary, stockConditionWarnings, stockConditionViolations, normalizeChecklist, conditionSectionSummary } from '../tradeDisciplineConditions'
+import { manualConditionDefaults, checklistDefaults, checklistResultLabel, conditionFactLabel, conditionFactOptions, checklistResultOptions, stockConditionSummary, stockConditionWarnings, stockConditionViolations, normalizeChecklist, conditionSectionSummary } from '../tradeDisciplineConditions'
 
 const rule: DraftStockRule = {
   detail_id: 's', name: '选股', max_capital: '100', content: '趋势', display_order: 1, enabled: true,
@@ -71,13 +71,7 @@ describe('交易纪律选股条件', () => {
     expect(stockConditionViolations(rule, { ...operation, side: 'sell', is_st: true })).toEqual([])
     expect(stockConditionViolations({ ...rule, st_filter: 'any' }, { ...operation, is_st: true })).toEqual([])
   })
-  it('峰值0有效，等于上限符合，缺失与超限分别提示', () => {
-    expect(holdingCountWarning(null, null)).toBe('')
-    expect(holdingCountWarning(2, 0)).toBe('')
-    expect(holdingCountWarning(2, 2)).toBe('')
-    expect(holdingCountWarning(2, null)).toContain('尚未记录')
-    expect(holdingCountWarning(2, 3)).toContain('超过本套规则上限 2 只')
-  })
+
 })
 
 

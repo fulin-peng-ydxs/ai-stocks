@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useScopedConfirmation } from '@/composables/useScopedConfirmation'
+import { useRowCommands } from '@/composables/useCommandGuard'
+import { hasPermission } from '@/utils/permission'
 import { formatNumber } from '@/utils/numberFormat'
 import AppForm from '@/components/AppForm.vue'
 import AppTableCard from '@/components/AppTableCard.vue'
@@ -10,7 +13,7 @@ import AppTableColumn from '@/components/AppTableColumn.vue'
 // 列表 + 筛选 + 分页 + 编辑弹窗（含指定管理员）+ 行内启停 + 查看用户跳转。整页仅系统管理员可达（require_system）。
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/constants/pagination'
 import AppControlRow from '@/components/AppControlRow.vue'
@@ -51,7 +54,6 @@ const DEFAULT_TENANT_ID = 'default'
 const auth = useAuthStore()
 const router = useRouter()
 // 页级由 require_system 守卫；按钮级统一走全局 v-permission 指令（含 tenant:delete，已 seed 功能码）。
-const isSystem = computed(() => auth.role === 'system')
 
 // ── 业务偏好（settings-drawer 业务段）：默认状态筛选 ──
 const { settings, isDirty, reset } = usePageSettings('tenant-manage', {
@@ -176,35 +178,46 @@ function viewUsers(row: Tenant) {
 }
 
 // ── 启停 ──
-async function changeStatus(row: Tenant, to: string, actionLabel: string) {
-  try {
-    if (to !== 'active') {
-      await ElMessageBox.confirm(
-        `停用租户「${row.name}」后，其下全部用户将立即无法登录（在线会话下次校验即失效）。确认停用？`,
-        '停用租户', { type: 'warning', confirmButtonText: '停用', confirmButtonType: 'danger' })
-    }
-    await setTenantStatus(row.id, to)
-    ElMessage.success(`已${actionLabel}`)
-    await load()
-  } catch (e) { if (e === 'cancel') return /* 默认租户不可停用等由拦截器弹出 */ }
+const confirmation = useScopedConfirmation()
+const commands = useRowCommands<Tenant>(
+  row => !loading.value && !loadError.value && !saving.value && list.value.includes(row),
+  (row, action) => {
+    const permission = action === 'delete' ? 'tenant:delete' : 'tenant:disable'
+    if (!hasPermission(auth.role, auth.permissions, permission)) return false
+    if (action === 'enable') return row.status === 'disabled'
+    if (row.id === DEFAULT_TENANT_ID) return false
+    if (action === 'disable') return row.status === 'active'
+    return action === 'delete' && row.user_count === 0
+  },
+)
+async function changeStatus(row: Tenant, action: 'disable' | 'enable') {
+  await commands.run(row, action, async () => {
+    try {
+      await setTenantStatus(row.id, action === 'disable' ? 'disabled' : 'active')
+      ElMessage.success(action === 'disable' ? '已停用' : '已启用')
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, action === 'disable' ? () => confirmation.confirm(
+    `停用租户「${row.name}」后，其下全部用户将立即无法登录（在线会话下次校验即失效）。确认停用？`,
+    '停用租户', { type: 'warning', confirmButtonText: '停用', confirmButtonType: 'danger' }) : undefined)
 }
 
-// ── 删除 ──
 async function removeTenant(row: Tenant) {
-  try {
-    await ElMessageBox.confirm(`确认删除租户「${row.name}」？删除后不可恢复。`, '删除租户',
-      { type: 'warning', confirmButtonText: '删除', confirmButtonType: 'danger' })
-    await deleteTenant(row.id)
-    ElMessage.success('已删除')
-    await load()
-  } catch (e) { if (e === 'cancel') return /* 默认租户/仍有用户由拦截器弹出 */ }
+  await commands.run(row, 'delete', async () => {
+    try {
+      await deleteTenant(row.id)
+      ElMessage.success('已删除')
+      await load()
+    } catch { /* 拦截器弹错 */ }
+  }, () => confirmation.confirm(`确认删除租户「${row.name}」？删除后不可恢复。`, '删除租户',
+    { type: 'warning', confirmButtonText: '删除', confirmButtonType: 'danger' }))
 }
 
 function tenantRowActions(row: Tenant): AppRowAction[] {
   const isDefaultTenant = row.id === DEFAULT_TENANT_ID
   const hasUsers = (row.user_count ?? 0) > 0
   return [
-    { key: 'edit', label: '编辑', permission: 'tenant:update', onClick: () => openEdit(row) },
+    { key: 'edit', label: '编辑', permission: 'tenant:update', disabled: commands.busy.value, onClick: () => openEdit(row) },
     { key: 'users', kind: 'navigation', label: '查看用户', onClick: () => viewUsers(row) },
     {
       key: 'disable',
@@ -212,7 +225,9 @@ function tenantRowActions(row: Tenant): AppRowAction[] {
       type: 'danger',
       permission: 'tenant:disable',
       visible: row.status === 'active' && !isDefaultTenant,
-      onClick: () => changeStatus(row, 'disabled', '停用'),
+      disabled: !commands.can(row, 'disable'),
+      loading: commands.active(row, 'disable'),
+      onClick: () => changeStatus(row, 'disable'),
     },
     {
       key: 'enable',
@@ -220,7 +235,9 @@ function tenantRowActions(row: Tenant): AppRowAction[] {
       type: 'success',
       permission: 'tenant:disable',
       visible: row.status === 'disabled',
-      onClick: () => changeStatus(row, 'active', '启用'),
+      disabled: !commands.can(row, 'enable'),
+      loading: commands.active(row, 'enable'),
+      onClick: () => changeStatus(row, 'enable'),
     },
     {
       key: 'delete',
@@ -228,9 +245,10 @@ function tenantRowActions(row: Tenant): AppRowAction[] {
       type: 'danger',
       permission: 'tenant:delete',
       visible: !isDefaultTenant,
-      disabled: hasUsers,
       tooltip: hasUsers ? '该租户仍有用户，不可删除' : undefined,
       placement: 'more',
+      disabled: !commands.can(row, 'delete'),
+      loading: commands.active(row, 'delete'),
       onClick: () => removeTenant(row),
     },
   ]

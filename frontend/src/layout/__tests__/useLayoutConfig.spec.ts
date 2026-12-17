@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { overviewPreferences } from '@/views/data/overviewPreferences'
-import { getPageLayout, createLayout, useLayoutConfig, type PageLayout } from '../index'
+import { COMPONENT_CATALOG, getPageLayout, createLayout, useLayoutConfig, type PageLayout } from '../index'
 
 function testLayout(pageKey = 'remote-demo'): PageLayout {
   const layout = createLayout('list', pageKey)
@@ -12,6 +12,23 @@ function testLayout(pageKey = 'remote-demo'): PageLayout {
 describe('useLayoutConfig 远端用户层', () => {
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  it.each(['list', 'workbench'] as const)('%s 的设置显示密度名称和可恢复的表格默认高度', (kind) => {
+    const base = createLayout(kind, 'test-' + kind)
+    const config = useLayoutConfig(base)
+    const path = 'slots.table.minH'
+    const height = COMPONENT_CATALOG['data-table'].minH
+    expect(config.knobs.find(k => k.path === 'density')?.optionLabels)
+      .toEqual({ compact: '紧凑', standard: '标准', comfortable: '宽松' })
+    expect(config.valueOf(path)).toBe(height)
+    expect(config.layerValuesOf(path)).toEqual({ default: height })
+    config.setKnob(path, 450)
+    expect(config.valueOf(path)).toBe(450)
+    expect(config.sourceOf(path)).toBe('user')
+    config.resetAll()
+    expect(config.sourceOf(path)).toBe('default')
+    expect(config.valueOf(path)).toBe(height)
   })
 
   it('概览旧配置从本地、页面、个人独立拆分，保留显式空集和水合前的修改', () => {

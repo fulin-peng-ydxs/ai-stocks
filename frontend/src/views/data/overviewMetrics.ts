@@ -1,5 +1,5 @@
 import { formatPercent } from '@/utils/marketValue'
-import { formatNumber } from '@/utils/numberFormat'
+import { formatNumber, progressPercent } from '@/utils/numberFormat'
 import type { IntradayCoverage, Overview } from '@/api/data'
 import { formatDateTimeSeconds, formatDateOnly } from '@/utils/dateTime'
 import { businessMessage } from '@/utils/displayText'
@@ -16,6 +16,7 @@ export interface OverviewMetric {
   info: DataMetricInfo
   actionLabel?: string
   action?: OverviewAction
+  progress?: number
   testId?: string
 }
 const count = (value?: number | null): string => value == null ? '—' : formatNumber(value, 'count')
@@ -48,8 +49,9 @@ export function overviewMetrics(overview: Overview | null): OverviewMetric[] {
   const latestComplete = ((intraday?.latest_expected_stocks && intraday.latest_complete_stocks == null)
     || (intraday?.latest_expected_indices && intraday.latest_complete_indices == null))
     ? null : (intraday?.latest_complete_stocks ?? 0) + (intraday?.latest_complete_indices ?? 0)
+  const completion = latestExpected && latestComplete != null ? latestComplete / latestExpected : null
   const latestCoverage = latestExpected
-    ? `目标日完整 ${formatPercent(latestComplete == null ? null : latestComplete / latestExpected, { input: 'ratio', completion: true })}`
+    ? `目标日完整 ${formatPercent(completion, { input: 'ratio', completion: true })}`
     : monitored ? '尚无应采目标日' : intraday ? '尚未开始监控' : '尚无统计'
   return [
     {
@@ -66,6 +68,7 @@ export function overviewMetrics(overview: Overview | null): OverviewMetric[] {
     },
     {
       key: 'intraday', label: '分时归档', value: count(intraday?.bar_rows), unit: '行', summary: latestCoverage,
+      progress: completion == null ? undefined : progressPercent(completion),
       info: { kind: 'details',
         rows: [
           { label: '目标交易日', value: date(intraday?.target_end) },
@@ -92,6 +95,7 @@ export function overviewMetrics(overview: Overview | null): OverviewMetric[] {
     {
       key: 'stStatus', label: 'ST 点时事实', value: formatPercent(st?.expected && st.accurate != null ? st.accurate / st.expected : null, { input: 'ratio', completion: true }),
       summary: stSummary,
+      progress: st?.expected && st.accurate != null ? progressPercent(st.accurate / st.expected) : undefined,
       tone: st?.ready === false ? 'danger' : undefined,
       info: { kind: 'details',
         rows: [

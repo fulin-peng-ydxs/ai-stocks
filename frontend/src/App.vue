@@ -10,7 +10,7 @@ import {
 import AppScrollArea from '@/components/AppScrollArea.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Calendar, Clock, Minus, Plus, Refresh, Select } from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, Clock, Minus, Plus, Refresh, Select } from '@element-plus/icons-vue'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
 import {
   useAppNavigation,
@@ -72,6 +72,7 @@ const {
   effectivePercent: displayScalePercent,
   setMode: setDisplayScaleMode,
   setCustomPercent: setDisplayScalePercent,
+  canReset: canResetDisplayScale,
   reset: resetDisplayScale,
   syncPreference: syncDisplayScalePreference,
 } = useDisplayScale()
@@ -518,8 +519,8 @@ async function onLogout() {
             </div>
 
             <AppControlRow class="topbar-panel-actions" justify="end">
-              <el-button data-button-kind="navigation" link @click="goTo('/data/overview')">数据概览</el-button>
-              <el-button data-button-kind="navigation" link @click="goTo('/data/quality')">质量检查</el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/overview')">数据概览<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/quality')">质量检查<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
         </el-popover>
@@ -596,8 +597,8 @@ async function onLogout() {
             <div v-else class="topbar-empty app-surface app-surface--inset app-surface--dashed app-surface--transparent">暂无任务记录</div>
 
             <AppControlRow class="topbar-panel-actions" justify="end">
-              <el-button data-button-kind="navigation" link @click="goTo('/data/ingest')">查看任务</el-button>
-              <el-button data-button-kind="navigation" link @click="goTo('/data/schedule')">任务调度</el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/ingest')">查看任务<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
+              <el-button data-navigation="page" data-button-kind="navigation" link @click="goTo('/data/schedule')">任务调度<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
         </el-popover>
@@ -737,7 +738,7 @@ async function onLogout() {
           </div>
           <div class="display-scale-foot">
             <span>{{ displayScaleMode === 'auto' ? `已按当前屏幕自动调整为 ${displayScalePercent}%` : '已使用自定义比例' }}</span>
-            <el-button text type="primary" @click="resetDisplayScale">恢复100%</el-button>
+            <el-button text type="primary" :disabled="!canResetDisplayScale" @click="resetDisplayScale">恢复100%</el-button>
           </div>
         </SettingsGroup>
 
@@ -1329,7 +1330,7 @@ button.topbar-status:focus-visible {
   font-size: var(--app-font-size-caption);
   color: var(--page-settings-text-muted);
 }
-/* 明暗模式分段控件的内联状态图形：日=冷白亮蓝、夜=深蓝、系统=半明半暗（DESIGN.md §39）。 */
+/* 明暗模式分段控件的内联状态图形：日=冷白亮蓝、夜=深蓝、系统=半明半暗。 */
 .mode-orb {
   width: 16px;
   height: 16px;

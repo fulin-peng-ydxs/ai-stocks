@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowRight } from '@element-plus/icons-vue'
 import { formatPercent } from '@/utils/marketValue'
 import { progressPercent, formatNumber } from '@/utils/numberFormat'
 import AppControlRow from '@/components/AppControlRow.vue'
@@ -892,8 +893,8 @@ const menuPageTitle = useMenuPageTitle()
               <el-button v-permission="'data-task:manage'" type="primary" plain
                          data-testid="manual-stock-board-correlation"
                          @click="openResultMaintenance('stock_board_correlation')">手动执行</el-button>
-              <el-button v-permission="'data-schedule:manage'"
-                         @click="configureResultSchedule('stock_board_correlation')">配置调度</el-button>
+              <el-button data-navigation="page" v-permission="'data-schedule:manage'"
+                         @click="configureResultSchedule('stock_board_correlation')">配置调度<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
           <div class="act app-surface">
@@ -903,8 +904,8 @@ const menuPageTitle = useMenuPageTitle()
               <el-button v-permission="'data-task:manage'" type="primary" plain
                          data-testid="manual-limit-ladder-invalidate"
                          @click="openResultMaintenance('limit_ladder_invalidate')">手动执行</el-button>
-              <el-button v-permission="'data-schedule:manage'"
-                         @click="configureResultSchedule('limit_ladder_invalidate')">配置调度</el-button>
+              <el-button data-navigation="page" v-permission="'data-schedule:manage'"
+                         @click="configureResultSchedule('limit_ladder_invalidate')">配置调度<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
           <div class="act app-surface">
@@ -914,8 +915,8 @@ const menuPageTitle = useMenuPageTitle()
               <el-button v-permission="'data-task:manage'" type="primary" plain
                          data-testid="manual-score-snapshot-invalidate"
                          @click="openResultMaintenance('recompute')">手动执行</el-button>
-              <el-button v-permission="'data-schedule:manage'"
-                         @click="configureResultSchedule('recompute')">配置调度</el-button>
+              <el-button data-navigation="page" v-permission="'data-schedule:manage'"
+                         @click="configureResultSchedule('recompute')">配置调度<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
             </AppControlRow>
           </div>
         </div>
@@ -1256,8 +1257,8 @@ const menuPageTitle = useMenuPageTitle()
       </div>
       <div v-if="logTaskFinished" class="log-followups">
         <span>任务结果可继续在数据页核验</span>
-        <el-button data-button-kind="navigation" link type="primary" @click="goToDataResult('/data/overview')">查看数据概览</el-button>
-        <el-button data-button-kind="navigation" link type="primary" @click="goToDataResult('/data/quality')">查看数据质量</el-button>
+        <el-button data-navigation="page" data-button-kind="navigation" link type="primary" @click="goToDataResult('/data/overview')">查看数据概览<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
+        <el-button data-navigation="page" data-button-kind="navigation" link type="primary" @click="goToDataResult('/data/quality')">查看数据质量<el-icon class="el-icon--right" aria-hidden="true"><ArrowRight /></el-icon></el-button>
       </div>
       <div
         v-if="logTask?.capability?.request_runtime || correlationResult || ladderResult"

@@ -5,7 +5,6 @@ import {
   type BrowserContext,
   type BrowserContextOptions,
   type Page,
-  type Locator,
   type TestInfo,
 } from '@playwright/test'
 import {
@@ -20,6 +19,7 @@ import {
   type E2EAuthSnapshot,
   type TemporaryE2EUser,
 } from './helpers/auth'
+import { assertThreeChartTitles } from './helpers/stockChart'
 import { collectConsoleIssues } from './helpers/console'
 import { panelMinHeight, stockChartWorkspaceMinHeight } from '../src/components/stock-chart/workspaceOptions'
 import { expandSettingsSection } from './helpers/settings'
@@ -80,12 +80,6 @@ function runInStandardViewport(testInfo: TestInfo) {
     testInfo.project.name !== 'chromium-standard',
     '业务与权限闭环在标准视口串行执行；三关键视口由专用视觉用例覆盖',
   )
-}
-
-async function assertThreeChartTitles(workspace: Locator) {
-  await expect(workspace.locator('.stock-chart-panel__title')).toHaveText(['K线', '量能', 'MACD'])
-  await expect(workspace.getByRole('button', { name: 'K线口径说明', exact: true })).toBeVisible()
-  await expect(workspace.getByLabel('MACD（12,26,9·前复权）图例与当前值', { exact: true })).toBeVisible()
 }
 
 async function installPreferenceEndpoint(page: Page, seeds: PreferencePayload[] = [],
@@ -468,8 +462,12 @@ test.describe('个股详情三图工作区', () => {
       .toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('stock-analysis-metric-roll_60d')).toBeVisible()
     await expect(page.getByTestId('stock-analysis-metric-roll_5d')).toHaveCount(0)
+    const operations = page.getByTestId('compare-chart-toggle-operations')
+    await operations.click()
     await expect(page.getByTestId('stock-analysis-benchmark')).toContainText('沪深 300')
     await expect(page.getByTestId('stock-compare-range')).toHaveCount(0)
+    await page.getByRole('button', { name: '关闭图表操作' }).click()
+    await expect(operations).toBeFocused()
     await expect(page.getByTestId('stock-analysis-kline-range')).toHaveCount(0)
     await page.waitForTimeout(400)
     const settingsKey = preferenceKey({ scope: 'page', pageKey: 'stocks', prefKey: 'settings' })
@@ -479,6 +477,13 @@ test.describe('个股详情三图工作区', () => {
     // 抽屉修改默认值会通过单向会话投影立即驱动主区。
     await page.getByTestId('page-settings-trigger').click()
     const drawer = page.getByTestId('page-settings-drawer')
+    const defaultRange = drawer.getByTestId('stock-analysis-default-range')
+    await defaultRange.click()
+    await page.getByRole('option', { name: '全部', exact: true }).click()
+    await expect(defaultRange).toContainText('全部')
+    await defaultRange.click()
+    await page.getByRole('option', { name: '120日', exact: true }).click()
+    await expect(defaultRange).toContainText('120日')
     const defaultMode = drawer.getByRole('group', { name: '默认图表模式' })
     await defaultMode.getByRole('button', { name: '走势对比', exact: true }).click()
     await defaultMode.getByRole('button', { name: 'K线', exact: true }).click()

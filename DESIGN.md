@@ -9,30 +9,16 @@ typography:
 
 # 复盘啦 设计系统
 
-本文维护前端页面、视觉样式、布局系统和组件配置的设计契约。开发时须遵守对应章节的共享入口、选型条件、禁止事项及例外，不在页面建立平行实现。自动约束由 `frontend/scripts/`、`frontend/src/layout/`、后端 layout 校验和相应测试实现；检查器只覆盖已编码规则，不能代替语义审查或浏览器验收。
+本文维护跨页面的视觉、交互、布局和配置规则。按任务查[开发导航](AGENTS.md#前端开发与维护导航)，选组件查[复用组件目录](agent-works/configurable-layout-system/component-catalog.md)，实施看[页面模板](agent-works/configurable-layout-system/page-template.md)，验证看[门禁覆盖](agent-works/testing/guide.md#设计规范变更与门禁覆盖)。指标语义、操作目的地及业务文案归所属领域。
 
-参考：[页面实施模板](agent-works/configurable-layout-system/page-template.md) · [验证与总维护清单](agent-works/testing/guide.md) · [配置运行机制](agent-works/architecture/frontend-layout.md) · [环境与配置归属](agent-works/architecture/environment-configuration.md#3-生效配置与数据库覆盖层)。
+| 要决定什么 | 规则 | 实现依据 |
+|---|---|---|
+| 颜色、字号、间距与对齐 | [色彩](#2-色彩体系与语义角色)、[排版](#3-字体与排版规范)、[同行布局](#同行布局基础规范) | [全局样式](frontend/src/styles/global.css)、[基础表面](frontend/src/layout/themeSurfaces.ts)、[预设](frontend/src/layout/presets.ts) |
+| 控件、状态与边界 | [按钮与输入](#按钮与输入)、[表格](#表格与列表)、[四态](#四态反馈总则)、[浮层](#弹窗与抽屉)、[边界](#全组件边界所有权与状态适配) | [设计契约](frontend/scripts/design-contracts.json)登记持有者、受保护样式、状态与精确例外 |
+| 页面结构与空间 | [原型](#52-原型清单与决策流程)、[响应式](#8-响应式行为)、[页面索引](#9-页面登记索引) | [原型定义](frontend/src/layout/archetypes.ts)、[页面注册](frontend/src/layout/pageRegistry.ts) |
+| 配置归属与保存 | [设置抽屉](#设置抽屉)、[字段治理](#73-组件特性配置治理) | [布局实现](agent-works/configurable-layout-system/frontend-layout.md)串联定义、校验、消费及持久化 |
 
-关键事实源：
-
-- 全局样式与主题变量：`frontend/src/styles/global.css`
-- 组件持有者、受保护样式、列表状态及精确颜色例外：`frontend/scripts/design-contracts.json`；解析和校验统一由 `design-source.mjs` / `check-design-contracts.mjs` 执行
-- 应用外壳：`frontend/src/App.vue`
-- 页面注册：`frontend/src/layout/pageRegistry.ts`
-- 原型：`frontend/src/layout/archetypes.ts`
-- 组件目录：`frontend/src/layout/components.ts`
-- 组件字段：`frontend/src/layout/componentConfig.ts`
-- 预设 token：`frontend/src/layout/presets.ts`
-- schema 校验：`frontend/src/layout/validator.ts`、`componentSchemas.ts`
-- 响应式摘要：`frontend/src/layout/responsive.ts`
-- 配置中心：`frontend/src/views/layout/{LayoutPresetsView,LayoutPagesView,LayoutComponentsView}.vue`
-- 后端持久化与校验：`backend/storage/layout_config.py`、`backend/api/layout.py`
-
-各页面的指标清单、业务含义与操作目的地由对应架构文档维护，实际业务文案保留在领域代码中。响应式清单登记实现与验证证据，不另行定义设计规则。
-
-设计契约变更须同步对应共享实现、检查器及适用测试，新增或实质更新规则按[设计规范变更与门禁覆盖](agent-works/testing/guide.md#设计规范变更与门禁覆盖)确定验证层、正反例、实际 CI 入口及覆盖状态；页面或组件变更按 §7.4 维护登记，实际验证范围与未验证项写入相应响应式清单或当次交付，不在本文积累阶段流水。
-
-文件头 frontmatter 只保留已被自动化读取的兼容字段；运行时 token 以 `global.css`、`presets.ts` 和 `themeSurfaces.ts` 为准。新增 token 不回填 frontmatter，除非同步新增机器读取契约和测试。
+文件头只保留自动化读取的兼容字段。运行时以共享实现为准。
 
 ## 1. 视觉主题与氛围
 
@@ -80,40 +66,27 @@ typography:
 - 金融涨跌使用 `--market-up-color` / `--market-down-color`，不要在页面里直接写红绿 hex。
 - 带零基准的金融数值轴通过 `components/chartAxisLabel.ts::marketAxisLabelColor()` 统一判色：正值使用金融上涨色，负值使用金融下跌色，两位小数显示为零时保持中性色；价格轴按对应零涨幅基准换算后与百分比轴同色，缺少有效基准时保持中性。十字光标数值标签通过同文件 `marketAxisPointerLabel()` 复用该判色，价格、百分比和指标各自保留格式，中性背景及边框消费图表主题；日期、成交量、评分等无方向语义的标签不套用此规则，序列身份色与风险回撤曲线颜色保持各自语义。
 - ECharts 精确版本以 [package.json](frontend/package.json) 及锁文件为准，富文本光标标签修复由 [依赖补丁](frontend/patches/) 承接；升级必须同步匹配补丁并复核真实标签几何，不得只修改本机 `node_modules`。
-- `StockChartWorkspace` 及个股详情股票画布通过 `stock-chart/chartUtils.ts::stockChartTheme()` 读取 CSS 语义色；该工作区的 MACD 正柱与金叉使用 `--market-up-color`，负柱与死叉使用 `--market-down-color`。交叉事件使用贴近当日 DIFF 点的“金叉/死叉”标签表达，标签只保留连接事件点的短三角指针，不显示贯穿面板的长引导线或独立圆形锚点；不得只依赖红绿颜色，也不为金叉新增独立金色 token。信号标签使用主题中性表面和高对比中性文字，方向色只用于轮廓和短指针；信号 item 悬停必须显示类型与完整交易日期。
-- 股票 MA/VMA/MACD 折线的序列身份色统一以 [chartUtils.ts](frontend/src/components/stock-chart/chartUtils.ts) 的 `trainingChartSeriesPalette()` 为事实源，具体色值和明暗差异不在消费页复制。K线和量能均线的周期、标题、ECharts 名称与色板键分别由 `KLINE_MA_DEFINITIONS`、`VOLUME_MA_DEFINITIONS` 唯一声明，序列、有数据标题和空数据标题必须共同消费，不得复制周期数组、标签映射或颜色。盘感训练、回测和个股详情必须共同消费该色板；序列色只表达指标身份，不表达涨跌方向。K 线 tooltip 的收盘与涨幅才按相对昨收使用涨跌色，平盘保持中性。
-- K 线 tooltip 的顶部和左右停靠位置必须与 K 线绘图区共同消费 `STOCK_CHART_GRID_TOP`、`STOCK_CHART_GRID_SIDE`，不得在浮层侧追加近似内缩量。应用启用非 100% 显示比例时，HTML tooltip 必须挂到未缩放的 `body` 避免父级缩放与自身 `translate3d` 叠加导致文字模糊，并把浮层视口尺寸按实际显示比例换回图表布局坐标后再计算避让与右侧停靠。左右切换必须同时满足光标进入当前浮层水平占用区、浮层与当前蜡烛高低价像素矩形发生二维重叠；蜡烛矩形由当前 ECharts 实例实时换算。任一条件不成立或无法取得像素矩形时保持左侧，禁止仅凭光标位置或 candlestick 参数猜测遮挡。行情摘要必须使用稳定表格网格：时间与日期共用浮层左右边界，主价格纵向跨越全部指标行，字段名左对齐、字段值右对齐，相同行保持统一基线；禁止以多个独立 flex 列和内容宽度近似对齐。点击日 K 下钻分时后，分时弹窗存续期间只锁定所点蜡烛的竖向日期线、横向数值线、右轴百分比标签和底部日期标签；不强制显示左上行情内容浮层。关闭弹窗后再清理锁定状态并恢复消费页原行为。
-- 普通 ECharts 提示行共用 `chartTooltipRowHtml()` 外壳，领域字段和专用表格由各图表提供。
-- `StockChartWorkspace` 的 K 线左轴显示价格，右轴显示同一基准下的涨跌幅，十字光标两侧标签必须保持各自语义。K 线必须标出当前可视窗口内基于实际 `high` / `low` 的最高价和最低价，缩放或拖动窗口后实时重算；“截止”涨跌测算以当前可视窗口最后一根 K 线为终点，图内浮层与图外摘要保持一致；标签使用主题中性色并朝绘图区内部展开，不得使用涨跌色暗示方向，也不得由消费页面重复实现。多粒度行情统一消费共享周期切换与暖机数据；对应周期的技术指标必须由后端原子定义计算并携带明确周期上下文，前端只聚合展示序列和对齐结果。历史不足显示“—”，请求完成前不得把旧周期指标复用到新周期。标题行只承载视图切换、日期和操作入口，标题不重复当前选项，固定指标行纳入面板最小高度。只有语义适用的图表实例才登记周期与测算能力，页面内切换使用会话态，不隐式改写默认配置。
-- 低频图表操作统一进入 `StockChartOperationsDrawer`：抽屉默认关闭且边界限制在所属工作区；画布最小高度超出已定位的裁切宿主时，以该可见宿主为边界并由正文内部滚动承接，避免末项被裁掉。支持遮罩、关闭按钮与 Escape 关闭并恢复入口焦点；操作按职责进入独立 `ChartOperationGroup`，统一复用 `PageSettingItem` 的标签与控件布局；采用无卡片的纵向表单，各字段等宽对齐，以共享间距区分，不为每项增加独立底板和边框。由默认配置派生的页面操作只更新会话值，除非用户执行明确的持久化动作。派生行情结果统一复用 `StockQuoteSummary` 数据模型：页面已有常驻摘要区时追加独立分区，否则附加到图表 tooltip；图内浮层只保留下一步操作指引，不重复结果。切换数据粒度或模式时必须清理不兼容的光标、选点与缩放状态；日期与统计说明保持中性色，只有涨跌值使用金融语义色。
-- `StockChartWorkspace` 不会随 CSS 变量自动重绘；必须只通过 `stock-chart/useStockChartTheme.ts::useStockChartTheme()` 消费响应式股票图表主题，不得自行组合 `useTheme`、`useLayoutPreset`、`themeRevision` 和 `stockChartTheme()`。该入口统一覆盖明暗切换、预设 key 切换和当前预设同 key 后端覆盖更新。本条适用于个股详情、板块行情、盘感训练和回测的股票图表；其它图表不会自动继承，扩大适用范围时必须同步完成运行时改造和独立回归。日 K 与分时必须使用 SVG renderer，避免应用根非整数缩放反复采样 Canvas 位图；分类柱宽必须额外乘元素实际显示比例，禁止 `zoom` 扩展后的布局宽度把 K 柱、量柱或 MACD 柱的视觉缩放抵消。
-- `StockIntradayChart` 与日 K 共用上述股票图表主题：价格线与价格图例使用主题中性主文字色（浅色近黑、暗色近白），价格悬浮圆点外圈沿用线色、内部跟随图表背景，避免暗色白线上的圆点被白色填实；分钟浮层主价格与涨跌幅按相对昨收使用金融涨跌色，平盘或缺少有效昨收时保持中性；均价复用 MA5 身份色，昨收使用中性虚线并以 `0%` 标注；分钟成交量统一以手展示，量能标题同步展示当前全部分钟点之和。
-- 分时量柱按“当前分钟收盘价相对上一分钟收盘价”判色：上涨使用金融上涨色、下跌使用金融下跌色、持平在浅色主题使用中性灰、黑色主题使用白色；首分钟以前收为参考，前收也不可用时使用弱中性色。平盘量柱禁止悬停提亮，并须在 SVG 缩放后保持设备像素边缘对齐，避免同一中性色因半像素抗锯齿呈现多档深浅。日 K 量柱仍按当日开收方向判色，两者只共享 `buildStockVolumeBarSeries()` 的柱形构造，不得混用方向口径。价格与量能数值轴固定在左侧，价格区右轴按昨收映射涨跌幅；共享十字光标 tooltip 继续展示分钟明细，不另做指标卡或页面私有色板。
-- 日 K 与分时必须共同消费 `app-stock-chart-frame` 外框、`StockChartPanelHeader` 标题栏、`StockChartLegend` 图例项、`StockChartPanelDivider` 面板分隔和 `buildStockVolumeBarSeries()` 量柱构造；折线统一使用短线标识，柱状序列统一使用小柱标识，标签使用中性文字、当前值使用序列身份色。分时上图标题为“分时”并承载价格/均价图例，下图标题为“量能”，两图之间使用独立的 8px 双边框分隔区，不允许拿上下绘图区的边界网格线冒充分隔线；标题栏是图表容器的 DOM 结构，不得通过 ECharts `title`、`graphic` 或页面私有边线仿制。标题栏与绘图区保留紧凑安全间距，量能图区顶部留白不得小于 12px；分时两个横轴不重复绘制坐标轴边线，价格与量能纵轴网格不显示最小值和最大值边界线，底部时间轴只显示 `09:30`、`11:30`、`15:00` 三个市场时点，不把午休两端拼成复合标签。
-- 分时价格纵轴以有效昨收为中心，按当日价格与均价的最大偏离对称展开，涨跌停边界不额外增加留白；上下绘图区统一预留 64px 左右轴边界，保持时间轴对齐。
-- 全站 ECharts 统一通过 `components/echartsRenderer.ts::initVectorEChart()` 使用 SVG renderer，并在共享入口把根级缩放后的指针视口坐标换回图表布局坐标，避免非整数缩放造成 Canvas 位图重采样模糊或光标命中偏移；禁止页面直接调用 `echarts.init()` 或增加私有坐标补偿。非股票 ECharts 统一通过 `components/chartTheme.ts::useEChartsTheme()` 消费背景、坐标、文字、tooltip 和序列语义色；该入口与股票主题共同复用 `useResponsiveEChartsTheme()`，覆盖明暗、预设 key 和同 key 后端覆盖更新。`EquityChart`、`GrowthChart` 已纳入，不再作为固定明暗色板例外；新增图表主题消费者不得只监听 `isDark` 或在组件内维护第二套基础色板。
-- 股票分时与日 K 的绘图区必须统一隐藏左右数值轴边框，价格与量能水平网格线统一使用实线；只有昨收 `0%` 基准线保留虚线语义，不得把普通网格线整体改为虚线。
-- 相对走势类折线图统一遵循“左具体值、右百分比”轴契约：百分比序列和右轴保持共同相对尺度，左轴按当前主观察对象（无主观察对象时按首个序列）的基准价反算对应价格或指数点位；多标的绝对值不得直接混画到同一尺度。股票与板块走势对比统一消费 `marketCompareChart.ts::buildMarketCompareLineOption()`，禁止页面私有交换左右轴或维护第二套换算。图表内部可为边界与分隔保留更高计算精度，但所有用户可见的百分比轴标签、光标标签和悬浮值必须统一消费 `utils/marketValue.ts::formatMarketPercent()` 并显示两位小数。
-- 分项评分徽章使用 `--score-high-*` / `--score-mid-*`，低分使用弱底色和占位文字色；评分热力格（`SubScoreBars`）、训练评级、买卖标记等**内联 style 颜色的组件统一经 `components/chartTheme.ts::useStatusColorPalette()` 消费当前生效 token**（强弱梯度=跌绿→成功→警示→危险→涨红；买卖=主色蓝/警示橙；评级 S/A/B/C/D=警示/成功/主色/中性/危险），不得在该组件内维护私有绿橙红色阶或 Element 默认色。
+- ECharts 只通过 [initVectorEChart](frontend/src/components/echartsRenderer.ts) 创建 SVG，并在共享入口把缩放后的指针坐标还原到布局坐标。股票图表用 `useStockChartTheme`，其他图表用 [useEChartsTheme](frontend/src/components/chartTheme.ts)。两者共用 `useResponsiveEChartsTheme()`，明暗、预设切换和同 key 覆盖均重绘。禁止私有坐标补偿、色板或只监听明暗。普通提示行使用 `chartTooltipRowHtml()`，领域提供字段或专用表格。
+- 股票、训练和回测共用 [chartUtils](frontend/src/components/stock-chart/chartUtils.ts) 的 `stockChartTheme()` 和 `trainingChartSeriesPalette()`。MA、VMA、MACD 折线颜色识别序列，不表达涨跌。序列、正常和空数据标题统一读 `KLINE_MA_DEFINITIONS`、`VOLUME_MA_DEFINITIONS`。信号与行情色见[股票图表工作区](#股票图表工作区)。
+- 股票和板块相对走势共用 [buildMarketCompareLineOption](frontend/src/components/marketCompareChart.ts)。序列和右轴用共同百分比尺度，左轴按主观察对象（无则首条）基准反算价格或点位，禁止混画绝对值。计算保留必要精度，轴、光标及提示百分比用 `formatMarketPercent()` 显示两位小数。
+- 分项评分徽章使用 `--score-high-*` / `--score-mid-*`，低分使用弱底色和占位文字色；训练评级、买卖标记等**内联 style 颜色的组件统一经 `components/chartTheme.ts::useStatusColorPalette()` 消费当前生效 token**（买卖=主色蓝/警示橙；评级 S/A/B/C/D=警示/成功/主色/中性/危险），不得在该组件内维护私有绿橙红色阶或 Element 默认色。
 - 页面提示、弱文本、占位文本优先使用 `--app-warning-text`、`--app-muted-text`、`--app-placeholder-text`；确属 Element Plus 标准状态时可直接用 `var(--el-color-*)`。
 - **颜色单一事实源**：任何状态/金融/评分/评级/买卖颜色只允许来自 `LAYOUT_PRESETS` token（经 `--el-color-*`、`--market-*`、`--app-*-text`、`--score-*` 或 `useStatusColorPalette()` 消费）；页面、组件、Canvas fallback 一律与 `balanced` 预设同值，禁止出现 `global.css` 或组件内平行硬编码的第二套色板。图表 fallback（`chartTheme.ts`/`chartUtils.ts`）也必须与预设当前值保持一致并随色板演进同步更新。
 - 普通操作文字与禁用操作文字分别使用 `text`、`textMuted`；二者按 WCAG 线性相对亮度计算的差值必须 `≥ 0.06`。这是文字层级阈值的唯一数值事实源，内置 token 校验和运行时合并均须守卫；管理员预设不开放正文颜色。
 - 预设运行时必须同步覆盖 Element Plus 语义色的基础色、RGB 通道、`light-3/5/7/8/9` 与 `dark-2` 派生色；`error` 与项目危险色同源。按钮、链接、提示、分段控件、焦点和禁用态不得回退到组件库默认蓝绿橙红色阶。**金融涨跌色与状态/评分文本色不走 el 的 light-*/dark-2 派生，而是直接消费预设 `marketUp`/`marketDown`/`success`/`warning`/`danger` 主色（亮色模式该主色即为提彩后的鲜亮值），避免派生工艺造成哑光。**
 
-预设规则：
+**品牌与登录**
 
-- 登录页与工作台必须同源：同一 `light/dark` 下，登录右侧交互区基础色等于工作台 `pageBg`，登录卡片可见色等于工作台 `surfaceBg`；白天和夜间的 `pageBg`、`surfaceBg` 分别保持相同，页面与卡片主体通过边框、间距和交互态表达层级，不用常驻底色色块互相分层。结构化信息内部可使用下述 `--app-section-bg` 区分标签格、KPI 与摘要组，不得借此改变图表或卡片主体底色。该关系以 `frontend/src/layout/themeSurfaces.ts` 为底色事实源，并由 `presets.spec.ts` 守卫。
-- 登录或注册成功时，登录页当前可见的 `light/dark` 是本次会话的明确模式：进入工作台前先暂存，鉴权后优先写回用户偏好；只有登录页没有形成待同步模式时，才允许远端用户偏好覆盖本地模式。
-- 登录页恢复为修改前的全屏左右品牌布局：左侧承载品牌字标、趋势轨迹与“看见趋势，先于共识。”主视觉文案，右侧承载独立登录/注册卡片；页面结构、文案层级与交互以 `LoginView.vue` 的恢复版本为准。
-- 登录页桌面双栏以左侧约 55%、右侧约 45% 分配可用宽度，登录/注册卡片最大宽度 480px，空间不足时随右栏收缩；进入单栏布局后卡片最大宽度 430px。账号、密码、验证码等表单标签至少使用 12px 辅助标签 token，标题下说明、登录/注册切换标签和输入值使用 14px 正文 token，卡片底部说明至少使用 12px 辅助标签 token；左侧趋势数据标注中的名称和涨跌值同样不得使用装饰字号。登录页的独立品牌排版不豁免可读业务文字的字号下限。
-- 登录/注册字段名由输入框内的浮动标签呈现一次：空值时标签以正文字号垂直居中，输入或浏览器自动填充后移到框内顶部并使用辅助字号，清空后恢复居中；空值聚焦不提前上移。占位属性仅用空格承接原生空值状态，不重复显示字段名；用户输入值用正文字号。
-- 登录页可保留原有光晕、网格、轨迹、透明和模糊等品牌装饰，但装饰层不能改变 `themeSurfaces.ts` 和 `presets.ts` 定义的基础底色事实源；按钮、焦点、品牌强调、趋势轨迹、Logo 渐变和光晕必须消费当前运行时 `primary`，禁止遗留独立硬编码主题色。
-- 登录页与应用外壳的「复盘啦」必须直接复用 `BrandMark` 的同一几何、尺寸、渐变、文字与描边定义；组件不提供 `login/shell` 场景变体，消费容器不得覆盖 `--brand-*` 形成第二套字标。只有容器不足 `184×52px` 时允许按原始宽高比整体缩放。Logo 渐变由运行时 `primary` 派生，因此新增并启用颜色预设后，登录页与工作台会同步更新。
-- `balanced`（澄空蓝）使用鲜明蓝色信号；页面、边栏、卡片、悬停和文字属于固定中性基础表面，只受明暗模式控制。视觉预设只管理明暗语义色、边框、阴影和共享圆角，不得携带密度、间距、分页、抽屉、筛选状态、组件默认或响应式策略。
-- 外观抽屉必须保留视觉预设区：当前只有一套时显示唯一选中项；“视觉预设”页新增并启用自定义项后，无需改前端代码即可出现在抽屉并驱动运行时。登录页不提供视觉预设管理入口。
-- 默认 `balanced` 固定启用并作为外观兜底，前后端均禁止停用；自定义预设的启停统一由列表行操作管理，编辑抽屉不重复提供开关。停用或删除当前自定义预设时立即回退默认并清除旧选择，重新启用不自动切回。当前所选预设的已保存 token 优先于内置默认；未选预设不影响当前外观，页面/用户布局层不能覆盖视觉 token，固定中性表面和圆形、胶囊等组件形态仍遵守各自设计契约。
-- 外观抽屉提供独立的「界面比例」：100% 表示设计 token 的原始尺寸。自动模式按当前屏幕有效逻辑面积连续调整，小屏保留总览、大屏改善阅读；自定义模式允许连续微调，切换模式继承当前比例以避免跳变，并提供「恢复100%」。滑块不显示会遮挡模式选项的数值气泡。自动比例、尺寸档案、偏好与缓存恢复，以及应用缩放、坐标和浮层的完整实现契约统一见 [界面比例策略](agent-works/configurable-layout-system/display-scale-policy.md)。
-- 启用预设的名称与视觉 token、独立的自动缩放指数通过登录公开配置下发，并分别写入首屏安全缓存。登录页与工作台必须共同消费同一公开配置，不得各自解析或维护另一套。公开配置禁止携带页面、组件或响应式布局字段。
+- 登录右区与工作台共用 `pageBg`，登录卡片与内容面共用 `surfaceBg`。两色在同一明暗模式下相同，层级靠边界、间距及状态。`--app-section-bg` 只区分标签格、KPI 或摘要组。品牌装饰不得改变底色。按钮、焦点、品牌、轨迹、光晕和渐变从当前 `primary` 派生。
+- 登录与外壳直接用同一 `BrandMark`，不得按场景变形或覆盖 `--brand-*`。仅容器不足 184×52px 时允许等比缩小。桌面全屏左侧约 55% 展示品牌、趋势与主文案，右侧约 45% 放登录或注册卡片，卡片随栏收缩，双栏和单栏上限分别为 480px、430px。
+- 输入框只用一个浮动标签，占位属性仅为空格。空值时标签居中，聚焦不提前上移。输入或自动填充后移至框内顶部，清空复位。空值标签、输入值、标题说明与切换用 14px 正文，浮起标签和底部说明至少 12px。趋势名称与数值不得用装饰字号。
+- 登录或注册成功前暂存可见明暗模式，鉴权后优先同步该偏好。仅无待同步模式时允许远端覆盖。
+
+**外观选择**
+
+- 默认 `balanced`（澄空蓝）前后端固定启用。外观抽屉始终展示启用项及选中态，登录页无管理入口。自定义项只在列表行启停，停用或删除当前项立即清除选择并回退，重新启用不自动切回。
+- 仅当前项已保存的语义色、边框、阴影、共享圆角覆盖内置值。中性表面、文字和悬停随明暗，组件形态不变。页面和用户布局不得覆盖视觉 token。登录页与工作台共用[公开配置与装配](agent-works/configurable-layout-system/frontend-layout.md#视觉预设明暗模式与比例装配)，名称与 token、自动比例指数分开缓存，禁止夹带布局、组件或响应式字段。
+- [界面比例](agent-works/configurable-layout-system/display-scale-policy.md)独立于预设。100% 为设计原值，自动模式随有效逻辑面积连续调整，自定义可微调。切换继承当前值，提供恢复 100%，滑块气泡不得遮挡选项。
 - 行情身份摘要（`MarketDetailHero`）、行情主次栏头（`AppWorkspacePane`）、板块静态指标和交易纪律快捷卡保持中性底色，不恢复主色浅背景或渐变强调；真实选中、悬停及状态反馈继续沿用既有语义。
 - 侧栏、顶栏与工作标签栏共用中性导航底色；白天使用等 RGB 通道的近白色，仅比纯白内容区稍暗，登录品牌区沿用同一基础色。底色数值统一维护在 `themeSurfaces.ts`，首屏 CSS 兜底必须同步。
 - 页面设置抽屉保留 `32%` 黑色遮光层，用于明确浮层焦点和点击外部关闭边界；遮光层属于临时交互状态，不参与主题底色定义，抽屉内容面与页面常驻容器仍必须使用中性明暗表面。
@@ -146,13 +119,8 @@ typography:
 
 排版规则：
 
-- 标题用于定位页面和分区，不用于装饰性大字。
-- 页面顶部标题区统一结构：`<h2 class="app-page-title">` 承载页面标题，说明性长文进 `HelpTip`（内嵌标题内，勿放工具栏/`<p>` 内避免下沉），标题下用一行 `<p class="page-subtitle">` 说明页面用途。`page-subtitle` 为全局语义类（`--el-text-color-secondary` + caption），禁止页面私有定义 `.page-subtitle`/`.page-sub`/`.sub` 颜色字号。
-- 可导航页面标题必须通过 `useMenuPageTitle()` 读取后端菜单树中的当前名称，路由 `meta.title` 只作菜单未就绪时的稳定回退；页面不得重复硬编码菜单标题。阶段标题通过该入口的 `suffix` 统一拼接，保持菜单改名后基础标题同步变化。
-- 页面顶部标题字号唯一来源是全局 `app-page-title`，禁止页面用 `.page-head h2`/`.title h2`/`.title-row` 等私有选择器覆盖标题字号或边距；详情页对象标题（个股/板块名）同样走 `app-page-title`。
-- 标题内嵌 `HelpTip` 时，标题行使用 `align-items: center`（flex 或 `vertical-align: middle`）保证圆点与标题垂直居中，不随行高下沉。
-- 页面、分区、组件组和弹层标题禁止出现中英文圆括号，只保留名称；用途、适用范围、技术标识等简短说明使用 `HelpHint`，多段说明使用 `HelpTip`。表头名称与元信息同样禁止圆括号，单位和口径的呈现按本文件“表格与列表”执行。标题收展和帮助入口独立操作，不因查看说明改变折叠状态。
-  动态标题的括注拆分共同消费 `utils/headingText.ts`：表头由 `resolveTableHeader()` 归入辅助元信息，股票图表面板由 `StockChartPanelHeader` 归入 `HelpHint`；保留复权和 MACD 参数说明，不在消费页私有截取或丢弃。
+- 标题只标识页面或分区。可导航页面的 `h2.app-page-title` 用 `useMenuPageTitle()` 读取菜单名，菜单未就绪才回退 `meta.title`。下方 `p.page-subtitle` 一行说明用途。阶段标题用 `suffix`，详情对象同用标题类。禁止局部覆盖字号、边距和颜色。帮助嵌入标题并垂直居中，独立于收展操作。
+- 页面、分区、组件组、弹层标题及表头名称和元信息不用中英文圆括号。短说明用 `HelpHint`，多段用 `HelpTip`。动态括注由 `utils/headingText.ts` 拆分，`resolveTableHeader()` 归入元信息，`StockChartPanelHeader` 归入帮助，保留复权及 MACD 参数。
 - 页面主体新增 `font-size`、`line-height`、`font-weight` 时必须引用上述 token 或语义类；原始数字仅允许出现在共享 token 定义、§3.5 登记的品牌选择器或图表数字适配器中；第三方适配、角标和图标同样消费已有 token，不是整文件豁免。禁止页面内联添加另一套字体规则。
 - 10px 以下只允许使用 `--app-font-size-ornament` 或 `--app-icon-size-xs`，用于图标内部标记、红点角标或不可读正文之外的装饰性标尺；不得用于业务说明、表格、表单、按钮、筛选项。
 - 11px 只用于弱标签或极窄 chrome 信息；业务内容、表格单元格、表单 label、按钮文案不得小于 12px。
@@ -160,12 +128,7 @@ typography:
 - 微字号（`--app-font-size-micro`/`tiny`/`ornament`）不得通过无 `>` 限定的宽泛后代选择器（如 `.xx span`、`.xx strong`）声明——此类规则会把它误传给嵌套的数值、标题等本不该用小字号的元素。微字号只允许作用于语义类、`:global` 或 `>` 限定的直接子级；容器用常规字号，内部小字通过独立子级规则声明。该约束由 `typography-spacing-system.spec.ts` 强制，禁止用 `>` 缺失的选择器绕过。
 - 表格内长文本默认省略、tooltip 或详情承接，不默认自动换行撑高行高。
 - 表格和列表中可点击的字段值（代码、名称、日期、对象和状态明细入口）统一使用 `.app-table-field-link`：字重固定消费 `--app-font-weight-regular`，字体、字号和行高继承字段所在的正文或标签容器。原生 `a` / `RouterLink`、`el-link` 和触发分析区/抽屉的 `el-button link` 必须使用同一角色，不能因底层控件不同而自动套用命令按钮的分区字重；静态文本变为可点击、无权限退为普通文字及悬停/焦点/按下时均不改变字号和字重。可点击性通过既有主色、下划线和焦点反馈表达，状态入口保留业务语义色；禁止在消费页、名称组件或其文字子节点覆盖字段链接的字体属性。表头、KPI/金融数值强调、选择标签与“编辑/删除/添加”等命令继续遵守各自角色，不对表格全部按钮统一降字重。样式唯一入口为 `styles/global.css`，接入与局部覆盖由 `layout/__tests__/interaction-color-consumers.spec.ts` 校验。
-- 说明入口的选型、正文结构和可访问名称统一见[提示、截断与可访问名称](#提示截断与可访问名称)；字号与行高继续消费本节 token。
-- 组件内提示、说明、空状态、校验文案必须按容器宽度排版，避免长句硬塞一行；必要时分行、缩短文案或交给 tooltip / popover 承接，不得挤压主操作区或造成文本重叠。
-- 按钮、标签、抽屉标题、表格控件中的文字不得溢出容器。
-- 金融数字按列右对齐或按业务组件一致处理，避免同列数字参差。
-- 同一行并列的对象识别块、摘要组、状态块等同层信息块，外层默认在交叉轴居中；表单和工具栏继续遵守各自的控件基线规则。只有明确包含多行标题/说明、且右侧操作需要钉住首行的页面页头使用顶部对齐。不得把页面页头的顶部对齐规则套用到单行摘要或指标组。
-- 行情摘要统一消费 `StockQuoteSummary` 与 `stockQuoteSummaryHtml()`：无标签最新价主列垂直居中，可在主值下展示涨跌额与涨跌幅辅助行，并以主题边框和信息列分隔；列宽由内容推导，禁止消费页硬编码固定像素列宽。K 线浮层与个股详情以最新 K 线为基线，仅汇总当前可视窗口的格式化行情与测算结果；字符容量算法统一见 [stockQuoteSummaryWidths](frontend/src/components/stock-chart/stockQuoteSummary.ts)，页面不得另算列宽。光标移动只更新内容，切股、换周期、刷新或调整窗口时才重算并允许收窄，不扫描窗口外历史或均线热身数据。个股详情附加字段一并参与容量汇总；业务日期、历史市值/股本、估值缺口和来源口径统一遵守[个股详情架构](agent-works/architecture/stocks-and-groups.md#k线量能与-macd-三图工作区)。字段名保持总股本/流通股，通过共享 HelpHint 解释日期和来源，图标支持悬浮及键盘焦点提示；单位按当前数值换算且不触发光标列宽重算；字符容量跟随字体与界面比例，空间不足时由摘要区内横向滚动承接。分时分钟浮层按本次分钟窗口的摘要汇总字符容量，光标移动时保持列宽；其余未指定容量的消费者保留内容自适应。行列容量及列距参数由 [StockQuoteSummary](frontend/src/components/stock-chart/StockQuoteSummary.vue) 和共享模型维护，个股详情使用宽松列距，其余消费者沿用默认；不得在页面复制内部排版配方。常驻头部补充分区的分隔线两侧统一消费 `--stock-quote-section-gap`；行情浮层采用紧凑表格和共享内距，截止测算在表格下方单行展示，不额外占旁列；分时分钟浮层复用同一 HTML、字阶与缩放外壳，均价保持序列身份色。K 线和个股详情头部每列四行，分时每列两行；开盘位于信息首项。K 线浮层与个股详情头部的单根行情字段必须共同消费 `buildKlineQuoteSummary()`，统一字段名称、顺序、精度、单位和空值，详情头部只在该基础摘要后追加量比、市值、估值和股本；总市值、流通市值、总股本、流通股必须连续组成同一信息列。所属行业等对象关系不得混入行情数值字段，统一由所属板块面板承载。K 线浮层、分时弹窗顶部与个股详情共享同一字段分组模型，不再使用全局 `.app-metric-*` 等宽指标网格；个股详情和板块详情在头部常驻展示行情摘要，关闭 K 线内容浮层，仍保留十字光标、标题联动、缩放及适用的下钻能力；板块详情通过 `useKlineHeaderQuote` 消费图表的光标、当前周期窗口与测算事件，切换对象或周期时清理旧联动状态。板块列表、个股查询、榜单、天梯及评分/筛选等外层分析区在 K 线模式下统一由分析头部常驻展示行情摘要，关闭 K 线内容浮层；测算结果进入摘要的独立补充分区。头部沿用共享行情模型及字符容量，切换对象、模式或周期清理旧联动；加载或失败时不得在新对象身份下显示旧对象行情。
+- [说明与提示](#提示截断与可访问名称)、校验和状态文案按容器换行、缩写或转入浮层，不能溢出或挤压主操作。金融数字同列对齐，同行信息块遵守[同行布局](#同行布局基础规范)，行情摘要见[股票图表工作区](#股票图表工作区)。
 - 股票代码、配置 key、日志字段、接口路径等技术标识可使用 `--app-font-family-mono`，但仅限值本身，不把整段说明改成等宽体。
 - 不使用英文 eyebrow、kicker 或类似小标题作为纯装饰；页面层级使用清晰的中文标题、副标题和业务状态。股票代码、MACD、HTTP 方法等真实业务或技术标识不属于装饰英文。
 
@@ -187,11 +150,28 @@ typography:
 
 视觉环境 → 基础密度提供三档选择与“统一应用”，以“基础密度”直接作为分组标题，不再嵌套“布局”和重复事项标签。选择本身不改变页面，点击后一次性更新当前账号全部已登记页面的用户层 `density`，保留其它布局和组件值；不建立全局覆盖层、不锁定后续逐页调整。页面布局、视觉预设、系统组件三个管理页也接收密度同步，但仍不提供个人设置抽屉和用户组件配置。已打开及缓存页面立即更新，未打开页面从 PG 读取；已打开的页面 Teleport 浮层跟随其触发页更新。应用采用单事务补丁，失败整批回滚，保留选择并提供重试；字号、显式尺寸及应用外壳密度沿用原契约。
 
-间距规则：
+#### 同行布局基础规范
 
+所有页面、弹窗、抽屉、表格单元格和共享组件遵守同一原则。**容器控制间距和对齐，同行子项不单独补位。** 先按操作关系确定分组，再选择布局。
+
+| 使用场景 | 容器与对齐 |
+|---|---|
+| 操作、输入、筛选 | 使用 `AppControlRow`。关联标签和控件通过 `AppControlItem` 整体换行，间距和高度跟随密度。 |
+| 标题、状态、图标、标签、说明和轻量操作 | 使用 `.app-inline-info`，紧密组合用默认 6px，独立信息或操作与反馈使用 `.app-inline-info--md` 组合档 8px。占满可用宽度叠加 `.app-inline-info--fill`。已有横向分组可复用 `.app-cluster-*`。 |
+| 多行信息、独立反馈 | 整组与上下内容的间距交给外层 `.app-stack-*` 或既有布局容器。独立成行的提示可按角色保留段间距。无可见内容时不额外占位。 |
+| 特定业务布局 | 需要显式列轨道、主次分栏或局部响应式排列时，可使用 Flex 或 Grid 配合共享间距变量。控件行改用 Grid 时显式声明列轨道，单列铺满用 `minmax(0, 1fr)`。数值和单位可按文字基线对齐，多行正文按阅读起点对齐。 |
+
+- 同行的按钮、状态点、标签和说明默认垂直居中。多行标题或说明需要操作贴首行时可按起点对齐。横向和换行间距由容器的 `gap` 控制。子项不得使用正负外距、相对定位、平移或单项 `align-self` 修补错位，使用间距变量也不能代替正确的结构。允许清零库默认外距，允许用 `auto` 分隔左右操作组。层级缩进、独立行段距、定位角标和共享交互动效按所属角色处理。
+- 空间不足时，相关内容成组换行，长说明可断行。表格单行场景按 §3.2 的截断与提示规则处理。按钮、状态或说明因权限、加载、异常切换而增减时，其余内容保持对齐，不用空元素或固定高度占位。
+- [同行布局检查](frontend/scripts/check-inline-alignment.mjs) 由 `check-control-rows.mjs` 接入 `npm run check:design`。检测可静态识别的共享行、横向 Flex、表单项及行内组合的子项偏移，检查操作或标签与说明混排时的容器、对齐与间距。修改规则时同步 [正反例](frontend/src/layout/__tests__/control-row-consumers.spec.ts)。任意运行时绑定、跨组件插槽、复杂选择器、Grid 排布和实际换行仍需浏览器核对，重点检查同排中心、窄宽长文案和内容增减。
+
+#### 页面与分区间距
+
+- 摘要区紧接独立筛选栏或操作栏时，展开和收起均保留一档 `--app-space-2` 间距。优先由父容器的 gap 承接，已有间距不叠加。工具栏已管理与下方表格的间距时，可由摘要区单独提供底部间距。标题行的收展命令遵循[按钮与输入](#按钮与输入)的尺寸继承规则。
+- 同排等高统计面板中，标题保持自然高度，重复指标行在各自内容高度基础上均分纵向余量，行内内容垂直居中。换行、内容增多或窄屏改为上下排列时，保留自然高度和最小行间距，不按固定行数设高。空态、加载提示不参与指标均分，进度条长度始终按业务比例绘制。参见[数据全景](frontend/src/views/data/OverviewView.vue)的 `.domain-panel`，验收时切换不同指标数量并核对多行内容和单栏布局。
 - 页面新增 `gap`、`padding`、`margin` 时优先使用 spacing token 或语义类；不得随手新增 5px、7px、9px、11px、13px、15px 这类游离节奏。
-- 6px 仅用于控件内部图文、顶栏轻量状态组、极小图标与文字之间；10px、14px、18px 只作为已有组件历史兼容或特定密度调优，不作为新增页面默认节奏。
-- 同一行内控件必须在视觉基线上对齐；说明文字和控件作为一个整体时使用 `AppControlItem`，多个控件行使用 `AppControlRow`。常规控件外框动态消费行提供的共同高度，行保持自然高度并允许换行，不按最高控件测量回写。
+- 6px 用于控件内部图文、紧密行内信息、顶栏轻量状态组、极小图标与文字之间；10px、14px、18px 只作为已有组件历史兼容或特定密度调优，不作为新增页面默认节奏。
+- 控件组合按[同行布局基础规范](#同行布局基础规范)对齐。常规控件外框动态消费行提供的共同高度，行保持自然高度并允许换行，不按最高控件测量回写。
 - 同一表单项内可同时显示的并列输入控件由 `AppControlRow` 或 `.app-cluster-*` / `.app-stack-*` 共享间距容器承接，不使用控件私有水平 `margin` 补间距；`0` 重置和 `auto` 对齐可保留。日期起止等复合字段可保留显式列轨道并消费 token `gap` 的 Grid；`template` 不提供布局，条件互斥的控件和分组内部选项不按并列字段计数。该结构与间距约束由 `check-control-rows.mjs` 检查。
 - 所有 `var(--xxx)` 引用须有源码、运行时或锁定组件库中的定义，或提供显式 fallback；嵌套 fallback 和变量别名同样受控，不按变量前缀整包豁免。检查入口为 [check-css-variables.mjs](frontend/scripts/check-css-variables.mjs)，纳入 `check:design`；解析细则见源码。静态检查只证明名称有效性，不证明运行时继承、任意动态表达式或属性值语法正确；字体 fallback 继续服从字体专用的更严格规则。
 - 同一页面内不得同时出现多套标题上/下边距节奏；分区标题下接正文用 4-8px，下接表格或复杂控件用 8-12px。
@@ -199,14 +179,12 @@ typography:
 
 ### 3.2 行内信息单元规范
 
-同行内容必须先判断是一个连续文本，还是多个独立信息单元；明显不是同一个连贯内容单位的信息不得直接相邻。统一按以下契约表达：
-
 - 同一自然语言句子使用中文标点，不拆成标签，也不靠空格制造停顿。
 - 同一对象的复合身份或同级短字段使用带两侧空格的中点 ` · `，例如 `600519 · 贵州茅台`、`选股规则 · 买入规则 · 操作时间`；中文界面不得使用英文句点 `.` 充当同行信息分隔符。
 - 主文本后附状态、分类、来源、板块或其他独立标签时，必须使用 `.app-inline-info` 包裹；默认间距为 `--app-space-control-gap`（6px），主信息与次级元信息需要更明显分组时叠加 `.app-inline-info--md` 使用 8px。
 - 时间、对象名称等主信息与紧随标签在表格中需要保持一行时叠加 `.app-inline-info--nowrap`；主文本必须允许省略，标签 `flex: none` 保持完整。普通内容区允许容器自然换行，换行后仍保留统一 gap。
 - 图标与文字、标签与标签、正文与状态标签均通过容器 `gap` 分隔；禁止依赖模板换行、普通空格、`&nbsp;`、相邻节点间的源码空白或页面私有固定值 `margin-left/right` 修补。用于两端对齐的 `margin-left: auto` 不属于间距修补，可在明确布局容器内保留。
-- 推荐层级为“主信息正文 > 次级弱文本 > 状态标签”；标签用于增加离散语义，不能取代主信息。
+- 推荐层级为“主信息正文 > 次级弱文本 > 状态标签”。
 - Element Plus Select、Popover、Tooltip 等 Teleport 浮层中的复合选项必须声明唯一 `popper-class`，通过该全局边界设置行内布局与 gap；通用选项行复用 `.app-option-popper`，名称与次级信息消费 `.app-option-label` / `.app-option-meta`，内部信息组继续复用 `.app-inline-info`；不得使用无法命中 `body` 下浮层的 scoped 后代选择器。
 - 标准表单下拉和日期面板默认位于触发器下方，只在下方左右对齐间回退；共享控件与页面特殊选择器统一消费 `floatingPlacement.ts` 的位置契约。只有经明确交互证明的场景才允许覆盖到其他方位。
 
@@ -232,7 +210,7 @@ typography:
 - 金融涨跌使用 `--market-up-color` / `--market-down-color`；系统状态使用 Element Plus `type`；字典色和股票分组色分别通过 `dictTagStyle()` 与 `stockGroupTagStyle()` 收口，页面不复制颜色、透明度或边框算法。
 - 外观相似的标签先按行为分类：静态属性使用中性文字和边框，不响应 hover；进入详情的名称使用主题主色及共享链接悬浮／按下／焦点反馈，无导航权限时文字与边框一起退回中性；切换筛选或当前观察的 chip 使用 `aria-pressed`（多选可用 `aria-checked`）及对应选择态，不增加链接下划线。明确承载警告等业务状态的筛选标签保留语义色，以选中外观和 ARIA 表达选择，不强制变蓝。字典和自选分组等已登记身份色保留其专用 helper，分组导航复用链接下划线而不覆盖身份色。标签内部涨跌幅继续使用金融色，不能把整个标签染成涨跌色。
 - 已生效搜索条件摘要是可编辑／清除的条件单元，不按静态元信息标签中性化；统一消费 `AppAdvancedSearch`，视觉与交互规则见[列表高级搜索](#列表高级搜索)。
-- 稳定业务语义出现在第二个消费点时，必须根据变化原因收口为领域组件、helper 或 schema；不创建只转发 `el-tag` 属性的万能 `AppTag`，也不强行合并语义或生命周期不同的标签。已有领域组件以下方“真实复用组件清单”为唯一目录。
+- 稳定业务语义出现在第二个消费点时，必须根据变化原因收口为领域组件、helper 或 schema；不创建只转发 `el-tag` 属性的万能 `AppTag`，也不强行合并语义或生命周期不同的标签。已有领域组件见[复用组件目录](agent-works/configurable-layout-system/component-catalog.md)。
 
 ### 3.4 应用导航字阶与尺寸
 
@@ -274,12 +252,9 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 
 ### 组件化复用约束
 
-前端通用 UI、交互逻辑、状态处理、数据展示模式或参数处理逻辑，只要在代码中第二次出现，就必须优先抽取为复用单元。
+通用界面、交互、状态、数据展示或参数处理第二次出现时优先抽取组件、composable 或 helper。后续同类实现必须复用。若领域语义、生命周期不同或抽象增加调用复杂度，说明理由。
 
-- 同一布局、间距和状态样式配方重复时优先消费共享 class / token / 样式入口；普通数字强调的 data 字阶配方统一消费 `.app-data-emphasis`，不得在页面复制完整配方；大 KPI、单组唯一主数值、紧凑统计主值及行情摘要保留[字体与排版规范](#3-字体与排版规范)声明的角色差异，不强制套用普通数字强调类。相同 token 不代表已完成样式复用；普通重复声明由候选扫描辅助识别，按语义判断，不能仅按外观强行合并不同角色。
-- 表格列、筛选项、弹窗/抽屉结构、空态/加载/错误态、操作按钮组第二次出现时，也纳入复用判断。
-- 不抽取时必须有明确理由，例如领域语义不同、生命周期明显不同、抽象后反而增加调用复杂度。
-- 复用单元形成后，后续同类实现必须消费该组件、composable 或 helper，禁止继续复制同类代码。
+- 重复布局和状态用共享类或 token，普通数字强调用 `.app-data-emphasis`。大 KPI、唯一主值、紧凑统计及行情摘要按[排版角色](#35-全站字体角色例外与校验)选型。
 - 用户偏好同步只能消费既有偏好骨架：全局 singleton 偏好使用 `useGlobalPreferenceSync`，由它统一 token/身份守卫、PG `user_preference` 读写、debounce、加载失败回调和本地 fallback，调用方只保留值归一化、DOM 副作用和本地 key 差异；页面/feature 级实例偏好使用 `useUserPreference`，由它统一默认值合并、scope/pageKey/prefKey、PG 与本地回退、hydrate 前 dirty 保护和重置入口，页面只声明业务字段。禁止在页面或业务 composable 内复制这些同步流程。
 
 ### 交互角色与一致性职责
@@ -299,156 +274,37 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 
 ### 组件资产分层
 
-项目内“组件”分两层治理，不能混用：
+| 对象 | 何时登记 | 事实源 |
+|---|---|---|
+| 真实组件 | 业务域复用、两个及以上页面共用或承载全局交互 | [复用组件目录](agent-works/configurable-layout-system/component-catalog.md)链接源码和使用边界。核对真实消费者与测试。 |
+| 系统组件种类 | 平台需要识别布局、预览或配置能力 | [COMPONENT_CATALOG](frontend/src/layout/components.ts)允许预登记尚无页面的 kind。名称、说明、最低尺寸、滚动、成长和重排能力由系统组件页直接读取。`configCapabilities` 是英文能力摘要，不能据此开放配置。 |
+| 页面实例 | 有独立布局、成长、滚动或配置语义 | [pageRegistry](frontend/src/layout/pageRegistry.ts)显式登记 slot 并真实渲染，不从 Vue 标签推断。内部片段无需占位。 |
 
-- **真实复用组件**：位于 `frontend/src/components/**` 或 `frontend/src/layout/components/**` 的 Vue 运行时组件，负责真实渲染和交互，例如 `PageSettingsDrawer.vue`、`ComponentAutoSettings.vue`、`AppPagination.vue`、`AppFilterSelect.vue`。
-- **系统组件种类**：位于 `frontend/src/layout/components.ts`、`componentConfig.ts`、`componentSchemas.ts` 的布局/配置元数据，例如 `data-table`、`wide-table`、`tabs`、`settings-drawer`；它让页面布局、系统组件页、页面设置抽屉和配置中心识别组件能力，但不必然对应一个同名 Vue 组件。
-
-关系规则：
-
-- 页面外壳、slot、滚动归属、可配置字段必须走系统组件种类和 `pageRegistry`。
-- 系统不会根据页面模板里的 Vue 标签自动推断系统组件 kind；`pageRegistry` 是组件实例登记事实源。页面把一个已有系统组件种类作为独立布局区、成长区、滚动区或可配置实例使用时，必须登记对应 slot；只作为另一个真实组件内部实现细节、且没有独立布局或配置语义的子组件不得登记假 slot。
-- 真实 UI 行为优先复用真实复用组件；当同类控件在两个及以上页面出现，或承载全局交互规则时，必须登记到下方“真实复用组件清单”。
-- 真实组件只有需要进入布局配置、系统组件页、页面设置抽屉或页面布局编辑器时，才新增或关联系统组件种类。单纯调整按钮状态、资产方案会话候选、键盘或共享动效不构成新增 kind、slot、配置字段或持久化偏好的理由。
-- 新开发 Vue 组件时先判断它是页面私有业务片段、业务域复用组件还是全局真实复用组件；复用组件必须维护组件清单、消费页面和测试。只有需要被布局或组件配置体系识别时，才继续新增系统组件 kind；只有存在真实可消费的 Web 可配置属性时，才继续登记 `COMPONENT_FIELD_DEFS` 并完成代码默认、页面、用户三层配置闭环。
-- `COMPONENT_CATALOG` 是系统允许的组件种类与能力词汇表，允许先登记当前尚无页面消费者的 kind，供 schema、预览和后续布局选型复用；“假配置”指 `COMPONENT_FIELD_DEFS` 暴露了组件实例并未真实读取应用的 Web 字段。已有真实复用组件时仍禁止页面复制同类控件行为。
-
-系统组件页信息维护规则：
-
-- `LayoutComponentsView` 展示的组件名称、说明、最低尺寸、滚动归属、成长/重排能力和专属特性来自 `COMPONENT_CATALOG`；这些信息变化时必须优先更新 `frontend/src/layout/components.ts`，不要在页面内硬编码第二套说明。
-- `configCapabilities` 是英文能力 key 摘要，用于系统组件页展示组件具备的能力，不等同于“已开放 Web 配置字段”；只有 kind 语义能力变化时才修改，不为登记新字段机械添加能力 key，也不要为了展示把它本地化成另一套中文映射。
-- 组件 kind 的语义变化时，必须同步检查 `components.ts` 的 `label`、`description`、`configCapabilities`，`componentSchemas.ts` 的 config shape，`componentPreview.ts` 的预览归类，以及 `schema.ts` 中该 kind 的说明。
-- 系统组件页的可视化预览是给开发和验收人员对照组件形态、状态语义、文案与稳定占位的规范样板，不是业务页面截图，也不证明消费页面已经完成接入。`ready` 可使用代表性原型；`loading / empty / error` 必须直接复用 `AppStateBlock`，不得在预览层维护第二套状态视觉。
-- 只有真实可被页面设置或页面布局消费的组件字段，才进入 `COMPONENT_FIELD_DEFS` 和后端 `layout_config.py` 字段规则。字段的实例适用性遵守 §7.3；视觉预设只消费外观 token。
-- 系统组件页必须按“组件字段 × 消费页面 slot”展示自动继承、管理员策略关闭或实例不适用状态；不适用项必须显示可追溯原因，不能只展示组件级字段总表而掩盖页面漏接。
-
-核心真实复用组件清单：
-
-清单只登记组件职责、路径、系统组件关系及复用边界；通用设计细则引用本文对应章节，业务规则引用模块架构。props、emits 和局部模板实现以组件源码与测试为准，不在每行重复排版、状态或采集参数规则。
-
-| 真实组件 | 路径 | 用途 | 系统组件关系 | 使用规则 |
-|---|---|---|---|---|
-| `PageSettingsDrawer` | `frontend/src/components/PageSettingsDrawer.vue` | 统一页面设置抽屉运行时组件 | 对应 `settings-drawer` 种类；`size` 及内部折叠偏好由 PG `user_preference` 承接，`bodyScroll` 只允许 page 层；分组固定可折叠，首次全部展开，记忆边界见本节“设置抽屉” | registry 页面的页面设置统一复用；分组、偏好与默认值规则见[设置抽屉](#设置抽屉)。 |
-| `AppStatusDot` | `frontend/src/components/AppStatusDot.vue` | 依附主体的黄色辅助状态点 | 无直接系统组件种类 | 头像待打卡、走势历史提示、天梯热点共用；统一 warning 色、圆点几何和可访问名称，简短说明复用 AppHoverInfo；圆形入口用 top-right 角标模式及宿主定位容器，文本用 inline，不用常驻文字扩宽主体 |
-| `PageSettingsTrigger` | `frontend/src/components/PageSettingsTrigger.vue` | 页面设置统一入口 | 触发 registry 页面中的 `settings-drawer` | 仅 `pageRegistry.supportsPageSettings !== false` 的真实消费页面显示；平台布局管理页仅接收基础密度同步，不开放个人设置入口，不登记假入口 |
-| `PageDrawer` | `frontend/src/components/PageDrawer.vue` | 全站抽屉唯一外壳与边界组件 | 无直接系统组件种类；内部唯一消费 `el-drawer` 和 `PageDrawerSurface` | 仅供页面设置、实时日志、资产搜索、主从窄屏回退和应用级专用抽屉直接消费；普通详情使用 AppDetailDrawer，边界与宽度见[弹窗与抽屉](#弹窗与抽屉)。 |
-| `PageDrawerSurface` | `frontend/src/components/PageDrawerSurface.vue` | 全站抽屉统一内容面板 | 无直接系统组件种类；仅由 `PageDrawer` 内部消费 | 仅由 PageDrawer 内部消费；外壳差异经语义属性和插槽表达，禁止页面复制面板外观。 |
-| `BorderStatePreview` | `frontend/src/layout/components/BorderStatePreview.vue` | 系统组件详情内的真实边界状态样板 | 无独立kind、slot或配置字段 | 仅本地展示；覆盖输入错误/禁用、无框命令主色反馈及危险/关闭例外、命令加载/选中禁用、网格列数/跨列与结果三态；不替代业务入口验收。 |
-| `AppDialog` | `frontend/src/components/AppDialog.vue` | 页面短表单、单组编辑和轻量查看的统一弹窗外壳 | 无直接系统组件种类；内部消费 `el-dialog` | 短表单与轻量查看统一消费；语义宽度、挂载边界及正文滚动见[弹窗与抽屉](#弹窗与抽屉)。 |
-| `AppDetailDrawer` | `frontend/src/components/AppDetailDrawer.vue` | 完整详情、长编辑、历史版本和审计上下文的统一抽屉结构 | 无直接系统组件种类；内部消费 `PageDrawer` 的统一外壳，默认 `bodyLayout=flow`；单表可声明 `bodyLayout=fill`、`bodyScroll=false` 将剩余高度交给表体内滚 | 普通对象详情、长编辑和审计上下文统一消费；外壳委托 PageDrawer，详情分区见[弹窗与抽屉](#弹窗与抽屉)。 |
-| `AppDetailSection` / `AppDetailFields` / `AppDetailField` | `frontend/src/components/AppDetailSection.vue`、`frontend/src/components/AppDetailFields.vue`、`frontend/src/components/AppDetailField.vue` | 详情分区和规则型键值展示 | 无直接系统组件种类；作为详情抽屉或页面详情的内容结构 | 详情分区和键值展示统一消费，禁止私建详情网格；布局及空值规则见[弹窗与抽屉](#弹窗与抽屉)。 |
-| `LayoutHost` | `frontend/src/layout/components/LayoutHost.vue` | registry 页面统一布局、slot、滚动和 overlay 运行时宿主 | 消费 `PageLayout` 中登记的系统组件种类与区域 | 所有 registry 业务页面统一消费；页面不得绕过宿主手写页面外壳、主成长区、滚动归属或 overlay 边界 |
-| `ComponentAutoSettings` | `frontend/src/components/ComponentAutoSettings.vue` | 组件特性唯一渲染器 | 按 slot kind 自动消费 `COMPONENT_FIELD_DEFS`，再结合 `componentMeta` / slot `config` / `fieldApplicability` 判定实例适用性 | 页面设置与布局编辑器共用唯一渲染器；候选、默认值和层级限制见[设置抽屉](#设置抽屉)与[组件特性配置治理](#73-组件特性配置治理)。 |
-| `SettingsGroup` | `frontend/src/components/SettingsGroup.vue` | 设置型抽屉的递归分组与统一卡片边界 | 无直接系统组件种类 | 页面设置、视觉环境和局部工具抽屉的同层功能分组统一复用；一级使用卡片边界，二级及更深使用统一 14px 节点标题、箭头、缩进和结构线，不再逐级缩小字号；存在直接子节点时标题区自动显示“收起/展开下级分组”图标操作；页面设置之外的固定工具分组可显式传 `collapsible=false`，缩进仍按真实层级处理，不得复制私有分组边框；不直接用于主内容区配置面板 |
-| `PageSettingSection` | `frontend/src/components/PageSettingSection.vue` | 页面设置业务选项分区 | 无直接系统组件种类 | 仅作为 `SettingsGroup level=2` 的业务语义薄封装，以必填 `sectionKey` 声明稳定分区标识；不得维护第二套标题、折叠或间距样式 |
-| `AppForm` | `frontend/src/components/AppForm.vue` | 一级编辑表单的统一尺寸与 Element Plus 表单能力入口 | 无直接系统组件种类或配置字段 | 默认 `default` 跟随页面密度；动态字段继承尺寸、禁用及校验上下文；通过暴露的 `form` 访问原生校验实例；局部设置例外显式声明尺寸并说明原因。 |
-| `AppFormHelp` | `frontend/src/components/AppFormHelp.vue` | 全站表单字段与补充说明的标记、caption 字阶和续行排版 | 不新增布局 kind 或用户配置字段 | 表单字段及补充说明统一消费；语义、标记与排版见[表单辅助说明](#表单辅助说明)。 |
-| `PageSettingItem` | `frontend/src/components/PageSettingItem.vue` | 设置抽屉的事项名、控件与辅助说明布局 | 无直接系统组件种类 | 设置抽屉字段块统一消费；简单开关可用行内布局，帮助选型与字阶见[设置抽屉](#设置抽屉)及[字体与排版规范](#3-字体与排版规范)。 |
-| `ConfigPanelSection` | `frontend/src/components/config/ConfigPanelSection.vue` | 主内容区配置面板的可折叠分组容器 | 对应 `config-panel` 种类；读取 `collapsibleSections`、`defaultCollapsed`、`showGroupDescription`、`showSectionDescription` | 系统设置等主面板配置分组共用；字段帮助使用 HelpHint / HelpTip，组说明随所属层级展示或收展；可选 summary 在收起时保留简短摘要，紧凑子分区标题/摘要自然换行；摘要不伸展占满横向空间，分隔线紧接文案延伸，二级分区间距由共享组件统一维护；不传时保持原有布局。 |
-| `PageSegmented` | `frontend/src/components/PageSegmented.vue` | 页面设置和业务偏好的分段选择控件 | 无直接系统组件种类 | 枚举选择与轻量视图切换复用；选型见[分段选择](#分段选择)，状态、键盘和动效分别引用对应规范 |
-| `PageSettingsApplyButton` | `frontend/src/components/PageSettingsApplyButton.vue` | 设置抽屉采用当前页面值的统一按钮 | 无直接系统组件种类 | 采用页面当前值的共享入口；保存行为与布局见[设置抽屉](#设置抽屉)，视觉角色见[按钮角色与完整状态矩阵](#按钮角色与完整状态矩阵) |
-| `BoardTaskScopeFields` | `frontend/src/components/data/BoardTaskScopeFields.vue` | 板块采集范围和分阶段参数组 | 无直接系统组件种类 | 数据采集与任务调度的板块参数表单共用；采集语义见[板块采集架构](agent-works/architecture/board-collection.md)。 |
-| `CurrentDayFallbackField` | `frontend/src/components/data/CurrentDayFallbackField.vue` | 增量行情的当日退级开关 | 无直接系统组件种类 | 个股与板块增量表单共用；是否允许当日退级由任务方案决定，日期门禁见[采集架构](agent-works/architecture/stock-collection.md)。 |
-| `StockCodeMultiSelect` | `frontend/src/components/data/StockCodeMultiSelect.vue` | 基于 `AppMultiSelect` 的股票/指数领域适配，提供候选来源、代码转大写、存在性及类型校验和业务文案 | 无直接系统组件种类；作为业务表单内的标的范围控件；默认股票，分时可显式启用指数候选 | 个股采集范围、数据概览逐股体检、个股走势关联板块调度统一消费；搜索词只过滤候选，禁止创建任意标的；批量粘贴须精确核实存在性及当前标的类型后加入，无效项明确提示，候选或校验失败不得清空已选值；分时表单的指数候选复用市场指数注册表，切换对象须隔离候选与异步响应；消费页只响应标准 `v-model` 与 `change`，不得复制远程搜索、粘贴拆分或去重逻辑 |
-| `StockIngestScopeFields` | `frontend/src/components/data/StockIngestScopeFields.vue` | 个股一体化采集的场景、范围和安全参数组 | 无直接系统组件种类 | 数据采集与任务调度共用；场景编排及安全边界见[采集架构](agent-works/architecture/stock-collection.md)，页面不复制参数分支。 |
-| `IntradayTaskScopeFields` | `frontend/src/components/data/IntradayTaskScopeFields.vue` | 分时手动采集与调度共用的模式、个股/指数对象、标的范围及重采日期字段 | 无直接系统组件种类 | 分时采集与任务调度共用；统一消费 `intradayIngest.ts` 参数校验、领域控件及 `AppFormHelp`；业务语义见[分时架构](agent-works/architecture/stock-intraday.md)。 |
-| `ResultMaintenanceTaskFields` | `frontend/src/components/data/ResultMaintenanceTaskFields.vue` | 结果失效与重算任务的目标范围、日期和股票范围字段组 | 无直接系统组件种类 | 数据采集与任务调度统一复用；页面只传任务类型和表单值，不复制目标范围候选、股票范围分支或任务说明 |
-| `PageToggleRow` | `frontend/src/components/PageToggleRow.vue` | 页面设置和业务偏好的开关行 | 无直接系统组件种类 | 业务选项、列显隐、布尔设置优先复用；事项名与 `PageSettingItem` 同为 13px，默认高度跟随页面密度，显式 `sm` 保持业务小尺寸；简短说明复用 `HelpHint` |
-| `AppFilterSwitch` | `frontend/src/components/AppFilterSwitch.vue` | 筛选操作栏中独立布尔条件的紧凑开关 | `filter-bar` 内的业务条件，不新增系统组件种类 | 连板天梯的“忽略 ST”“仅一字板”共同消费；名称在开启和关闭时均可见，开关有同名可访问名称；切换只更新筛选值并沿用页面既有查询、默认值和重置流程，不用于表格批量选择或多选集合 |
-| `AppAdvancedSearch` | `frontend/src/components/AppAdvancedSearch.vue` | 列表筛选常显与高级区统一收纳，在稳定滚动节点上复用操作行尺寸作用域，保留控件实例、条件值与领域事件 | `filter-bar.commonFields`，候选与默认值统一由 `layout/searchGroups.ts` 驱动页面登记，运行时权限候选经 `LayoutHost` 共享给设置抽屉 | 每个独立列表 ≥3 个可收纳条件时常显两个，高级区默认收起；收起不清空、不查询；摘要体现隐藏的实际限制（包括默认限制），可定位和按字段清除；复杂日期范围算一个条件，整页上下文不收纳；禁止复制页面私有收展与配置保存逻辑 |
-| `AppControlRow` / `AppControlItem` | `frontend/src/components/AppControlRow.vue`、`frontend/src/components/AppControlItem.vue` | 页面工具行、查询行和参数行的通用横向控件容器；控件行默认按控件自然宽度排列，空间不足时换行，不自动拉伸填满；控件项把标签和控件作为一个整体换行 | `filter-bar`、`toolbar` 等系统组件种类的真实渲染基础 | 横向条件、参数及操作组统一消费；`AppControlRow` 提供共同高度与嵌套尺寸继承，`AppControlItem` 不截断作用域；改用 Grid 排列时须同时显式声明列轨道，单列铺满使用 `minmax(0, 1fr)`，避免默认靠左排列使隐式列收缩；整体换行与复合控件边界见[按钮与输入](#按钮与输入)。 |
-| `AppTabToolbar` | `frontend/src/components/AppTabToolbar.vue` | Tab 内容区的统一操作栏，按内容安排筛选、命令和说明，并在空间不足时自然换行 | `tabs` 下属 `filter-bar` / `toolbar` 的真实组合外壳，内部复用 `AppControlRow` | Tab 标签已表达面板名称时，内容区不得重复标题；操作和筛选统一放 `#actions`，说明统一放 `#description`；筛选型默认从左起排，纯命令组可用 `actionsAlign=end` 在当前区域右对齐，此时反馈独立放下一行；没有操作时允许仅右对齐展示说明，不得为填空新增无业务意义的按钮 |
-| `LayoutConfigTransferPanel` | `frontend/src/layout/components/LayoutConfigTransferPanel.vue` | 布局配置与视觉预设共用的 JSON 导入导出分区 | 无直接系统组件种类或配置字段 | 统一标题与帮助、工具行、伸展编辑区和底部右对齐操作；文件选择使用标准命令按钮，解析及保存仍由工作区负责。两处消费共用几何与间距，不改变各自校验、权限或持久化范围。 |
-| `AppIconButton` | `frontend/src/components/AppIconButton.vue` | 全站纯图标操作按钮，统一可访问名称、尺寸、圆角、悬浮、聚焦、禁用、loading 和语义色 | 无直接系统组件种类 | 纯图标命令复用；尺寸、名称、加载与提示边界见[按钮与输入](#按钮与输入) |
-| `AppCloseButton` | `frontend/src/components/AppCloseButton.vue` | 关闭与移除临时界面的语义入口 | 无直接系统组件种类；复用 `AppIconButton` | 工作标签、抽屉头部、对比队列及临时预览共同消费；档位、颜色、状态与事件边界统一遵循本节关闭契约，业务允许判断留在容器，库内置关闭由全局样式适配 |
-| `AppHoverInfo` | `frontend/src/components/AppHoverInfo.ts`、`frontend/src/composables/useHoverIntent.ts`、`frontend/src/composables/useTooltipInputModality.ts` | 显式说明的共享 tooltip / popover 与悬停意图判定 | 无直接系统组件种类 | HelpHint、HelpTip、命令及状态说明共用；锚点、触发时序、禁用和清理规则见[提示、截断与可访问名称](#提示截断与可访问名称)。 |
-| `AppActionHint` | `frontend/src/components/AppActionHint.vue` | 命令补充说明与禁用原因的可聚焦外壳 | 无直接系统组件种类；复用 AppHoverInfo | 行操作与独立业务命令共同消费；不持有业务执行逻辑，权限指令作用于其真实 span 根节点，使用边界见本节提示契约 |
-| `HelpTip` / `HelpTipItem` / `HelpHint` | `frontend/src/components/HelpTip.vue`、`frontend/src/components/HelpTipItem.vue`、`frontend/src/components/HelpHint.vue` | 全站帮助入口与结构化说明项 | 无直接系统组件种类 | 选型、内容结构与交互统一见[提示、截断与可访问名称](#提示截断与可访问名称)。 |
-| `DataMetricCard` / `DataMetricDetails` | `frontend/src/components/data/DataMetricCard.vue`、`frontend/src/components/data/DataMetricDetails.vue` | 数据管理域的统计卡、分类指标行及只读统计详情 | 业务域内复用，不新增系统组件种类或配置字段 | 独立摘要用 `app-surface`，数值左对齐。分类内 `inline` 行由分区持有边界，数值靠右。有具名操作时，状态和操作放在数值下方，分别靠左和靠右。两者复用 HelpHint 与明细入口；明细复用 AppHoverInfo、AppDetailFields 和 AppScrollArea，视口高度约束见[响应式组件登记](agent-works/configurable-layout-system/responsive-components.md)。遵循[统计摘要与下钻](#统计摘要与下钻)及全站提示契约。消费范围与业务映射见[数据概览说明](agent-works/architecture/data-management.md#统计内容与操作映射)。 |
-| `RelatedBoardCell` / `RelatedBoardEmptyValue` / `RelatedBoardHistoryHint` | `frontend/src/components/RelatedBoardCell.vue`、`frontend/src/components/RelatedBoardEmptyValue.vue`、`frontend/src/components/RelatedBoardHistoryHint.vue` | 个股行业走势/概念走势冠军及可解释空值的业务域复用单元，通过 `MarketBoardTag` 统一名称标签与业务日行情方向配色，承接结构化相关性说明、低可信提示、首次计算、空结果原因、历史日期保护和权限感知导航 | 无直接系统组件种类；作为既有 `data-table` / `wide-table` 业务列内容及天梯卡片紧凑值 | 股票、榜单、筛选表格和天梯共用；调用方提供完整摘要与类型，显示、历史回退和权限见[关联板块架构](agent-works/architecture/stock-board-correlation.md#页面api-与权限)。 |
-| `BuiltinOptionRow` | `frontend/src/components/BuiltinOptionRow.vue` | 下拉项和选中值的统一主辅行结构，统一名称截断、来源提示与尾部标签/动作对齐 | 无直接系统组件种类 | 交易纪律的内置/自定义原因及打卡买卖规则选择统一复用；内置项只显示中性“内置”提示，自定义项的删除等动作或小号中性类型标签通过默认插槽注入；尾部标签最多占半行并省略，名称使用剩余空间，不在消费页复制选项行布局 |
-| `AppSummaryDisclosureCard` | `frontend/src/components/AppSummaryDisclosureCard.vue` | 编辑卡与只读检查清单的共享折叠摘要外壳，统一标题、元信息、工具区、展开边界与键盘可访问 disclosure | 无直接系统组件种类 | 可展开编辑与只读检查清单共用；变体、摘要和可访问性见[卡片、面板与分区](#卡片面板与分区)。 |
-| `AppJsonViewer` | `frontend/src/components/AppJsonViewer.vue` | 具名技术详情中的只读原始数据查看器 | 不新增系统组件种类或配置字段 | 复用 Element Plus Tree 按需展开字段及数组，根字段默认可见；原值不经过业务摘要转换，旧文本保留原文，滚动委托 AppScrollArea 与共享文档高度。入口与业务摘要的边界遵循[业务内容与技术详情](#业务内容与技术详情)。 |
-| `ProfileVersionContent` | `frontend/src/components/indicator/ProfileVersionContent.vue` | 评分与买卖方案历史版本的只读业务内容 | 业务域内复用，不新增系统组件种类或配置字段 | 历史参数按保存值展示；复用 AppDataTable、AppDetailFields 和 AppSummaryDisclosureCard，原始配置由默认收起的具名入口及 AppJsonViewer 承接，不承担载入或恢复操作。 |
-| `TradeDirectionGroupGrid` | `frontend/src/components/trade-discipline/TradeDirectionGroupGrid.vue` | 交易纪律中按买入、卖出方向组织清单，统一分组标题、说明和动作区 | 无直接系统组件种类；仅承载交易纪律方向分组 | 买卖规则与操作事实统一消费；分组即方向事实源，组内卡片不得再展示重复方向选择器；规则或成交的领域状态留在调用方，通过分组动作和内容插槽注入；规则与成交（含空态）在所有宽度保持买入在上、卖出在下，每条记录独占一行。调用方不复制方向分组结构与样式 |
-| `RuleSummaryCard` | `frontend/src/components/trade-discipline/RuleSummaryCard.vue` | 买入、卖出和选股规则的紧凑摘要卡，基于 `AppSummaryDisclosureCard` 组合规则启停与动作区 | 无直接系统组件种类；仅承载交易纪律规则编辑 | 同类规则统一复用；默认只展示摘要并一次展开一项，动作通过插槽注入；不得把规则启停语义下沉到通用卡片外壳 |
-| `TradeLedgerRecord` | `frontend/src/components/trade-discipline/TradeLedgerRecord.vue` | 交易账本只读记录，按完整规则快照归集成交、遗漏和核对依据；账户调整独立展示 | 无直接系统组件种类 | 今日打卡的已提交预览、填写核对结果与历史详情共用；规则分区消费 TradeDisciplineSectionPanel，独立阅读默认保留分区外框，嵌入核对结果面板时通过 `borderPlacement=none` 移除内部外框；结果标签使用共享履约映射，不复刻禁用表单；只读分组不改变记账和核对结论 |
-| `TradeLedgerEventTable` | `frontend/src/components/trade-discipline/TradeLedgerEventTable.vue` | 成交与账户调整的只读明细表，统一金额、数量、时间和核对依据展示 | 消费既有 data-table | TradeLedgerRecord的规则成交与账户调整共同消费AppDataTable和AppTableColumn，不在工作台或详情重复维护列和格式 |
-| `TradeDisciplineSectionPanel` | `frontend/src/components/trade-discipline/TradeDisciplineSectionPanel.vue` | 交易纪律编辑器的统一分区面板，承载标题、说明、摘要、展开编辑区和分区动作 | 无直接系统组件种类；仅承载交易纪律编辑分区 | 规则、操作事实和履约编辑的同层分区统一复用；领域字段与动作通过插槽注入；空分区可隐藏正文仅保留标题和动作，默认正文仍显示；`borderPlacement=panel`将标题、动作与正文纳入同一普通表面边框，移除正文内框，默认`body`保持既有布局；嵌入已有分区时使用`borderPlacement=none`，复用标题与内容结构并移除正文边框和内距。规则分类通过 `grouped` 显示主色圆点标题、正文缩进与组间留白，填写和只读核对共用；不在消费页复制分区外壳、标题层级和间距 |
-| `StockRuleChecklistEditor` | `frontend/src/components/trade-discipline/StockRuleChecklistEditor.vue` | 分类检查项编辑与组内排序 | 消费 `config-panel` 的默认折叠配置 | 交易纪律规则编辑；消费 stockConditions 配置面板的 defaultCollapsed；字典分类和补充说明复用 ConfigPanelSection，代码默认独立收起，标题摘要保留，新建/校验错误展开定位；分类及排序逻辑复用条件工具和 AppReorderList，基本/风险字段经插槽消费；编辑与阅读态呈现遵循[编辑态与阅读态](#编辑态与阅读态)；增删改由规则草稿统一保存；分类候选来自系统字典，未知或停用分类按既有条件保留，默认折叠候选同步字典编码 |
-| `StockQuoteSummary` | `frontend/src/components/stock-chart/StockQuoteSummary.vue` | 个股与板块行情主值、指标及补充摘要 | 不新增布局种类或配置字段，消费传入的摘要模型及稳定列宽 | 个股详情、板块详情和板块行情工作台共同消费；复用AppScrollArea与HelpHint，容器不足时内部滚动或补充分行，主题和指标语义由模型提供 |
-| `StockRuleConditionChecklist` | `frontend/src/components/trade-discipline/StockRuleConditionChecklist.vue` | 交易纪律分类条件、逐项核对与补充说明 | 消费 `config-panel` 的默认折叠配置 | 今日买入和历史规则/操作快照统一消费；消费同一 stockConditions.defaultCollapsed；字典分类与补充说明复用 ConfigPanelSection，代码默认收起、标题保留摘要/核对数量，开合不卸载字段，状态按操作隔离；结果通过 props/events 传递，未知与未记录分别展示，分类名读取版本快照，服务端负责版本归属与履约守卫；宽度不足自然换行，保留条件、结果与展开入口 |
-| `AppRowActions` | `frontend/src/components/AppRowActions.vue` | 表格行操作列和列表项操作区的统一动作组，按权限过滤、单行排列、动作颜色层级、禁用/加载态展示、轻量“更多”菜单收纳和**宽度自适应折叠** | 无直接系统组件种类 | 行内动作组复用；动作层级、更多菜单及宽度折叠见[行操作组](#行操作组) |
-| `SystemBuiltinTag` | `frontend/src/components/SystemBuiltinTag.vue` | 全站“系统内置”来源标记，固定使用灰色文字、灰色描边和中性浅底 | 无直接系统组件种类 | 菜单、功能点、角色、租户、视觉预设、技术指标和系统内置方案等来源标记统一复用；文案固定为“系统内置”，不追加对象名称或保护规则说明；与对象名称或标识并列时统一放在对象后面，独立的来源/类型字段保持标签单独展示 |
-| `IndicatorSelect` / `IndicatorParamFields` | `frontend/src/components/indicator/IndicatorSelect.vue`、`frontend/src/components/indicator/IndicatorParamFields.vue` | 技术指标选择与计算参数值的领域复用组件，统一通用指标/快捷预设分组、停用历史项回显、参数单位与范围 | 无直接系统组件种类；作为方案编辑器内部字段 | 筛选、评分、买入和卖出方案统一消费；新选择只展示启用项，当前已选停用项保留“历史兼容”回显；参数值只表达计算口径，比较符、阈值、评分方式和权重仍由下游方案维护，页面不得复制参数循环和单位展示 |
-| `StrategyItemEnabledSwitch` | `frontend/src/components/strategy/StrategyItemEnabledSwitch.vue` | 策略项启停开关，统一双向绑定、只读态和可访问名称 | 无直接系统组件种类；作为方案编辑器内部字段 | 筛选条件、评分因子及买卖条件统一复用；调用方传入领域化 `label`，不得在页面继续复制只透传启停值的裸开关包装 |
-| `IndicatorParamSchemaEditor` | `frontend/src/components/indicator/IndicatorParamSchemaEditor.vue` | 自定义指标参数 schema 编辑器，统一参数名、标签、类型、默认值、上下限、单位和说明 | 无直接系统组件种类；作为指标定义抽屉内部字段 | 只用于平台指标定义维护，不与方案参数值编辑器合并；定义被引用时整体只读，后端仍负责最终占位符和范围校验 |
-| `AppScrollArea` | `frontend/src/components/AppScrollArea.vue` | 自建滚动区域唯一入口，封装 Element Plus 并承接内容布局 | 内部实现组件，不单独登记系统组件种类或假 slot | 正文、侧栏、抽屉、导航、页签和局部列表统一消费；保留原有滚动归属、成长约束及布局，内部 viewport 和内容层由组件统一承载；表格与库控件内部滚动条由全站适配层接管，不再包第二层 |
-| `AppDataTable` | `frontend/src/components/AppDataTable.vue` | 数据表格/宽表运行时外壳，统一表头排序布局、表体内滚、分页承载、加载分流、空态插槽、行点击样式和成长/嵌入模式 | 对应 `data-table`、`wide-table` 种类；读取页面传入的排序、分页、列显隐等消费结果 | 主表与局部明细统一复用；成长、嵌入、列宽和滚动见[表格与列表](#表格与列表)，加载/空态见[四态反馈总则](#四态反馈总则)。 |
-| `AppTableCard` | `frontend/src/components/AppTableCard.vue` | 独立列表的统一结果外壳，复用 Element Plus 卡片及主题边框、圆角；承接标题、四态和分页 | 无独立系统组件种类或配置字段 | ConfigView、QualityView、ScheduleView、TrainingView、AuditLogView、UserManageView、TenantManageView、LayoutPresetsView、TradeDisciplineHistory；已有工作区面板的表格不重复套卡 |
-| `AppAsyncRegion` | `frontend/src/components/AppAsyncRegion.vue` | 非表格异步内容区域外壳，统一首次加载、已有内容刷新、空态和异常态的互斥切换 | 消费 `AppStateBlock` 和 Element Plus `v-loading`，通过调用方提供的 `loading + hasContent + error` 推导区域状态；不负责请求、业务缓存或内容归属判断 | 标准非表格异步区统一复用；只消费调用方状态，不持有请求或缓存，接入边界见[四态反馈总则](#四态反馈总则)。 |
-| `AppTableColumn` | `frontend/src/components/AppTableColumn.vue`、`frontend/src/components/table/adaptiveColumnWidth.ts` | 表格列运行时组件，根据结构类型、字段名和标签推导语义角色，以稳定字符权重结合排序/筛选控件计算弹性最小宽，并统一推导表头/单元格对齐、数字排版、单行表头及同行元信息 | `data-table`、`wide-table` 的稳定列宽、语义对齐和表头能力；不是用户可配置字段 | 数据表格列统一消费；语义角色、宽度、对齐和控件容量见[表格与列表](#表格与列表)，禁止页面覆盖列呈现。 |
-| `AppOverflowTooltipHost` | `frontend/src/components/AppOverflowTooltipHost.vue`、`frontend/src/components/overflow/overflowTooltip.ts` | 全站真实截断原文提示宿主 | 无直接系统组件种类 | 唯一全局挂载于 App；只识别真实截断，不接管原生 title；触发、原文来源与边界见本节提示契约 |
-| `AppStateBlock` | `frontend/src/components/AppStateBlock.vue` | 页面和组件的加载、空、异常、无权反馈块，统一 `ready / loading / empty / error` 四态中的非 ready 呈现、重试入口和尺寸档位 | 对应布局系统中的 `loading-state`、`empty-state`、`error-state`、`skeleton` 语义，但作为真实运行时复用组件消费 | 加载、空、异常与无权反馈统一消费；标准异步区由 AppAsyncRegion 编排，状态及尺寸规则见[四态反馈总则](#四态反馈总则)。 |
-| `AppWorkspacePane` | `frontend/src/components/AppWorkspacePane.vue` | 主从工作区及页签主内容的统一外壳，承载标题、工具区、正文和底部操作区 | `master-detail` 左右栏的内部面板 | 行情列表、分析、详情两栏及交易纪律工作区共用；默认保留贴边正文与内部滚动；标准内距、填满高度及正文滚动按显式属性接入。栏头与内容承接见[共享工作区与尺寸档案](#54-共享工作区与尺寸档案)。 |
-| `AppStatusNotice` | `frontend/src/components/AppStatusNotice.vue` | ready 内容仍可继续使用时的轻量持久提示，统一信息、成功、警告、失败语义、紧凑尺寸和可选动作 | 不属于第五种顶层状态；作为 ready 的辅助消息层 | 可安全保留内容时的局部降级提示；使用边界见[四态反馈总则](#四态反馈总则)与[消息反馈层级](#消息反馈层级)。 |
-| `StockChartPanelHeader` / `StockChartLegend` / `StockChartPanelDivider` | `frontend/src/components/stock-chart/StockChartPanelHeader.vue`、`frontend/src/components/stock-chart/StockChartLegend.vue`、`frontend/src/components/stock-chart/StockChartPanelDivider.vue` | 股票图表面板的共享标题栏、图例项与独立分隔区，统一 32px 高度、标题层级、水平对齐、序列形态标识、图例文字层级以及双边框分隔 | 股票画布内部结构，不直接映射布局系统组件种类 | 日 K 与分时面板共用；标题、图例与独立分隔区规则见[色彩体系与语义角色](#2-色彩体系与语义角色)，页面不另画同类结构。 |
-| `StockChartOperationsDrawer` / `ChartOperationGroup` | `frontend/src/components/stock-chart/StockChartOperationsDrawer.vue`、`frontend/src/components/ChartOperationGroup.vue` | 图表工作区内部的局部操作抽屉与带名称边界的紧凑操作组，统一局部遮罩、关闭与焦点归还、分组边界、间距和组内控件高度 | 图表内部结构，不直接映射布局系统组件种类 | 使用与短选项内容匹配的受控紧凑宽度，边界只覆盖所属 `StockChartWorkspace`，不得进入页面级覆盖层或遮挡相邻区域；局部枚举保持中性色，主色只用于主视图切换；容器不持有图表领域状态或计算，每类操作独立成组，消费页不得复制同类抽屉、边框、标题和紧凑尺寸 |
-| `StockChartWorkspace` | `frontend/src/components/stock-chart/StockChartWorkspace.vue` | 行情 K线、量能和可选 MACD 的纵向联动工作区，统一日期轴、光标、显式缩放同步、局部状态、买卖标记和可访问高度分隔线 | `chart.minHeight`（仅由固定高度详情实例消费） | 股票、板块、训练和回测画布共用；交互边界见[股票图表工作区](#股票图表工作区)，主题见 §2，尺寸见[共享工作区与尺寸档案](#54-共享工作区与尺寸档案)。 |
-| `StockIntradayDialog` / `StockIntradayChart` | `frontend/src/components/stock-chart/StockIntradayDialog.vue`、`frontend/src/components/stock-chart/StockIntradayChart.vue` | 日 K 蜡烛下钻的共享分时弹窗与双绘图区，统一按需请求、取消/迟到响应、范围/空/错误/部分状态、行情摘要、价格/均价/昨收和分钟量能联动 | 无直接系统组件种类；作为股票画布的按需覆盖层 | 个股详情及 StockAnalysisPanel 的日 K 下钻共用；业务范围、状态与请求生命周期见[分时架构](agent-works/architecture/stock-intraday.md)，画布规范见 §2。 |
-| `StockChartRegion` | `frontend/src/components/stock-chart/StockChartRegion.vue` | 固定高度股票图表的外层区域，统一接收组件实例总高度、测量可选标题区并把剩余可用高度传给工作区 | `chart.minHeight` + `chart.stockChart` 的当前组合 | 盘感训练等声明固定图表高度的页面统一消费；页面只传外层总高度及当前图表组合，禁止再手工减标题高度或把总高度直接当工作区高度；容器根据真实标题高度和边框自动计算内容高度，可见面板硬下限不足时扩展外层而不得裁切；个股与板块详情等主从工作台随剩余空间成长，不使用本容器 |
-| `MarketDetailHero` | `frontend/src/components/MarketDetailHero.vue` | 行情详情页的对象身份、摘要、元信息与上下文操作头部 | 无直接系统组件种类；承载详情页头部内容 | 板块详情与个股详情共同消费；不渲染英文装饰 eyebrow，状态标签、操作、行情摘要、元信息和上下文条分别进入具名插槽；页面不得复制 hero 外壳、背景、间距或响应式规则；默认保持两端布局，摘要需要紧随身份区时显式使用 `asideAlign="start"` |
-| `MarketBoardTag` | `frontend/src/components/MarketBoardTag.vue` | 行业与概念名称、同日涨跌和走势相关性的统一领域卡片 | 无直接系统组件种类；使用可选 RouterLink 或静态 span | 个股详情所属板块面板统一消费按内容宽度排列的小色块（最小高度 48px，名称和涨跌幅均用 caption 字阶）：名称在上、涨跌幅在下，名称保持中性文字；白天背景由金融方向色以 10% 混入主题表面，夜间由同色以 8% 混入中性填充面 `--el-fill-color-light`，减轻近黑染色的浑浊感；涨红跌绿，平盘或缺失行情保持中性；最相关卡片使用同方向描边和顶部“走势最相关”标识。股票/分组/榜单/筛选的走势单元格消费 `variant="tag"`，保持 24px 单行“名称 + 涨跌幅”，中性名称与金融色数值同基线，不显示顶部角标。卡片长名称换行；标签空间不足时仅省略名称，涨跌幅不收缩；保留键盘焦点和权限感知的板块详情地址 |
-| `StockBoardMembershipPanel` | `frontend/src/components/StockBoardMembershipPanel.vue` | 个股所属板块行情卡片，统一同日涨跌、走势冠军标记和权限感知导航 | `section` | 个股详情统一消费；最相关行业、最相关概念置前，其他所属行业及概念保持接口顺序并去重；小色块按内容宽度自然换行，不拉满整列，最小宽度 64px、最大宽度不超过容器；同日涨跌与权限见[个股详情架构](agent-works/architecture/stocks-and-groups.md#2-个股详情页)。 |
-| `AppSplitWorkspace` | `frontend/src/components/AppSplitWorkspace.vue` | 通用左右分栏工作区，统一比例计算、尺寸档案、可访问分隔条、单栏回退和窄屏全屏抽屉 | 作为 `master-detail` 的内部真实组件，消费 `masterRatio`、`masterRatioProfiles` | MarketMasterDetailWorkspace、个股及板块详情共用；比例、滚动和窄屏规则见[共享工作区与尺寸档案](#54-共享工作区与尺寸档案)。 |
-| `MarketMasterDetailWorkspace` | `frontend/src/components/MarketMasterDetailWorkspace.vue` | 行情列表与走势分析区的双栏业务外壳；基于 `AppSplitWorkspace` 补充分栏与分析区收展，列表栏外壳委托 `AppWorkspacePane`，保留既有公开属性、事件与紧凑抽屉控制接口 | `master-detail.masterRatio`、`master-detail.masterRatioProfiles` | 个股、榜单、天梯和板块行情共用；高度模式、比例档案与窄屏承接见[共享工作区与尺寸档案](#54-共享工作区与尺寸档案)，业务选择状态由领域组件持有。 |
-| `RankedStockResultTable` | `frontend/src/components/ranked-stock/RankedStockResultTable.vue` | 评分结果领域表格，统一全市场排名、股票名称、板块、综合分、评级、分项分、相关板块与不可评分状态 | 消费既有 `wide-table`，不新增系统组件 kind | 每日榜单、策略筛选、评分试算和回测当日榜单共同消费；页面差异只通过列 schema 与具名插槽表达。`rank` 永远是全市场排名，未参与评分时为空；ST 不单独占列，统一在名称后显示显式 `ST` 标签，名称不可见时跟随代码；评级和分项分不得再由页面维护平行实现 |
-| `RankedStockWorkbench` | `frontend/src/components/ranked-stock/RankedStockWorkbench.vue` | 评分结果表格与股票走势分析的统一主从工作台，内建当前观察、对比队列、窄屏分析抽屉和详情次级入口 | 组合既有 `master-detail`、`wide-table` 与 `chart` | 策略筛选和评分试算直接消费；每日榜单因批量自选与可配置图表继续用同一底层表格、`MarketMasterDetailWorkspace` 和选择状态组合；回测弹窗只消费表格，不嵌入完整工作台 |
-| `MarketAnalysisHeader` | `frontend/src/components/MarketAnalysisHeader.vue` | 行情分析右栏的当前对象、代码、详情入口、摘要和控制区统一头部 | `master-detail` 分析子区的内部真实组件 | `StockAnalysisPanel` 与板块行情共同消费；响应式必须按分析栏自身容器宽度判断，K 线模式下按身份、行情摘要、模式操作分区；宽栏同排以轻分隔线区分，≤820px 时摘要转下一行并使用上边界，≤480px 时身份、操作、摘要依次分行。摘要内部横滚，身份、行情日期与操作保持可达；不得按整页宽度猜测右栏空间或在页面复制标题、代码、详情链接和断点样式 |
-| `MarketCompareMetricStrip` | `frontend/src/components/MarketCompareMetricStrip.vue` | 行情走势对比的指标摘要与切换条；单项固定为指标名称在上、指标值在下并左对齐，统一激活态、涨跌语义色、键盘按钮语义和紧凑视口降级 | 无直接系统组件种类；由行情分析区承载 | 板块行情、个股查询、每日榜单共同消费；消费页只提供指标元数据和值，不复制指标条结构或样式；个股页面只接累计及 5/10/20/30/60 日涨跌，不接板块资金流、成员涨跌或领涨股口径 |
-| `CompareQueueRail` | `frontend/src/components/CompareQueueRail.vue` | 走势对比的对比对象队列条，统一队列标签、chip（名称/激活/错误/移除）与“最多 N 个”上限提示 | 无直接系统组件种类；由行情分析区承载 | 股票、榜单和板块对比队列共用；队列交互与状态边界见[股票图表工作区](#股票图表工作区)。 |
-| `MarketBenchmarkSelect` | `frontend/src/components/MarketBenchmarkSelect.vue` | 基于 `AppSelect` 的市场基准指数单选，统一短枚举容量、空值回显和 `MARKET_BENCHMARK_OPTIONS` 选项源 | 无直接系统组件种类；由走势分析面板和默认字段组承载 | 股票/板块走势面板与 `StockAnalysisDefaultFields`、`SectorAnalysisDefaultFields` 共同消费；输入宽度由组件持有，浮层继承 `AppSelect` 默认策略，消费页不得覆盖宽度；禁止再用面向列表多选筛选的 `AppFilterSelect` 代替或在消费页复制指数选项 |
-| `StockAnalysisDefaultFields` | `frontend/src/components/StockAnalysisDefaultFields.vue` | 个股走势分析的默认模式、周期、指数、指标和分析区显隐设置字段组 | `chart.stockAnalysis` 的专用编辑器，嵌入统一组件设置渲染器 | 个股查询、每日榜单、连板天梯共同消费；指标列表不可为空，移除当前默认指标时统一回退到首个可见指标；持久化按 `pageKey + slotId` 隔离，禁止消费页再通过业务插槽维护平行字段 |
-| `SectorAnalysisDefaultFields` | `frontend/src/components/SectorAnalysisDefaultFields.vue` | 板块走势分析的默认模式、指数、指标、周期和分析区显隐设置字段组 | `chart.sectorAnalysis` 的专用编辑器，嵌入统一组件设置渲染器 | 板块行情工作台消费；板块指标模型与股票收益指标模型分离，禁止复用 `stockAnalysis` 强行混装；指标列表不可为空，持久化按 `pageKey + slotId` 隔离 |
-| `StockAnalysisPanel` | `frontend/src/components/StockAnalysisPanel.vue` | 股票走势对比与 K 线的统一分析面板，负责当前观察、对比队列、指标、基准指数、周期、局部加载降级和模式切换 | `chart.stockAnalysis`（作为 master-detail 的分析子区） | 个股、榜单和天梯共用；配置归属见[组件特性配置治理](#73-组件特性配置治理)，数据范围、口径及异常恢复见[行情分析架构](agent-works/architecture/stocks-and-groups.md#查询页共享行情分析工作台)。 |
-| `StockAnalysisNameCell` | `frontend/src/components/StockAnalysisNameCell.vue` | 股票列表名称单元格中的前置操作、走势对比入口、名称与状态组合 | 无直接系统组件种类 | 个股查询普通列表、分组列表和每日榜单共同消费；默认统一走势对比图标、可访问名称和激活反馈，自选星标等同层前置操作通过 `leading` 插槽注入；名称按钮发出 `select`，与宿主整行点击共用业务入口；只管理单元格布局与事件，不持有对比队列或分组状态 |
-| `StockStatusTag` | `frontend/src/components/StockStatusTag.vue` | 股票点时 ST 状态的统一显式标签、日期说明、未知态和上下文去重 | 无直接系统组件种类 | 研究、选择、交易和复盘场景共同消费；仅 `is_st=true` 默认显示危险语义 `ST`，非 ST 不显示，辅助入口可显式开启未知态；标签跟随名称、无名称时跟随代码，不新增独立列、不允许页面仅靠名称变色或从名称推断 ST；上层已明确限定为纯 ST 集合时通过统一上下文属性隐藏重复标签，离开该上下文后恢复 |
-| `StockGroupFavoriteButton` | `frontend/src/components/StockGroupFavoriteButton.vue` | 股票加入/移出默认“自选”分组的星标入口，统一异步状态、可访问名称、成功反馈和激活色 | 无直接系统组件种类 | 个股查询普通列表与每日榜单共同消费，位于名称单元格的走势对比入口之前；空心表示未加入、实心主色表示已加入，点击不得触发行选择；只操作当前用户默认分组，其它自定义分组继续使用 `StockGroupBatchActions`，页面只负责提供默认分组、当前成员态和业务日期 |
-| `StockGroupBatchActions` | `frontend/src/components/StockGroupBatchActions.vue` | 批量观察、创建分组、加入分组与移出分组 | 无独立系统组件种类；由列表工具区消费 | 个股查询与每日榜单共享批量操作，消费页控制权限与选中集合，组件统一弹窗校验、请求和成功后清空选择；不得在页面复制分组操作流程 |
-| `StockCompareChart` | `frontend/src/components/StockCompareChart.vue` | 多股票与市场指数的相对走势折线图 | 无直接系统组件种类；由 `StockAnalysisPanel` 承载 | 股票相对走势消费方共用，与 SectorCompareChart 共用折线骨架；基期、日历及缺失值见[行情分析架构](agent-works/architecture/stocks-and-groups.md#查询页共享行情分析工作台)。 |
-| `SectorCompareChart` | `frontend/src/components/SectorCompareChart.vue` | 多板块连续指数的涨跌幅对比折线、市场指数超额和资金流/成员涨跌截面柱图 | 无直接系统组件种类；由板块行情分析区承载 | 板块相对走势统一消费，共用股票对比算法及折线骨架；缺失值与偏好隔离见[股票图表工作区](#股票图表工作区)。 |
-| `AppPagination` | `frontend/src/components/AppPagination.vue` | 列表页统一分页，总数通过共享数值入口显示千分位；按自身容器宽度从“总数 + 每页条数 + 页码导航”依次降级为“总数 + 页码导航”和紧凑页码导航，禁止完整分页器反向溢出窄分栏 | 由 `data-table`/`wide-table` 的 `pageSize` 配置间接驱动 | 分页页脚统一复用；页面不得直接使用 `el-pagination` 或复制宽度降级逻辑 |
-| `AppSelect` | `frontend/src/components/AppSelect.vue` | 普通下拉唯一底层入口，统一语义宽度、浮层定位、内容扩展与长选项换行 | 无直接系统组件种类 | 普通下拉统一消费；容量、定位与等宽例外见[按钮与输入](#按钮与输入)，禁止页面直接使用 el-select。 |
-| `AppMultiSelect` | `frontend/src/components/AppMultiSelect.vue` | 基于 `AppSelect` 的通用多选行为：候选限制、批量粘贴、规范化去重、异步竞态保护及错误反馈 | 无直接系统组件种类 | `AppFilterSelect` 多选与业务标的多选共同消费；候选来源、批量校验、值规范化和业务文案通过回调注入，默认禁止创建新值；保留已选名称，失败或过期响应不得覆盖选择；不持有业务接口与领域字典。 |
-| `AppFilterSelect` | `frontend/src/components/AppFilterSelect.vue` | 单选基于 `AppSelect`，多选基于 `AppMultiSelect` 的容量自适应选择器，统一列表筛选与紧凑多选编辑 | 无直接系统组件种类 | 列表筛选与紧凑多选编辑统一消费；标签/数量模式、全选文案、容量和输入属性见[按钮与输入](#按钮与输入)。 |
-| `AppDragHandle` | `frontend/src/components/AppDragHandle.vue` | 列表与树共用的六点排序把手 | 无直接系统组件种类 | 基于 AppIconButton 统一尺寸、说明、焦点、禁用与拿起状态；与相邻内容保留 8px 间距，排序按键与指针事件交给共享会话处理 |
-| `AppReorderTree` | `frontend/src/components/AppReorderTree.vue` | 层级树的把手拖动、同级键盘排序与合法落点反馈 | 无直接系统组件种类；树内部交互 | 菜单管理消费；和 AppReorderList 共用 AppDragHandle 与 useReorderInteraction，树导航委托 ElTree，业务调用方提供容器资格、权限、保存及失败恢复；保留选中、展开和保存后的焦点 |
-| `AppReorderList` | `frontend/src/components/AppReorderList.vue` | 用户自定义顺序列表的共享拖动排序，统一六点 SVG 把手、落点、取消、滚动和键盘操作 | 无直接系统组件种类；列表内部交互 | 交易纪律选股、买入和卖出规则及任务调度下游顺序共用；稳定 key 不依赖下标；拖动松手或键盘确认才提交 reorder，保存归调用方；禁用及单项不显示把手；与树共用 AppDragHandle 和 useReorderInteraction，紧凑行通过 --app-reorder-handle-offset 调整把手对齐，不在页面复制排序输入或上移/下移按钮 |
-| `AppSortControl` | `frontend/src/components/AppSortControl.vue` | 统一“排序字段菜单 + 升降序切换”的紧凑排序交互 | 无直接系统组件种类 | 页面只提供稳定选项、当前字段和方向，不得复制下拉菜单、选中勾选和方向按钮；位于筛选或操作栏时固定作为最后一个控件，空间不足按 DOM 顺序整体换行 |
-| `AppSearchInput` | `frontend/src/components/AppSearchInput.vue` | 列表页关键字搜索输入，统一"输入即防抖查 + 回车/清空立即查" | 无直接系统组件种类 | 关键字输入统一消费；防抖编排复用 useDebouncedQuery，查询、归页及刷新见[查询、重置与刷新](#查询重置与刷新)。 |
-| `AppDatePicker` / `TradeDatePicker` | `frontend/src/components/AppDatePicker.vue`、`frontend/src/components/TradeDatePicker.vue` | 通用日期浮层入口与交易日选择器 | 无直接系统组件种类 | 通用日期输入使用 AppDatePicker，交易日输入使用 TradeDatePicker；浮层与默认最新日期规则见[按钮与输入](#按钮与输入)。 |
-| `KlineRangeSelect` / `KlineSettingSection` | `frontend/src/components/KlineRangeSelect.vue`、`frontend/src/components/KlineSettingSection.vue` | K线范围快捷选择与共享设置字段 | `chart.klineRangePreferences` 的专用全局偏好编辑器 | 个股详情、盘感训练等 K线页面统一复用；设置字段只由 `ComponentAutoSettings` 在组件设置中渲染，页面不得复制范围选项、偏好写入逻辑或业务入口 |
-| `StockChartSettingSection` | `frontend/src/components/StockChartSettingSection.vue` | `ComponentAutoSettings` 内股票多图实例的专用字段编辑器，负责图表二/图表三选择、高度比例编辑和页面当前比例采用入口 | `chart.stockChart` | 股票多图实例统一由 ComponentAutoSettings 间接消费；尺寸及会话/默认值关系见[共享工作区与尺寸档案](#54-共享工作区与尺寸档案)。 |
-| `EquityChart` / `GrowthChart` | `frontend/src/components/EquityChart.vue`、`frontend/src/components/GrowthChart.vue` | 回测/训练净值与成长曲线 | 无直接系统组件种类 | 回测与训练各自消费；主题见 §2，基准显隐、读数和颜色见[净值与成长图](#净值与成长图)。 |
-| `BrandMark` | `frontend/src/components/BrandMark.vue` | 应用品牌图形与「复盘啦」字标 | 无直接系统组件种类 | 应用外壳、登录页等品牌露出直接复用同一外观；禁止场景变体、消费侧 `--brand-*` 覆盖、私有 logo 或第二套字标；窄容器只允许等比缩放 |
-| `SideMenu` / `TopNavigation` / `WorkspaceTabs` / `WorkspaceRouteView` / `MenuIcon` | `frontend/src/components/SideMenu.vue`、`frontend/src/components/TopNavigation.vue`、`frontend/src/components/WorkspaceTabs.vue`、`frontend/src/components/WorkspaceRouteView.vue`、`frontend/src/components/MenuIcon.vue` | 应用级菜单树、双层顶栏、保留现场的工作标签页、路由缓存与统一菜单图标渲染 | 无直接系统组件种类 | 应用外壳共用菜单、页签与路由缓存；权限树、焦点和导航布局见[应用外壳](#应用外壳)，业务页不得另建缓存。 |
-| `AssetVisibilityTag` / `AssetProfileLabel` / `AssetVisibilityActions` | `frontend/src/components/AssetVisibilityTag.vue`、`frontend/src/components/AssetProfileLabel.vue`、`frontend/src/components/AssetVisibilityActions.vue` | 公开资产来源、可见范围、只读状态、方案名称+版本+归属标签、发布/收回、复制为我的方案和复用参数动作 | 无直接系统组件种类 | 评分、筛选、买卖、回测等公开资产页面必须复用；方案选择/列表入口统一用 `AssetProfileLabel`，消费页包括 `BoardView`、`ScreenView`、`StockDetailView`、`ConfigView` 评分 tab、`ConfigView` 买卖 tab、`BacktestView` |
-| `ScoreGradeTag` | `frontend/src/components/ScoreGradeTag.vue` | 统一综合评分评级标签：主升浪核心=`danger`、龙头候选=`warning`、观察=`success`、未知评级=`info` | 无直接系统组件种类 | 每日榜单、策略筛选、评分试算、回测交易及回测当日榜单统一复用；默认使用表格小号标签和统一垂直居中几何；训练模块的 S/A/B/C/D 属于另一套评级，不套用本组件 |
-| `SubScoreChips` | `frontend/src/components/SubScoreChips.vue` | 分项达标分的业务域复用单元格，统一评分等级、胶囊样式、末尾截断与完整内容提示 | 无直接系统组件种类；作为既有 `data-table` 业务列内容 | 每日榜单与评分试算共同消费；保留评分胶囊原有的紧凑自适应高度与间距，不为统一提示机制改变业务组件外观；超长内容在胶囊末尾使用原生省略号，不得叠加单元格公共省略遮罩或留下被截断的分数字符；省略原文提示由全局省略宿主自动承接 |
-| `AssetSearchDrawer` / `AssetProfileSelect` | `frontend/src/components/asset-search/AssetSearchDrawer.vue`、`frontend/src/components/asset-search/AssetProfileSelect.vue` | 统一跨来源资产搜索抽屉与“我的资产”选择器，支持 `select` / `list` 形态、服务端搜索分页、加载查看、复制或复用 | 无直接系统组件种类 | 公开资产页面统一消费；list 形态接入共享描边列表变体，状态契约见[紧凑对象列表](#compact-object-lists)；浏览、选择、只读预览与失败恢复见[弹窗与抽屉](#弹窗与抽屉)。 |
-| `ConfigGroupForm` | `frontend/src/components/config/ConfigGroupForm.vue` | 系统设置配置组表单 | 消费 `config-panel` 的折叠与说明展示配置 | 动态配置组字段渲染优先复用 |
+按[登记决策](agent-works/configurable-layout-system/page-template.md#11-页面使用或新增组件的登记决策)选型。kind 语义变化同步检查名称、说明、能力、`schema.ts`、`componentPreview.ts` 及[可配置字段](#73-组件特性配置治理)。系统组件页按字段和消费 slot 展示自动继承、策略关闭或不适用及其原因。预览只示范形态、状态、文案与稳定占位，ready 可用代表性原型，其他三态直接用 `AppStateBlock`。页面验收以实际消费为准。
 
 ### 股票图表工作区
 
-- `SectorCompareChart`：折线与股票对比复用 `marketCompare` 的 N+1、统一交易日、停牌补齐和对比基期算法，并共同消费 `marketCompareChart.ts` 的折线 option 骨架；板块资金流和成员涨跌柱图保留领域私有配置，不并入通用折线组件；资金流、当日涨跌和成员涨跌缺失值保持空值，不得代填 0；页面偏好只消费 `sectors` 页面键，禁止与 `stocks` / `board` 串用默认指标或基准配置。
+**共享画布**
 
-- `CompareQueueRail`：板块行情、个股查询、每日榜单共同消费，禁止页面内再写第二套队列 chip；chip 为 `role=button` 容器承载激活（点击 + Enter/Space，`.self` 避免焦点在移除钮时连击激活），名称为纯 `span` 继承 chip 颜色（激活/悬浮随主色变化），移除用 `AppCloseButton size="inline"`；遵守按钮契约——不引入原生 `<button>`，也不用 `el-button` 包裹名称（其特异性会覆盖继承色）；消费页只提供归一化 `{ key, label, active, error }` 列表与 `activate`/`remove` 事件，上限提示文案按对象（板块/股票）传入；队列顺序稳定（进入先后），激活/切换主观察只移动高亮不重排，该状态机由共享纯函数 `frontend/src/utils/compareQueue.ts` 维护，`useStockAnalysisSelection`（个股/榜单）与板块行情视图都委托给它，禁止再各自实现“激活项置顶”的派生队列。
+- 股票、板块、训练和回测统一用 `StockChartWorkspace`，遵守[主题](#2-色彩体系与语义角色)与[尺寸档案](#54-共享工作区与尺寸档案)。日 K 和[分时](agent-works/architecture/stock-intraday.md#前端组件契约)共用 `app-stock-chart-frame`、随控件行尺寸设置最低高度的 [StockChartPanelHeader](frontend/src/components/stock-chart/StockChartPanelHeader.vue)、`StockChartLegend`、独立 8px 双边框 `StockChartPanelDivider` 和 `buildStockVolumeBarSeries()`。不用图内标题、图形或网格仿制。图例用短线或小柱，标签中性，读数用序列色。标题限宽，仅放切换、日期与操作，不重复选项。固定指标行计入最低高度。
+- 各图左右留 64px，隐藏纵轴边框。价格与量能水平实线，仅昨收 0% 基准用虚线。数值轴在左，K 线右轴相对查询区间[首根前收](agent-works/architecture/stocks-and-groups.md#k线量能与-macd-三图工作区)，光标两侧各保留轴语义。单根收盘与日涨幅按自身前收判色，平盘中性，日量柱按开收方向。分类柱宽乘元素实际显示比例，K 线、量能、MACD 依次变窄。
+- MACD 正柱和金叉用上涨色，负柱和死叉用下跌色。金叉、死叉在当日 DIFF 点用中性底和高对比文字标注，方向色仅勾边和短三角，不加长线、圆点或金色。悬停显示类型与完整交易日。其他柱线只联动光标和标题数值，日期气泡、标题日期与行情浮层仅在 K 线显示。
+- 按[行情及周期口径](agent-works/architecture/stocks-and-groups.md#k线量能与-macd-三图工作区)对齐交易日和截止日。行情用 `adjustLabel`，MACD 优先 `macdAdjustLabel`。后端计算带周期的原子指标，前端共用周期与热身数据，历史不足显示「—」，MACD 失败局部处理。换对象、模式或周期清理失效的光标、选点、缩放与旧值。周期和测算只在适用实例开放，会话操作不改默认值。
+- 左键连续平移，完整范围不可平移。滚轮与滑动条同步各面板，底部按实高留日期轴，放不下只隐藏滑动条。重绘保留窗口，拖动中更新极值和测算不重建控制器。可视窗口变化后按实际 high / low 重算极值，标签中性并朝内。「截止」取最后可见 K 线，图内外一致。KeepAlive 恢复须尺寸有效、实例绑定当前 DOM，延后挂载也要重建。
+- 低频操作收进默认关闭的 `StockChartOperationsDrawer`，限制在工作区或更小的可见裁切宿主，正文内滚。用 `ChartOperationGroup` 和 `PageSettingItem` 纵向等宽分组，不逐项加卡片。遮罩、关闭钮和 Escape 均关闭并归还焦点。
 
-- 股票、板块、训练与回测的多图工作区统一消费 `StockChartWorkspace`；主题、序列身份色、浮层和分时几何遵循 §2，面板尺寸与档案遵循 §5.4。行情口径通过 `adjustLabel` 标注，MACD 口径不同时独立传 `macdAdjustLabel`，未传时才沿用行情口径。
-- 行情与指标按交易日、截止日对齐；MACD 局部失败不阻断 K 线和量能。三图共用 64px 左右轴边界，轴值统一格式化：K 线左轴价格、右轴相对当前查询区间首根前收的涨跌幅，量能与 MACD 数值轴在左侧；单根 K 线的日涨幅仍使用自身前收，区间接口必须带首日前一交易点收盘。
-- 行情 tooltip 的启用范围遵守 §3 的 `StockQuoteSummary` 契约：个股与板块详情使用常驻摘要，图内关闭行情 tooltip；启用悬浮摘要的场景只由 K 线显示该浮层。光标日期气泡和标题日期只在 K 线显示；量能与 MACD 普通柱线只联动光标及标题数值，MACD 信号悬浮例外展示类型和完整日期。浮层左右切换不做位移动画；标题指标不得无限扩宽，K 线、量能、MACD 柱宽依次递减，底部日期不被缩放条遮挡。
-- 日期轴与缩放按底部面板真实高度统一计算；空间足够时显示滑动条，不足时隐藏可视条但保留内部缩放，不允许页面传私有轴间距。各面板支持按住左键连续平移，滚轮调整可见日期范围；全范围时没有平移余量。任一面板缩放必须同步其余可见图，并在主题重绘后保留；极值及测算预览刷新不得重建正在拖动的缩放控制器。图外行情摘要通过 `activeBarChange` 联动，离开画布的 `null` 恢复最新行情，不另监听 ECharts；光标跟随数值不设置 `aria-live`。
-- KeepAlive 恢复以画布尺寸有效且实例绑定当前 DOM 为完成条件；延后挂载的图表第一次恢复也必须重建，不能只依赖一次尺寸通知。页面不得复制多图联动、分隔线、主题监听或尺寸档案。
+**行情摘要**
+
+- `StockQuoteSummary` 与 `stockQuoteSummaryHtml()` 共用表格模型和内距。时间、日期贴齐左右边界。无标签最新价跨行居中，下方可带涨跌额和涨幅，主题边框分栏。指标从开盘起按列读，名称左、数值右，同一行基线一致。日期说明中性。禁止使用等宽指标网格或独立 flex 列。
+- K 线浮层与个股详情共用 `buildKlineQuoteSummary()` 字段、顺序、精度、换算单位与空值。详情只追加量比、市值、估值和股本，总市值、流通市值、总股本、流通股连续同列，股本保留原名并用 `HelpHint` 说明日期和来源。行业关系放所属板块。
+- [列宽模型](frontend/src/components/stock-chart/stockQuoteSummary.ts)随字体及比例计算，个股与板块详情均用宽松列距 `relaxed`，外层分析区等其他场景用默认值。K 线浮层和个股详情以最新 K 线为基线，按列统计可视窗口格式化值、测算和附加字段，排除热身数据。切股、换周期、刷新或窗口变更可收窄，光标移动或单位换算保持宽度。分时按分钟窗口统计，其余未指定容量的场景自适应。空间不足摘要内横滚。
+- 个股和板块详情、K 线浮层每列四行，分时浮层两行。外层分析按字段预留容量，摘要容器 <520px、520 至不足 640px、≥640px 分别四、三、两行。光标与测算不得改变行数或头高。常驻头部保持光标、标题、缩放和下钻，关闭重复内容浮层。用 `activeBarChange` 联动，离开时 null 恢复最新，不设 `aria-live`。测算独立分区，分隔两边共用 `--stock-quote-section-gap`，图内仅提示下一步。无常驻区时测算在浮层表格下单行展示。
+- K 线浮层和画布共用 `STOCK_CHART_GRID_TOP`、`STOCK_CHART_GRID_SIDE`。非 100% 时 HTML 浮层挂未缩放 body，尺寸换回布局坐标。仅光标进入浮层水平范围且浮层与当前蜡烛实时高低价像素矩形二维重叠时瞬时切右，无法判断或其余情况靠左。分时下钻期间仅锁定所点蜡烛的日期线、数值线、右轴百分比和底部日期，不强制弹出内容，关闭时解锁。
+
+**走势对比**
+
+- `SectorCompareChart` 与股票共用 `marketCompare` 的 N+1、日历、停牌补齐、基期及折线骨架。资金流和成员涨跌柱图留在领域，缺失的资金流、当日涨跌和成员涨跌不得填零。`sectors`、`stocks`、`board` 偏好隔离。
+- 板块、个股及榜单用 `CompareQueueRail`，传 `{ key, label, active, error }`、上限文案及 activate/remove。由 [compareQueue](frontend/src/utils/compareQueue.ts) 保持进入顺序，切换仅移动高亮。队列项用 `role=button` 支持点击及自身 Enter / Space，名称 span 继承状态色，`AppCloseButton size="inline"` 移除时不得连带激活。
 
 ### 净值与成长图
 
@@ -467,6 +323,7 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 - 面包屑用于说明当前位置在授权菜单中的层级，例如“系统管理 / 配置管理 / 技术指标”。本项目仅在侧栏模式顶栏显示这条只读路径，当前末项加粗并带`aria-current=page`，不提供节点点击跳转；一级分区等无页面节点也可作为路径文本。内容来自授权菜单树的最长匹配归属，菜单主页尊重运行时标题，详情再追加路由标题，不显示重复末项；权限未就绪或失败时只显示对应状态，不露出旧路径。最近打开页面由工作标签承接，页面返回使用已有返回入口。
 - 工作标签按路由路径保留页面组件实例、表单筛选与独立滚动位置，最多缓存 12 个；同一页面类型的不同详情路由必须拥有独立缓存身份，关闭标签或超过上限时同步销毁对应实例与滚动记录。栏首提供“清除其他页签”，展开和折叠时均可使用；保留当前页签、查询态及页面实例，只确认并关闭非当前页签，只有当前页时禁用。所有目标页签的未保存离开确认通过后才统一关闭，任一取消保留全部页签；确认期间禁止重复清除与单页关闭，路由或页签现场变化时取消整批操作。允许关闭最后一个标签：整条工作区栏自动消失，正文显示空工作区；再次选择同一菜单也必须恢复页面，禁止只依赖路由地址变化。**菜单记忆只记菜单主页自身的访问（含查询态），不记详情子路由**——再次点击某菜单永远回该菜单主页，详情现场只由工作标签恢复；避免从榜单/板块等来源进详情后，菜单记忆被劫持到详情路由。
 - **详情页返回键的来源必须可信**：个股/板块详情的返回键必须显示具体目标（如“返回每日榜单”），统一消费返回目标文案映射。以来源集合上下文（`stockSet.returnPath`）为目标时，仅当当前对象仍属于该集合才有效；从菜单、标签或直接链接进入（对象不在集合中）时禁用残留来源、归位默认列表。任何从列表/榜单/板块/筛选页跳进个股详情的入口都必须 `setSet` 写入本次来源路径与集合，不得依赖上一次进入的残留值。
+- 股票和板块走势对比统一通过 `CompareChartOperations` 打开所属分析栏内的 `StockChartOperationsDrawer`。折线可选对比指数，累计涨跌可调整数据范围，单日柱图保留范围入口。无适用项时隐藏入口。指标、队列与模式仍直接操作，默认值由页面设置维护。主区与设置抽屉共用 `analysisOptions.ts` 的「走势对比」「K线」模式和包含「全部」的周期选项。板块通过 `sectorCompare.ts` 追加「单日」，会话与默认值使用同一领域选项源。
 - K 线范围统一放入所属图表的 `StockChartOperationsDrawer`，由 `rangeDays` 和 `update:rangeDays` 委托调用方请求或裁切；标题行只保留当前范围提示。股票与板块分析/详情、训练及结算回看共用此入口，固定业务区间图不额外开放范围。无行情导致画布尚未挂载时，原栏级操作区保留范围选择作为恢复入口，加载完成后收回图表抽屉。其余只影响单个内容面板的常用操作在该面板标题行与上下文就近编组，不放到远离图表的页头。
 - 导航布局、界面比例模式和手动比例都是独立用户偏好，不与明暗模式或颜色预设绑定；自动模式的计算指数由系统外观配置提供；外观抽屉中的主题缩略图只表达色彩和材质，不暗示固定导航结构或显示比例。
 - 双层顶栏的二级导航与两种布局的工作标签栏统一消费 `--chrome-context-bar-bg = var(--chrome-bg)`，只随明暗模式切换中性底色，不混入预设强调色或渐变。二级导航保留选中边框和底部强调线。工作标签栏默认收起为28px摘要行，展开后恢复45px页签栏；箭头按钮可键盘操作，折叠不销毁页签或页面。展开/收起通过账号级 `workspace-tabs` 用户偏好自动记忆，按租户/用户隔离本地回退与待同步意图，快速刷新和旧响应不得覆盖手动选择。栏首固定显示折叠入口、“工作区”、已打开数量徽标和清除其他页签图标按钮（复用 `AppIconButton`），展开时显示“｜”，标题与徽标不参与标签滚动；标签轨道使用中性连续底托，每项展示所属授权菜单图标，缺失时回退统一文档图标，详情沿用最长匹配菜单归属。当前项通过中性选中面、强边框、主色图标和2px上沿强化；普通项不画重复分隔线。页签间距4px、水平内距12px、最大宽度180px；关闭入口始终预留空间，普通态弱显、当前项和悬停时清晰显示，避免切换时宽度跳动；窄宽继续由标签轨道内滚承接。
@@ -480,8 +337,6 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 - 横向参数与操作组使用 `AppControlRow`，标签和控件通过 `AppControlItem` 整体换行；选择器及其浏览/搜索附属动作属于同一复合控件，支持的桌面宽度内保持同行，空间不足时整体换行。默认自然宽度，确需均分或填满时才声明 `fill` / `grow`。
 - `AppFilterSelect` 的非空候选全部选中时优先显示全选摘要，默认“全部选中”，通过 `allSelectedLabel` 自定义或传空关闭；未全选时按标签/数量模式展示。需要创建候选时显式启用 `allowCreate`，未提供可访问名称时继承占位文案。
 - 语义为“默认最新、允许回看”的交易日查询使用 `TradeDatePicker defaultLatest`；训练、回测和数据任务的显式区间不得擅自默认日期。
-
-本节是按钮规范唯一维护入口：组件选型、尺寸及专用组件规则在本节维护，颜色状态在[按钮角色与完整状态矩阵](#按钮角色与完整状态矩阵)维护；键盘与动效分别引用专章。组件清单只作索引，页面模板只列接入与验收步骤；业务场景章节保留执行、保存与错误处理规则，不复制视觉配方。
 
 - **样式归属**：全局 token 维护基础值；基础控件的共享适配入口维护字号、尺寸档位与状态；业务组件维护内部结构和行为，页面维护排列与外部间距。`scoped` 不构成优先级或覆盖授权；使用合法 token 也不得越过角色的属性归属。主题与页面密度仅修改既有授权变量，不在消费方增加控件覆盖选择器。
 - 基础控件的角色、受保护属性和持有者以 [design-contracts.json](frontend/scripts/design-contracts.json) 的 `styleRoles` 为准。`owners` 必须精确到文件、选择器、属性及语义依据，禁止整文件放行；属性转发按 `bindings` 精确登记，消费方不能靠复制表达式取得授权。专用导航、复合选择卡片和品牌保留各自语义；差异先使用 `size` 或共享变体，无扩展点时维护共享入口及归属，禁止页面临时覆盖。各种样式来源均受 `check:contracts` 约束，解析细则见 [check-design-contracts.mjs](frontend/scripts/check-design-contracts.mjs)；过期的选择器、属性和绑定登记必须清理，最终层叠仍须浏览器实测。
@@ -500,31 +355,47 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 
 表格文字层跟随共享表格字阶；`.cell` 的检查限于真实表格及其上下文，不把图例等同名类误判为表格。`AppDataTable` / `AppTableCard` 维护表体和分页布局，`VAdaptiveGrow` / `VMixedGrow` 维护成长与受控收缩；消费页不重复设置同一最小高度。系统组件详情的 `BorderStatePreview` 同时提供真实选择、编辑、表格、弹窗和抽屉样板，所有样板只更新本地状态，不保存业务数据。
 
-- 普通业务命令统一使用 Element Plus `<el-button>`：主命令用 `primary`，危险操作用 `danger`，次要命令用默认、plain 或 text；禁止页面再封装一套并行命令按钮。 `text` 是无边框、无下划线的文字命令，普通文字命令在未展开时保持透明，通过共享文字色表达悬浮／按下，不要求附加图标；跳转到其他页面、工作区或进入对象详情的轻量导航入口使用 `link`，并显式声明 `data-button-kind="navigation"`；重试、撤单、清除、填量、编辑及展开设置属于命令，不使用链接外观，需要突出跳转含义时配右箭头，不把悬浮态当作持续选中态。
-- `ElMessageBox.confirm` 的提示 `type` 只决定图标，动作按钮须通过 `confirmButtonType` 显式声明上述语义，不通过 `confirmButtonClass` 拼接组件库类型类；“取消”承载另一条真实命令时，同样按动作后果声明 `cancelButtonType`，普通取消保持中性。调用方必须处理取消与关闭的拒绝分支，普通取消不写入、不清理当前数据，也不作为组件事件异常上报。
-- 纯图标操作统一使用 [AppIconButton](frontend/src/components/AppIconButton.vue)：常规操作用 `md`，紧凑区用 `sm`，微型附属操作用 `xs`；精确外框和图形尺寸由组件及共享 token 持有，不在页面复制。所有纯图标操作必须提供可访问 `label`。
-- **关闭动作统一契约**：自有图标关闭、退出临时预览、移除对比对象使用 `AppCloseButton`（内部复用 `AppIconButton`）；组件库内置弹窗、确认框、标签、输入/选择/日期清空、消息、通知与 Alert 图标关闭入口由 `global.css` 唯一适配，禁止消费页面单独覆盖颜色、尺寸、圆角或动画。文字“取消/关闭”命令继续使用 `el-button`；删除真实参数、分段等数据继续使用危险操作，不能因图形相同套用普通关闭。
-- 关闭入口按位置选档：`default` 用于弹窗、确认框与抽屉头部，`compact` 用于局部临时预览、消息与通知，`inline` 只用于工作标签、队列 chip、标签移除和字段清空等内嵌操作。尺寸和图形统一消费 [global.css](frontend/src/styles/global.css) 的 `--app-close-size-*`、`--app-icon-close-glyph-*`；不得借用内嵌档压缩独立工具按钮。Alert 自定义文字关闭保留组件库文字布局，不强制图标几何。
-- 关闭入口的颜色、焦点、禁用和加载呈现见[按钮角色与完整状态矩阵](#按钮角色与完整状态矩阵)；不使用危险红、缩放、浮起或阴影。语义深色标签和告警保持必要的文字对比；页面只控制排列、间距和显隐。
-- `AppCloseButton` 必须传具体 `label` 作为可访问名称；明确的关闭图形默认不显示重复文字气泡，名称不自动转成可见提示。阻止点击与 Enter/Space 传播到父菜单、标签或卡片，Escape 继续交给浮层。库内置控件保留原生事件、焦点及键盘模型（字段清空仍依附输入控件，不额外改造成独立 Tab 入口）。工作标签在无悬停/粗指针设备始终显示关闭，最后一个标签也可关闭并进入空工作区；等待离开确认时阻止重复关闭，成功移除焦点所在标签后，有剩余页签时将焦点交还当前标签，最后一页关闭时交给空工作区。取消关闭不改变选择或焦点。
-- 关闭呈现不承担业务允许判断：未保存拦截、权限、异步状态由所属容器处理；`PageDrawer` 自定义关闭、遮罩与 Escape 共走组件库关闭链路，尊重 `before-close`，`show-close=false` 同时隐藏自定义头部入口。弹窗继续由 `AppDialog` / Element Plus 管理关闭与焦点归还。
-- 标准命令按钮的高度、内距和字体统一消费 [global.css](frontend/src/styles/global.css) 的密度及命令角色；`--app-button-font-weight` 覆盖主次、危险、text/link 命令、行操作、命令菜单和登录提交。悬浮、按下、聚焦、禁用及加载均不改变字重，主次由颜色和外形区分；表格字段链接用正文常规字重，导航与页签按各自当前态执行。输入框、选择器、按钮与分段的常规高度共用 `--app-density-control-height`，显式 small / large 共用 `--app-control-height-sm/lg`；不得另立同名档位。基础输入、选择与按钮共用 `--layout-control-radius`，主题只改变颜色和材质，不改变基础控件形态。
-- **操作行共同高度**：`AppControlRow`、`AppTabToolbar` 和 `AppAdvancedSearch` 共用 `controlRowSizing.ts`，通过局部 `--app-control-row-height` 动态控制常规输入、数字、搜索、选择、日期、分段、水平按钮选择、命令按钮与同级图标命令的外框高度。省略行 `size` 时先继承最近操作行，再继承表单项/表单/全局尺寸，无上下文时跟随页面密度；显式 `default` 回到页面密度，`small / large` 复用现有档位。行内常规控件不得独立设置 `size`、内联高度或私有 wrapper 高度；行外保留原有尺寸继承。独立主要设置通过所属表单或操作组整组声明较大档位；常规行外入口也不得逐控件指定尺寸。
-- 行内间距由共享 `gap` 单独控制，直接相邻命令按钮的库默认外距在行作用域内归零；复合按钮组内部仍由所属组件维护。
-- 行只设置共同控件高度和最小高度，换行、错误与说明使容器自然增高；关联阈值与操作需要作为整体换行时，内层 `AppControlRow` 声明 `wrap=false`，不逐页复制 nowrap 样式；禁止固定整行高度、拉伸所有后代或在生产测量最高控件反向设高。帮助、关闭、清空、状态标签、普通复选/开关及文字链接保留各自角色尺寸；多行字段、卡片和表格行操作不参与。全局交易纪律快捷卡片的规则动作是紧凑附属操作组，整组显式 `small`，不得把此例外推广为常规工具栏默认值。
-- 新一级 `AppForm`、独立 `AppDialog` / `PageDrawer` / `PageDrawerSurface`、`AppDataTable` 和 `AppRowActions` 同时隔离 Vue 行上下文和 CSS 高度继承；独立浮层不继承调用方旧表单的尺寸，内部新建表单仍正常继承自身档位。普通包装层、插槽不截断行作用域。日期浮层候选与数字加减图形不作为独立行控件拉伸；数字输入的右侧上下按钮按实际外框分半。
-- 按钮式单选、按钮式复选与水平库分段（`el-radio-button / el-checkbox-button / el-segmented`）通过 `global.css` 的选择控件适配共同消费上述尺寸档位，覆盖库内固定纵向内距和最小高度；普通枚举文字与 `PageSegmented` 同用表格正文字阶。不得仅凭 `size` 名称或尺寸变量已配置就判定实际高度一致。多行选项卡片保留自然高度：当前指标创建方式卡片消费 `.app-choice-button-card`，由共享适配器维护 `--app-choice-control-height / --app-choice-padding-block / --app-choice-display / --app-choice-justify`；消费页面不得用这些变量私改尺寸。按钮式单选/复选的边框由 `borders.css` 统一承接：使用实体边线与单一接缝，选中、禁用同步改变真实边线颜色，`outline` 仅用于键盘焦点。相邻项由前项绘制单条分隔线，不用负向补线或负间距抵消边宽；分散排列的选项卡片保留各自完整外框。
-- 控件宽度不按组件类型强制等宽，而按内容容量使用全局语义档位：`compact=96px`（短数值/短状态）、`short=140px`（短枚举）、`medium=180px`（普通日期/选择）、`long=220px`（搜索/较长选择）、`wide=300px`（复杂多选/长输入），需要承接容器剩余空间时使用 `fill=100%`。事实源为 `global.css` 的 `--app-control-width-*` 与 `.app-control-width-*`；普通控件由页面选择能完整承载常态内容的最小档位。`AppFilterSelect` 全选摘要优先复用当前模式的容量档位；标签模式由 `visibleTagCount=1..3` 依次映射到 `medium / long / wide`，未全选时预留对应数量的值和 `+N`；`displayMode=count` 映射到 `short`，未全选时显示“已选 N”。页面不得再叠加宽度档位。窄容器统一由 `max-width: 100%` 收缩。新增或修改控件禁止匿名内联固定宽度及绕过容量档位的动态宽度覆盖；确有独立几何或响应式算法的复合组件使用具名组件 class，并说明不能消费通用档位的理由。具名复合布局仍以公共容量 token 计算，不复制固定像素容量。检查器覆盖、用例和复测方法见[共享控件的专项验证](agent-works/testing/guide.md#共享控件的专项验证)。
-- **下拉选型与宽度契约**：普通单选/表单下拉使用 `AppSelect`，列表筛选与紧凑多选编辑使用 `AppFilterSelect`，需要远程搜索或批量校验的业务多选基于 `AppMultiSelect`，已有领域选择器（如 `MarketBenchmarkSelect`、`IndicatorSelect`、`AssetProfileSelect`）继续复用其业务组件；这些组件内部统一使用 `AppSelect`。页面与业务组件禁止直接使用 `el-select` / `ElSelect` 或 HTML `<select>`；`el-option` / `el-option-group` 继续用于声明候选项。不要为视觉统一合并不同领域的选项、空值或搜索逻辑。
-- 通用多选行为由 `AppMultiSelect` 统一维护：`options` 提供本地候选，`loadOptions` 提供远程搜索，`resolveValues` 批量确认有效值，`normalizeValue` 声明值规范化，`pasteSeparator` 声明分隔规则（默认逗号/换行，保留名称内部空格），`contextKey` 隔离业务上下文。默认只接受已有候选，显式 `allowCreate` 才允许新值；基础组件负责粘贴拆分、稳定去重、加载/错误状态和过期响应保护，领域组件只提供来源、校验和文案，禁止再复制这些机制。切换上下文、修改选择、禁用或卸载时，未完成的粘贴不得回填；清空搜索不得抹掉粘贴拒绝提示。
-- `AppSelect` 与 `AppFilterSelect` 默认允许输入搜索；候选较多的页面、指标、方案、用户等选择器保留此能力，少量固定枚举可显式设置 `:filterable="false"`。本地搜索默认按候选 `label` 过滤，不自动匹配编码、说明或拼音；股票等远程搜索继续由领域组件提供 `remote` / `remote-method`。输入搜索只过滤候选，不提交业务值；仅业务明确允许新增值时显式启用 `allow-create`。
-- `AppSelect` 输入宽度由 `width` 声明 `compact / short / medium / long / wide / fill` 语义档位（如 `width="short"`）；复合组件可用具名 class 承接自身布局。输入宽度与展开面板宽度分开管理：默认 `fitInputWidth=false`，面板至少与触发器等宽，按候选内容自然扩展；扩展上限取 `global.css` 的 `--app-select-panel-max-width` 与应用画布安全宽度中的较小值，触发器本身更宽时以触发器宽度为下限。超过上限的选项换行，不用省略号隐藏完整候选名称。
-- `KlineRangeSelect` 的输入容量由共享组件持有，消费页不再传入像素宽度。`AppDatePicker` 的单日期和日期范围默认消费公共长档、宽档；日期时间范围需要同时承载两个完整时间值，按两个普通选择容量加分隔与图标留白计算，几何只由共享日期适配器持有，并受容器最大宽度约束。表单需填满列时使用 `fill`，页面不复制日期控件宽度规则。
-- `fit-input-width` 只用于有明确布局理由的等宽面板，当前登记例外为 `StockIngestScopeFields` 的「采集方案」：名称加长说明按两行结构在触发器宽度内换行。新增例外须在所属组件说明理由；禁止调用方用固定像素面板宽度或私有 CSS 绕过默认策略。默认定位和下方回退由 `AppSelect` 统一消费 `floatingPlacement.ts`，调用方无需重复传参；复合选项仍须声明唯一 `popper-class`。全站逐控件契约测试检查原生入口、宽度与复合选项边界。
-- 主按钮数量限制针对**实色强调层级**：同一页面主工作区原则上最多一个不带 `plain / text / link` 的实色 `primary` 主按钮；弹窗、抽屉等独立操作上下文分别判断。`type="primary"` 表达主操作语义，`plain / text / link` 表达强调程度，不能把所有主色控件计作实色主按钮。
-- 多个独立同级任务的主入口允许并列使用 `primary + plain`，不要求页面没有其它按钮；每个局部操作组仍需清楚区分主次。不得仅因页面出现多个主色轻量入口就统一降为中性，也不把普通次要命令一律升级为主色。行级和列表项的轻量文字操作继续按 `AppRowActions` 的首个高频动作规则处理。
-- 卡片或工具栏中的独立次要命令默认使用中性描边按钮，保持与主操作相同的尺寸层级；`text / link` 适用于行内操作、文本导航等已有上下文能明确表达操作边界的场景，不因“次要”就自动去掉边框。危险色只用于删除、退出、停用、终止、标记退市等破坏性动作，不能用来制造普通视觉重点。
-- **交互状态公共入口**：普通按钮、图标按钮、帮助入口及 disclosure 的键盘焦点使用 `--app-focus-ring`（2px 实色主色框），不得以低透明度光晕替代；外框用于独立按钮，内框用于列表、卡片及可能裁切的容器。导航的紧凑伪元素焦点面和输入框的原生焦点边界保留各自结构，不重复绘制焦点框。
+**按直接动作选入口**
+
+| 意图 | 使用规则 |
+|---|---|
+| 执行命令 | 统一 `el-button`，按[角色矩阵](#按钮角色与完整状态矩阵)选强调层级。重试、撤单、清除、填量、编辑、展开设置用命令，不用链接。即使成功后跳转也不加方向箭头。 |
+| 导航 | 轻量用 `el-button link data-button-kind="navigation"`，独立工具栏和空状态保留有框层级。按直接去向同步切换 `data-navigation` 和图标，保留名称、权限和键盘。跨页和独立详情（含卡片独立 RouterLink）用 `page`，末尾加一个 `el-icon--right` 内的 `ArrowRight`，标 `aria-hidden="true"`。页内定位、页签、认证视图、弹窗或抽屉用 `local`，不加箭头。返回用 `back` 前置 `ArrowLeft`。 |
+| 例外 | `.app-table-field-link`、`AppRowActions` 及更多菜单即使跨页也不用方向标或方向属性。顺序控制保留原图标，向前推进的右箭头标 `data-step="next"`。分页、菜单和面板按组件规则。 |
+| 确认 | `ElMessageBox.confirm` 的 type 只决定提示图标。显式传 `confirmButtonType`，取消代表另一命令时声明 `cancelButtonType`，禁止用 `confirmButtonClass` 拼类型类。处理取消和关闭的拒绝分支，普通取消中性，不写入、清理或报错。 |
+| 纯图标 | `AppIconButton` 按常规、紧凑、微型附属选 md、sm、xs。必须提供具体 label。尺寸由共享 token 和组件持有。 |
+| 关闭 | 自有图标关闭、退出临时预览或移除对比项用 `AppCloseButton`。库内关闭与清空由 global.css 适配，保留原焦点、键盘和事件，清空不另加 Tab 入口。文字取消或关闭用普通命令，删除真实数据按危险动作。 |
+
+- 关闭档位 default 用于弹窗、确认框、抽屉头部，compact 用于局部预览、消息和通知，inline 仅用于页签、队列、标签及字段内嵌。消费 `--app-close-size-*` 和 `--app-icon-close-glyph-*`。保留深色标签和告警对比度，Alert 文字关闭不套图标尺寸。不用危险红、缩放、浮起或阴影。
+- 关闭图标不重复显示名称气泡，拦截点击与 Enter/Space 冒泡，Escape 交给浮层。容器处理未保存、权限与忙态。`PageDrawer` 的关闭钮、遮罩与 Escape 同走库关闭链，遵守 `before-close`，`show-close=false` 隐藏自定义入口。弹窗委托 `AppDialog` 或组件库归还焦点。
+- 粗指针或无悬停时工作标签始终显示关闭，最后一个也可关。确认中防重，取消不改焦点和选择。移除焦点所在页签后聚焦当前页签或空工作区。
+
+**操作行尺寸**
+
+- [全局样式](frontend/src/styles/global.css)持有密度、内距、字阶和形态。命令、行操作、命令菜单及登录提交始终用 `--app-button-font-weight`，字段链接用常规正文，导航和页签按当前态。输入、选择与按钮共用 `--layout-control-radius`，主题不得改变形态。
+- `AppControlRow`、`AppTabToolbar`、`AppAdvancedSearch` 共用 [controlRowSizing](frontend/src/components/controlRowSizing.ts)。常规输入、数字、搜索、选择、日期、分段、水平按钮选择和文字或图标命令的外框读 `--app-control-row-height`。省略 size 时依次继承最近操作行、表单项、表单和全局尺寸。无上下文或显式 default 用页面 `--app-density-control-height`。small / large 用 `--app-control-height-sm/lg`，由组或表单声明，常规行内外均不逐项指定。交易纪律快捷卡片附属组可整体 small。
+- 行只设控件共同高度和行最小高度。间距按[同行布局](#同行布局基础规范)，相邻命令归零库外距，复合按钮组管理内部间距。关联阈值和操作用内层 `wrap=false` 整体换行。错误和说明自然增高，不固定行高、拉伸后代或测量最高项回写。
+- 普通包装和插槽透传尺寸，`AppForm`、独立弹窗和抽屉（含 `PageDrawerSurface`）、`AppDataTable` 和 `AppRowActions` 隔离 Vue 及 CSS 继承。浮层不继承旧表单，新表单可正常继承。帮助、关闭、清空、状态标签、普通复选和开关、链接、多行字段、卡片及表格行操作保留自身尺寸。日期候选与数字加减图形不拉伸，右侧上下按钮按实高分半。
+- 水平 `el-radio-button`、`el-checkbox-button`、`el-segmented` 用全局适配覆盖库内固定内距和最小高度，枚举用表格正文。多行选项卡片自然高，`.app-choice-button-card` 的 `--app-choice-*` 仅由共享入口维护。按钮式选择由 `borders.css` 画实体边线，选中与禁用改变实线颜色，outline 仅用于焦点。前项画接缝，禁止负间距或补线，分散卡片各保留完整外框。
+
+**容量与候选**
+
+用 `--app-control-width-*` 或 `.app-control-width-*` 中能容纳常态内容的最小档。短数值或状态选 compact，短枚举 short，普通日期或选择 medium，搜索或长选择 long，复杂多选或长输入 wide，剩余空间 fill。窄容器限制 `max-width: 100%`。禁止匿名固定宽度或动态覆盖。复合算法须说明理由，用具名类和公共容量 token。精确数值由全局样式及[宽度测试](frontend/src/layout/__tests__/control-width-contract.spec.ts)维护。
+
+| 情形 | 入口与边界 |
+|---|---|
+| 单选、表单下拉 | `AppSelect` 用 width 选档。已有领域选择器复用其选项和业务规则，内部共用 AppSelect，禁止直接用 el-select、ElSelect 或原生 select。候选可用 el-option 或 el-option-group。 |
+| 列表筛选、紧凑多选 | `AppFilterSelect` 标签模式按 visibleTagCount 1、2、3 对应 medium、long、wide，预留 +N。count 用 short 显示「已选 N」。全选摘要沿用当前档，不叠加宽度。 |
+| 远程或批量多选 | [AppMultiSelect](frontend/src/components/AppMultiSelect.vue)负责本地与远程候选、拆分、规范化、稳定去重、批量校验、加载和拒绝反馈。默认逗号或换行分隔，保留名称内部空格。变更上下文或选择、禁用及卸载后丢弃迟到结果，清空搜索保留粘贴拒绝提示。领域提供来源、校验和文案。 |
+| 日期 | `KlineRangeSelect` 自管容量。`AppDatePicker` 单日用 long，范围用 wide，日期时间范围由共享适配器按两个普通选择容量加分隔和图标留白计算，表单可 fill。 |
+| 搜索 | 单选和筛选默认可搜索，仅少量固定枚举可关闭。本地只匹配 label，远程交领域。搜索不提交业务值，默认只接受既有候选。 |
+| 展开面板 | 默认 `fitInputWidth=false`，至少与触发器等宽，按内容扩展至 `--app-select-panel-max-width` 与画布安全宽度的较小值，触发器更宽时仍作下限。超长候选换行。`floatingPlacement.ts` 统一定位，复合选项声明唯一 popper-class。只有明确理由才用 fit-input-width 并在组件说明，如采集方案需在触发器宽度内呈现两行名称和说明。不得私设面板宽度。 |
+
+**强调和聚焦**
+
+- 每个独立操作上下文原则上最多一个实色 primary。弹窗和抽屉单独计算。同级独立任务可并列 `primary + plain`，仍须区分主次。独立次要命令用同尺寸中性描边，行内操作或文字导航才用 text 或 link。行操作见[行操作组](#行操作组)，颜色见[角色矩阵](#按钮角色与完整状态矩阵)。
+- 按钮、帮助、收展用 `--app-focus-ring` 的 2px 实色主色框，独立按钮用外框，列表、卡片及裁切容器用内框。导航伪元素与输入原生焦点不重复绘制。
+
 <a id="compact-object-lists"></a>
 
 <!-- design-contracts:start -->
@@ -565,20 +436,23 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 
 #### 编辑态与阅读态
 
-- 按当前任务区分编辑态、阅读态与保存中等临时禁用态，不能仅将整套编辑表单禁用而跳过阅读态的控件必要性判断。编辑态保留完成填写、分类调整、排序和校验所需的控件及提示。
-- 阅读态隐藏仅服务编辑、且信息已由分组标题、标签或正文完整表达的控件与提示，包括重复的分类选择器、填写提示和必填标记；不改成另一枚重复的静态标签，也不保留无内容的工具区或占位。
-- 控件承载唯一业务信息时，以静态文本、字段—值或状态展示保留完整值、单位、条件关系和必要说明，不能随控件一起隐藏。展开、复制、跳转等仍服务阅读任务的入口继续保留。
-- 保存中、加载中或前置条件暂不满足造成的禁用，不自动套用阅读态隐藏规则；权限受限时按页面实际任务判断哪些信息需要阅读、哪些操作需说明不可用。验收对照编辑与阅读两态，检查重复项已移除、必要信息完整、切回编辑后值与分组状态按既有契约保留；隐藏控件不得占据键盘焦点路径。
+- 阅读态逐项核对控件用途。分组标题、标签或正文已表达的信息移除重复控件，唯一业务信息用静态文本、字段—值或状态呈现。
+- 临时禁用（保存、加载或前提未满足）保留编辑上下文。权限受限时区分可读信息与需说明原因的禁用操作。切换验收覆盖完整值、单位、条件关系和阅读操作，隐藏控件须退出焦点路径，切回编辑后保留值和分组状态。
 
 #### 分段选择
 
-业务选项、组件设置中的枚举选择优先复用；抽屉内由 `PageDrawerSurface` 提供共享上下文，统一启用 `fill` 占满所属字段，覆盖插槽和嵌套组件；抽屉外宽度默认由内容自然确定，需要占满字段时显式传 `fill`。两种模式均组内等分并受父容器宽度约束。页面与业务组件不得覆盖分段根节点或内部按钮的宽高、内距、字号及伸缩规则，也不得用匿名内联尺寸或业务 class 绕过；排列、外边距由外层布局承接。默认 `contained` 使用连续底板与基础边框，选中项在组内使用平面选中面，不把选项渲染成彼此分散的独立按钮；轻量视图切换通过 `variant="tabs"` 使用无底板文字与选中下划线，文字使用表格正文角色，未选中使用常规字重、选中使用中等字重，避免与同排标题争夺层级；同时继续复用同一组选项和测试锚点；页面级模式/范围切换使用 `tone="primary"` 跟随系统主色，局部工具与设置枚举保持默认中性色；尺寸优先级与输入控件一致：控件显式 `size` → 表单项 → 表单 → 全局尺寸；没有尺寸上下文或显式 `default` 时跟随所在页面密度。编辑表单由 `AppForm` 默认跟随页面密度，动态复用字段继承，不逐个设置或覆盖高度；普通表单与 `PageSettingItem` 中的字段不得各自指定尺寸档位，确需例外应在所属表单或 `AppControlRow` 整组声明；仅需明确尺寸层级时使用 `small / large`，不得以 `small` 表示常规工具栏档；只读资产中确需保留的编辑选项使用 `disabled`，显隐先按[编辑态与阅读态](#编辑态与阅读态)判断，仅服务阅读的视图切换仍可操作；多组并列使用时由消费页提供可访问名称。状态见下方矩阵，键盘见[键盘能力与适用边界](#键盘能力与适用边界)，切换动画见动效规范。
+选项共用 `PageSegmented`，组内等分并受父容器约束。抽屉由 `PageDrawerSurface` 提供 fill 上下文，覆盖插槽和嵌套组件。外部默认随内容，需铺满显式 fill。多组并列提供可访问名称。消费方仅管理外部排列和间距。
 
-全局「视觉环境」中的界面比例模式、明暗模式是独立整行的主要设置选择，显式使用共享 `size="large"` 档位；视觉环境抽屉按 §3 使用宽松密度基线，不能将密度基线等同于所有控件的显式尺寸。页面设置中的普通枚举继续跟随页面密度，不因本条统一放大；禁止通过页面 CSS 覆盖分段高度或内部间距。
+主色分段（`tone="primary"`）和所有页签分段（`variant="tabs"`，含中性页签）都须在 [segmentedRoles](frontend/scripts/design-contracts.json) 登记文件、可访问名称、外观和任务依据。
 
-分段选择采用平面材质：普通枚举文字使用 400、选中使用 500，选中项不叠加投影；分组标题继续使用其自身的 600 字重。`neutral + contained` 用于表单参数，浅轨道与选中面由 `themeSelectionVariables()` 派生并消费独立边框；`primary` 仅用于页面/主工作区模式及主查询范围，`tabs` 用于图表周期等轻视图切换，不能为了统一颜色把所有选择改为主色。库 `el-segmented` 消费同一中性材质；按钮式单/复选保留自身的实色选中形态，共享普通400/选中500字重。紧凑筛选项（`app-interaction-choice`）使用普通400/选中500，数量等辅助信息保持400；主色选中和独立键盘焦点始终可辨。主色分段的文件、可访问名称、外观和任务依据登记在 `design-contracts.json::segmentedRoles`，由门禁反查真实消费；表单参数及局部预览工具保持中性，不以现有使用频率作为主色依据。
+| 使用场景 | 外观与反馈 |
+|---|---|
+| 表单参数、局部工具和设置枚举 | 默认 neutral + contained，连续底板、独立边框、平面选中项。`themeSelectionVariables()` 派生轨道和选中面。中性悬浮只用 `--page-settings-seg-hover-bg`，首帧与运行时一致，明暗下普通、悬浮、按下可辨。库 el-segmented 共用中性材质。 |
+| 页面和主工作区模式、主查询范围 | 可用 primary。未选悬浮用主色浅面，选中用主色实面。悬浮和按下不得盖住选中标识。 |
+| 轻量视图切换，如图表周期 | tabs 用表格正文、透明背景、选中下划线。tone 只改变底线语义，悬浮和按下仅增强未选文字，沿用同一组选项和测试锚点。 |
 
-带底板分段的中性悬浮面由 `--page-settings-seg-hover-bg` 唯一提供，运行时在 `useLayoutPreset.ts` 生成，首帧兜底在 `global.css` 保持一致；亮色轨道由悬停面向内容面收敛，暗色保留足够的轨道与选中面差异，不能直接复用与底板同色的普通按钮悬浮面。默认、悬浮和按下须形成可辨层级，不能只以存在 hover 选择器作为验收依据。下划线式 `tabs` 的悬浮／按下保持透明，是独立外观规则；两种外观均保留键盘焦点，禁用不产生悬浮／按下反馈，减少动态效果时关闭过渡。
+- 普通字重 400、选中 500，无选中投影。按钮式单复选保留实色选中，紧凑选择保留主色选中和独立焦点，均同用上述字重，辅助数量保持 400，组标题 600。
+- 遵循[操作行尺寸](#按钮与输入)。视觉环境抽屉用宽松密度，比例和明暗模式独占整行并显式 large。页面设置普通枚举随页面密度。只读时保留的编辑选项禁用，阅读切换仍可操作。禁用不响应悬浮或按下。另见[状态矩阵](#按钮角色与完整状态矩阵)、[键盘](#键盘能力与适用边界)与[动效](#动效与状态过渡)。
 
 #### 行操作组
 
@@ -590,33 +464,28 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 
 #### 按钮角色与完整状态矩阵
 
-标准命令及图标按钮的状态颜色配方入口为 `frontend/src/styles/buttonStates.css`，由 `global.css` 引入；导航链接、说明触发器和紧凑选择的共享状态由 `global.css` 承接，专用导航、分段与品牌角色按本表指定入口维护。默认语义文字和实色背景直接读取当前主题原色；`type` 表达语义，`plain / text / link` 表达强调程度，`size` 只改变尺寸。默认、次要和大量非核心操作无需传特殊 class，直接使用标准组件即接入。禁止为普通按钮创建第二套包装组件或逐页覆盖颜色。
+`type` 表示动作语义，`plain / text / link` 表示强调程度，`size` 只改尺寸。标准命令与图标配方见 [buttonStates.css](frontend/src/styles/buttonStates.css)，导航、说明及紧凑选择见 [global.css](frontend/src/styles/global.css)。下表继承共同状态，最后一列列出例外。
 
-矩阵保留角色及状态语义；“中性悬浮／按下”对应 `--app-button-neutral-hover-bg` / `--app-button-neutral-pressed-bg`，语义浅面、实色和文字的精确混色配方统一见 [buttonStates.css](frontend/src/styles/buttonStates.css)，页面不得复制或另算比例。状态同时覆盖文字、背景、边框，不使用整体 brightness 改变内容亮度。
+- 禁用或加载优先于按下、悬浮和默认。行为由属性阻止。禁用用中性弱文字、背景及边框，无底角色保持透明。加载保留角色色和旋转标识，禁用灰与白色蒙层均不适用。键盘焦点环独立叠加。选中、展开取业务状态，不能从焦点、悬浮或 `is-active` 推断。
+- 仅精细指针支持悬浮时启用 hover，触摸保留按下。共享颜色过渡 180ms，减少动态效果时只保留必要加载标识。按文字、背景、边框分开处理，禁止整体 brightness 或整组透明度。
 
-| 角色及接入方式 | 默认 | 悬浮 | 按下 | 键盘聚焦 | 禁用 | 加载 | 选中／展开 |
-|---|---|---|---|---|---|---|---|
-| 次要命令：默认 `el-button`，含 plain/dashed | 中性正文、基础面、普通边框 | 主色文字、主色浅面、主色边框 | 主色文字、主色按下面、主色边框 | 共享焦点环 | 禁用文字／背景／边框 | 保留默认角色色＋旋转标识 | 无业务选中语义；is-active 仅持续按下外观 |
-| 显式中性命令：info `el-button`，含 plain/dashed | 中性正文、基础面、普通边框 | 强正文、中性悬浮、强边框 | 强正文、中性按下、强边框 | 共享焦点环 | 禁用文字／背景／边框 | 保留默认角色色＋旋转标识 | 同上 |
-| 主要／语义实色：primary、success、warning、danger | 白字、主题原色边框和背景 | 实色悬浮 | 实色按下 | 共享焦点环 | 统一中性禁用态 | 保留默认角色色＋旋转标识 | 同上 |
-| 语义轻量：primary/success/warning/danger 的 plain/dashed | 主题语义原色文字、语义浅面、语义边框 | 语义悬浮面、实色语义边框 | 语义按下面、实色语义边框 | 共享焦点环 | 统一中性禁用态 | 保留默认角色色＋旋转标识 | 同上 |
-| 文字命令：text | 中性或 type 语义文字、透明面／边框 | 背景与边框透明；中性及 info 文字直接变纯主色；显式 primary/success/warning/danger 文字沿自身语义增强 | 背景与边框透明；主色或对应语义色统一增强 | 共享焦点环 | 禁用文字、透明面 | 保留默认文字＋旋转标识 | 显式展开保留轻量中性底；不以悬浮表示已选中 |
-| 带底色文字命令：text + bg | 中性悬浮底、对应文字色 | 主色／语义文字与对应悬浮面 | 主色／语义文字与对应按下面 | 共享焦点环 | 禁用文字、透明面 | 保留默认角色色＋旋转标识 | 不适用 |
-| 导航链接：link；对象名称／详情入口 | 中性或语义文字、透明面／边框 | 普通及 info 变主色，显式语义保留对应色；显示下划线，背景透明 | 保持主色或对应语义色，加粗下划线，背景透明 | 共享焦点环＋下划线 | 禁用文字、无下划线 | 保留文字＋旋转标识 | 导航上下文保留真实选择，不以悬浮充当选中 |
-| 图标命令：AppIconButton ghost / soft | ghost 透明面，soft 中性底；default 中性文字，primary/danger 对应语义 | default 使用主色图标，显式语义保留对应图标色；悬浮底由中性悬浮面55%与基础面混合，已选／展开保留状态底；保持无框 | 主色或对应语义图标、中性悬浮面作为更深按下底；保持无框 | 共享焦点环 | 禁用文字；ghost 透明，soft 禁用底 | 保留当前角色色，旋转图标替换原图标 | 展开用 aria-expanded；可切换项用 aria-pressed，选中为主色字和共享浅底，禁用仍呈禁用态 |
-| 表格更多菜单行：AppRowActions | text 角色；info 使用中性正文 | 对应悬浮面 | 对应按下面 | 共享焦点环 | 同 text | 同 text | 菜单容器管理展开并保留悬浮／按下底色，不自建颜色配方 |
-| 说明触发器：app-interaction-help | 中性文字、填充和边框 | 主色底、白字 | 保持说明语义，不模拟命令执行 | 主色底、白字及共享焦点环 | 不提供禁用态；无说明则不渲染入口 | 不提供加载态 | 浮层按焦点／悬浮生命周期展示，不表示业务选中 |
-| 关闭／清除：AppCloseButton 及已登记库内入口 | 次要文字、透明面 | 强文字、中性悬浮面 | 强文字、中性按下面 | 共享焦点环 | 按共享配方弱化可用性，禁止操作 | 支持 loading 的关闭按钮保留原色＋旋转图标 | 不适用 |
-| 带底板分段：PageSegmented contained | 中性文字、选项透明并露出连续底板 | 未选项：neutral 使用分段专用悬浮面，primary 使用主色浅面；两者须与底板可区分 | 未选项使用对应中性／主色按下面 | 共享内焦点环 | 保留当前选择，未选项弱化且禁止切换，不以整组透明度淡化边界 | 不提供加载状态，父容器负责 | neutral 使用选中表面和边框，primary 使用实色；悬浮不覆盖选中，按下保留选中标识 |
-| 下划线页签：PageSegmented tabs | 无底板、次要文字 | 未选项增强中性文字，背景保持透明 | 增强中性文字，背景保持透明 | 共享内焦点环 | 保留当前选择，未选项弱化且禁止切换 | 不提供加载状态，父容器负责 | 保留底线和字重；tone 只改变底线语义，不改成实色选项 |
-| 紧凑选择：热点筛选／对比队列（`.app-interaction-choice`） | 中性文字、基础面与边框 | 未选中为中性悬浮；选中面不被覆盖 | 强调边框，不把选中当持续按下 | 共享内焦点环 | 遵循宿主禁用属性 | 不提供加载状态 | `aria-pressed` 表达选择，共享6%主色浅底与主色边框 |
-| 摘要折叠／顶栏状态 | 透明面、上下文文字 | 中性悬浮面（摘要保留轻量比例） | 中性按下面 | 共享焦点环 | 静态摘要无按钮；只读状态无点击入口 | 不提供加载状态 | 展开保留箭头和 aria-expanded |
-| 导航、选项卡片、指标分段 | 继承 §菜单与交互卡片的专用表面 | 共享导航／卡片反馈，保留已有轻微位移 | 导航中性按下；卡片按下几何与投影遵循[菜单与交互卡片](#菜单与交互卡片)；指标分段中性按下 | 共享焦点环 | 禁用时不出现悬浮或位移 | 忙态不出现悬浮或位移 | 选中边线／底线始终保留，指标选中按下使用主色 14% 面 |
-| 登录品牌提交：login-primary | LoginView 的品牌渐变及独立几何 | 保留品牌位移和投影 | 回到原位 | 品牌色 2px 焦点环 | 70% 透明度且不可操作 | 原按钮内显示加载文字／标识并禁止重复执行 | 仅限登录／注册提交；login-tab 是切换页签，当前项保留底线 |
+| 角色 | 默认 | 悬浮与按下 | 独立状态或例外 |
+|---|---|---|---|
+| 默认 / info 有框（含 plain、dashed） | 正文、基础面和普通边框 | 默认用主色文字、边框和分级浅面。info 用强正文、强边框和中性面 | 无选中态 |
+| primary、success、warning、danger | 实色白字、原色底边。plain / dashed 用原色字、浅面与语义边框 | 实色背景和边框悬浮变浅、按下变深。plain / dashed 的浅底逐级增强，边框改用语义原色，见[按钮状态样式](frontend/src/styles/buttonStates.css) | 不用主色覆盖显式语义 |
+| text | 正文或语义字，无底、边框、下划线 | 中性和 info 悬浮用纯主色，显式语义及按下沿各自色相增强。浅色向黑、暗色向白，悬浮与按下分别保留原色 88%、80% | 显式展开保留轻量中性底 |
+| text + bg / 更多菜单行 | 前者中性悬浮底，后者用 text | 保留对应悬浮和按下面 | 菜单容器管理展开 |
+| link | 中性或语义字，透明 | 中性和 info 转主色，显式语义保留，下划线按下加粗 | 聚焦带下划线，禁用取消下划线 |
+| `AppIconButton` | ghost 透明，soft 中性底，无框 | 默认图标转主色，其他保留语义。悬浮混入 55% 中性悬浮面，按下用完整悬浮面 | `aria-expanded` 或 `aria-pressed`，已选主色字与浅底，悬浮不覆盖。禁用优先，加载替换图标 |
+| 关闭与清空 | 次要文字，透明 | 强文字、中性悬浮和按下面 | 保持关闭语义 |
+| `app-interaction-help` | 中性文字、填充与边框 | 悬浮和聚焦主色底白字，不模拟执行 | 无说明不渲染，无禁用、加载或选中 |
+| `PageSegmented` | 见[分段选择](#分段选择) | 未选项按中性或主色反馈，tabs 仅增强文字 | 内焦点环，禁用保留当前选择并弱化未选项，父容器负责加载 |
+| `.app-interaction-choice` | 中性文字、基础面与边框 | 未选中性悬浮，按下强调边框 | 内焦点环，`aria-pressed` 选中保留 6% 主色浅底与主色边框，遵守宿主禁用，无加载 |
+| 摘要折叠 / 顶栏状态 | 透明、上下文文字 | 中性反馈，摘要轻量 | 展开保留箭头和 `aria-expanded`。静态或只读无点击，无加载 |
+| 导航、卡片、指标分段 | 见[菜单与交互卡片](#菜单与交互卡片) | 忙态或禁用不悬浮、不位移 | 保留选择边线或底线 |
+| login-primary | 品牌渐变 | 悬浮位移和投影，按下归位 | 品牌色 2px 焦点环，禁用 70% 透明度，加载在按钮内防重，仅登录注册 |
 
-无底文字命令的“增强”统一指白天向黑加深、夜间向白提亮，悬浮与按下分别保留 88% / 80% 主题原色；不再混入正文色。中性及 info 的悬浮直接使用纯主色，显式语义保持自身色相。该规则不改变 link、text+bg、更多菜单行、导航和专用交互角色的既有反馈；展开背景、键盘焦点、禁用及加载继续独立承接。
-
-按钮颜色选择按动作目的判断：
+**按动作后果选色**
 
 | 动作角色 | 接入方式 | 边界 |
 |---|---|---|
@@ -626,14 +495,9 @@ CSS token 和语义类统一在 `frontend/src/styles/global.css`；抽屉层级�
 | 确认启用或明确正向状态变更 | success | 普通诊断／查询本身不表示成功 |
 | 删除、停用、终止等破坏性命令 | danger | 买入／卖出使用命令主色，交易方向由文字及邻近金融色标识表达 |
 
-- 状态优先级为禁用（未加载）／加载 > 按下 > 悬浮 > 默认；焦点环独立叠加，选中／展开独立表达。禁止把 focus、hover 当作业务 selected，禁止把 loading 画成灰色 disabled。库按钮 loading 不使用通用白蒙层，避免暗色主题突然泛白。
-- 主色、成功、警告、危险使用同一算法；info 常态映射正文色，不能使用禁用弱文字，有框时保留中性反馈，text 时通过主色文字变化反馈，link 时通过主色文字及下划线反馈。运行时 info 的基础色、RGB 与派生色从当前 `text` 生成。普通次要操作常态保持中性色，主色仅作悬浮／按下反馈，不改成常驻实色主按钮；关闭／清除继续使用中性反馈，危险等显式语义不被主色覆盖。
-- 主题原色统一消费：主色链接式按钮、语义文字按钮及主色分段选项直接使用 `--el-color-primary` 等对应主题原色；实色按钮默认背景使用同一原色，白字保持现有设计。导航链接使用 `.app-interaction-link.app-interaction-link--primary` 共享颜色、悬停下划线和键盘焦点，保留 RouterLink 导航语义。禁止按对比度阈值自动生成另一套常态文字色或实色背景；可读性通过具体主题评审处理。
-- 专用原生按钮按文件和角色精确登记，禁止按页面前缀放行。登录页例外只覆盖 `login-primary` 品牌提交和 `login-tab` 模式页签；创建账户、返回登录等认证视图导航使用 `el-button link`，发送验证码等执行命令使用 `el-button text`，切换预设用标准按钮，主题图标用 `AppIconButton`。不得按 `login-*` 前缀放行任意原生按钮或私有颜色配方。
-- 样式复用必须消除覆盖：共享角色的消费者只维护几何，禁止在宿主、局部 scoped 选择器或动作名称子文字上覆盖共享交互色，复合卡片中独立的金融值与业务状态继续消费对应 token；静态值与导航值共用名称类时，静态颜色只匹配非链接分支。不得用整行或整个按钮组的 opacity 表示已办／只读，避免连同可用操作一起变淡；使用状态标签和中性表面表达。
-- 标准命令按钮由共享 CSS 直接接管库内部 text/link/has-bg 的背景分支，不再回退通用 `--el-fill-color` 作为按下色。图标按钮与行操作只维护几何和行为，不重复定义状态颜色。菜单项、显式 text+bg、选中与展开是独立角色，普通文字命令透明化不清除这些状态底色。按钮角色门禁纳入 `check:contracts`：静态 link 显式声明导航意图，动态 text/link 切换仅由 AppRowActions 根据 kind 承接；调用语义仍须结合点击结果审查，不以文案或 router.push 字样机械判断。关闭、导航、分段、品牌是明确的专用角色，不用于普通业务命令绕过矩阵。
-- 鼠标悬浮反馈只面向支持 hover 的精细指针；触摸保留按下反馈。颜色过渡复用共享180ms配方；减少动态效果时关闭颜色过渡，保留必要加载标识。禁用和加载必须由组件属性阻止行为，CSS 只负责呈现。
-- radio/checkbox/switch、输入附属箭头、分页和树节点属于复合选择／输入控件，遵循相应组件模型；不把它们伪装成命令按钮。新增按钮角色必须补本表、共享实现及代表性消费验证，不能用业务页面名称形成私有角色。
+- info 基色、RGB 与派生色取当前正文色。语义文字、实色底及主色分段直接使用主题原色，可读性在主题评审处理，不另算常态色。RouterLink 主色导航复用 `.app-interaction-link.app-interaction-link--primary`。
+- 消费者只管几何，不得覆盖共享交互色或回退到库通用填充。静态名称颜色只匹配非链接分支，独立金融值和状态保留相应 token。已办和只读用状态标签或中性面。
+- 静态 link 声明导航意图，动态 text/link 仅 `AppRowActions` 按 kind 切换。专用原生角色按文件精确登记，登录仅品牌提交和保留当前底线的 `login-tab`。认证导航用 link、验证码用 text、预设用标准按钮、主题切换用图标按钮。复合选择、输入、分页、树遵循自身模型。新增角色同步本表、共享实现与代表性消费验证。
 
 #### 列表高级搜索
 
@@ -747,7 +611,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 数值展示与输入
 
-本节是全系统数值显示契约，同一字段在列表、详情、图表、轴标签及悬浮提示使用同一业务精度；精度由字段语义决定，不由页面自行决定。只约束展示，不改变计算、排序、筛选、存储及数据交换的业务精度。
+下表统一列表、详情、图表、轴标签和悬浮提示的字段精度，仅用于展示，不改变底层业务值或数据交换精度。
 
 | 业务类型 | 显示规则 | 示例 |
 | --- | --- | --- |
@@ -787,14 +651,14 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 - 主数据表应作为 `growMain` 占据剩余空间，使用 `height="100%"` 让表体内部滚动；当一个标签页工作区承载多个互斥主表时，由 `tabs` 作为唯一 `growMain`，当前面板内的表体承接滚动。
 - `list` 原型必须且只能有一个顶层 `growMain`；主列表不得使用 `embedded`。
-- 长文档中后方仍有同级内容的局部表格不得独占富余高度；统一使用 `embedded`，由 `AppDataTable` 默认消费 `components/table/tableSizing.ts` 的 `LONG_DOCUMENT_TABLE_MAX_HEIGHT`，页面不重复传默认上限。显式 `height` 不叠加默认上限；显式 `max-height` 优先，确需完整展开时传 `:max-height="null"` 并说明原因。纵向混合工作台中，前置主业务表使用 `LEADING_WORKBENCH_TABLE_MAX_HEIGHT`，并通过 slot 的 `minH + idealH` 声明受控收缩范围；末尾表格可由 `section` 作为成长容器，在 `pageRegistry` 声明为唯一 `growMain`，内部表格继续作为嵌套 slot 登记。`VMixedGrow` 只让声明 `idealH` 的前置块收缩，未声明的固定块继续保持自然高度；页面不得复制 `clamp`、视口减法、私有行数换算或用 CSS 模拟成长关系。
+- 长文档中非末尾的同级局部表格统一使用 `embedded`，由 `AppDataTable` 默认消费 `components/table/tableSizing.ts` 的 `LONG_DOCUMENT_TABLE_MAX_HEIGHT`，页面不重复传默认上限。显式 `height` 不叠加默认上限；显式 `max-height` 优先，确需完整展开时传 `:max-height="null"` 并说明原因。纵向混合工作台中，前置主业务表使用 `LEADING_WORKBENCH_TABLE_MAX_HEIGHT`，并通过 slot 的 `minH + idealH` 声明受控收缩范围；末尾表格可由 `section` 作为成长容器，在 `pageRegistry` 声明为唯一 `growMain`，内部表格继续作为嵌套 slot 登记。`VMixedGrow` 只让声明 `idealH` 的前置块收缩，未声明的固定块继续保持自然高度；页面不得复制 `clamp`、视口减法、私有行数换算或用 CSS 模拟成长关系。
 - 表格内部列线与结果区外框分开：布局配置保留 `border` key，对外名称为“显示列分隔线”，默认关闭，仅控制列线，不控制卡片或工作区外围边界。`AppDataTable` 保留组件库固定列布局并移除其额外围框（包括伪元素、外围补线节点及末行底线），外框与圆角由所属容器消费主题 token。无现成边界的局部表格须接入 `AppTableCard`，不得以无边框表单充当边界宿主。
 - 页面数据表格统一使用 `AppDataTable + AppTableColumn`。页面不得直接使用原生 `<table>`、`el-table`、`el-table-column`，也不得向列传 `width/min-width`。
 - 行背景即时切换，由 `AppDataTable` 统一关闭组件库逐单元格的背景渐变，保持普通列与固定列同步；单元格内按钮等控件继续使用自身状态反馈。
 - 列宽采用语义自适应契约：选择、展开、序号等结构列保持稳定窄宽；开关列显式使用 `switch`，固定 80px 以容纳标准开关、单元格留白及操作空间，不占富余宽度；普通名称使用 `name`，含前置选择/收藏等控件并展示主副信息的对象识别列使用 `entity`；其余列取“语义内容基础宽度”和“表头标签 + 同行元信息 + 排序/筛选控件 + 主内容前置控件”的较大值，并按 8px 网格取整。表格内编辑控件或控件组通过 `control-width="compact|short|medium|long|wide"` 声明容量，列宽额外计入单元格留白并按网格向上取整；评分指标、评分参数、权重分别使用 long、wide、medium。表格内多选下拉必须按 `filterSelectVisibleTagCount` 或 `filterSelectDisplayMode=count` 计入控件容量和单元格留白，禁止先压窄控件再裁掉标签、`+N` 或“已选 N”。中英文混排使用稳定字符权重估算，不做运行时 DOM/数据采样，避免数据变化触发列宽跳动；异常长表头受角色上限保护，真实截断时由全局省略提示展示原文（超长内容按统一上限截断）。容器有余量时由 Element Plus `fit` 按最小宽度权重分配并铺满，空间不足时保持最小可读宽度并由表体横向滚动。
 - 横向滚动与单元格溢出是两套独立机制：前者只由所有列的语义最小宽度总和是否超过表格可视宽度决定；后者由 `AppDataTable` 递归比较单元格内文字、标签和嵌套结构的真实矩形是否越过该单元格边界。不得使用包含透明 padding / margin 的 `scrollWidth` 制造虚假省略号。省略号只有一种视觉规则：必须由实际承载文字的内容容器通过原生 `text-overflow: ellipsis` 绘制在自身末尾；表格只负责检测真实遮挡和触发统一悬浮，不得使用渐隐遮罩、伪元素或独立字符在单元格外层补画省略号。表格内标签、评分胶囊及其它有边界的复合内容必须在自身内部收缩，禁止切断背景、边框、文字或数字。全站省略原文统一由 `AppOverflowTooltipHost` 自动承接，只在真实截断时显示，并遵守统一的宽度与高度上限；页面不得传列级 `show-overflow-tooltip` 或自行维护截断 tooltip。操作列及动作组属于命令交互边界，不接入普通文本省略悬浮，也不得把隐藏测量副本纳入提示内容；结构列与操作列继续使用各自专用契约。
 - 列表中的长文本摘要通过 `AppTableColumn` 的 `single-line` 显式限制为单行，由单元格原生绘制省略号；原文沿用统一悬浮提示，超出提示上限的长文由已有日志或详情入口继续承载，不让单条数据无限拉高行高。
-- 换行与省略按阅读任务区分：表格/列表的名称、短标签和辅助摘要优先单行省略，完整原文通过真实截断提示或已有展开/详情恢复；报告正文、错误详情、处置说明及多行输入保留自然换行。关键状态与核心数值优先完整展示，空间不足时须有明确的完整值恢复入口；按钮与正在编辑的控件不得省略或裁切，操作区允许换行，表内编辑区按控件容量保留最小宽度并区内横向滚动。不得在数据层按字符数裁掉摘要原文来模拟视觉省略。
+- 名称、短标签和列表摘要优先单行省略，完整原文通过[截断提示](#提示截断与可访问名称)、展开或详情恢复。不得在数据层按字符数裁掉原文。报告、错误详情、处置说明和多行输入自然换行。关键状态和核心数值放不下时必须提供完整值入口。操作区换行，表内编辑区按控件容量保留最小宽度并区内横滚，禁止裁切按钮和编辑控件。
 - 截断提示、显式操作说明与可访问名称的准入及交互统一遵循本节“提示、截断与可访问名称”；响应式收起的指标数值通过可见的 `HelpHint` 独立入口恢复，不把整块指标按钮变成隐形提示区。
 - 列语义角色同时决定宽度和对齐：`structural/switch/rank/status/action/comparison-number` 的表头与单元格居中，`number` 右对齐，`code/name/entity/date/datetime/key/text/description` 左对齐；`number/comparison-number/rank` 使用等宽数字，表头默认与主值保持同一基准线。页面和业务组件不得传 `align/header-align` 或通过私有表格 CSS 覆盖；横向比较矩阵声明 `comparison-number`，其它差异新增稳定语义角色。空值、排序箭头、标签和加载状态不得改变该列基准线。
 - 自适应列宽的角色、字符权重、控件预留、上限、对齐和数字排版唯一维护在 `components/table/adaptiveColumnWidth.ts`；页面只在动态标签无法推导时声明语义 `role`，不得复制数值或对齐 CSS。所有表头名称、辅助元信息及自定义表头均禁止中英文圆括号；所有标准表头保持单行且不换行；日期、单位或短口径摘要使用 `header-meta` 在标签后同行弱化展示；主内容前存在紧凑控件时使用 `leading-controls` 让组件统一缩进表头并预留列宽。说明性长文本继续放 `HelpTip` / `HelpHint`，不得通过私有 header slot 拼接第二套样式。静态模板由 `check:table-headers` 构建门禁守卫，动态列名经 `table/tableHeader.ts` 将括注转为无括号辅助元信息，保留业务内容。
@@ -807,7 +671,6 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - 操作列、展开列、按钮列、开关列、多值标签组合列、长说明/详情文本列默认不排序；若业务需要排序，必须明确映射到稳定字段并登记到 `sortFields`。
 - 操作列和列表项操作区优先单行可见；表格中 `label="操作"` 必须按动作密度显式声明 `action-compact`（单动作或仅“更多”入口，默认下限 96px）或 `action`（两个及以上候选动作，默认下限 144px），不得只靠标签推导；两档默认统一居中表头与单元格，宽度均可由当前已渲染行的最低可用组合向上扩展，但不参与表格富余空间分配。单动作最低完整显示该动作；多动作最低保留两个操作入口，可由两个直接动作或“首个直接动作 + 更多”构成，“更多”计作一个入口；除调用方明确把全部动作收进更多外，禁止退化为仅“更多”。行内按钮组优先使用 `AppRowActions`，普通操作使用常规正文色，禁用操作降为弱文本色并满足语义 token 规则定义的文字层级阈值；hover / focus-visible 只做轻量文字色反馈，不对整组做透明度显隐；操作过多时用轻量“更多”菜单、分组、详情入口或抽屉，不用多行按钮堆叠；超过最低组合后按操作列实际宽度尽量展示更多直接动作，放不下的按钮自动收进“更多”菜单，不硬截断；“更多”菜单不得引入重动画、布局跳动或遮挡表格内容，菜单命令仍消费 Element Plus 按钮的 disabled/loading 状态。业务事实字段不得使用含糊的“操作”标签冒充动作列，应改为“操作笔数”等准确名称并声明真实语义角色。
 - 宽表通过表体横向滚动承载，不让整页横向滚动。
-- `data-overview/assetTable` 保持单一 `wide-table` 主成长实例和内部双向滚动。其“全部 / DuckDB / PG / 规划中”场景只切换业务列，不创建并列表格：全部显示双库共同字段，DuckDB 承载数据源/业务日/鲜活度/质量，PG 承载归属/空间，规划中不展示物理统计。质量列中 `0` 表示已纳入质检且零问题，`—` 表示不适用或未纳入；字段展开区必须展示中文名/说明及其元数据来源。所有可显隐列登记在 `pageRegistry.componentMeta.assetTable.columns` 并消费既有 `hiddenColumns`；筛选只属于会话态。低高度由表体内滚承接，窄屏工具栏自然换行，字段展开区保持独立嵌入表并允许横向滚动。
 
 #### 自定义顺序
 
@@ -819,8 +682,6 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 适用于标题、摘要、业务表格、状态、表单反馈与错误提示；审计、配置编辑/导入导出、指标开发和原始任务日志按下述技术查看边界承接。
 
-- 顶部消息条统一使用 Element Plus `ElMessage`，展示时长和关闭方式由 `App.vue` 根级 `ElConfigProvider` 消费 `utils/messagePolicy.ts` 控制：成功、信息、警告、失败均在 3 秒后自动消失，不要求手动关闭。页面和请求拦截器只提供内容及级别，不单独覆盖 `duration`、`showClose`；长说明和可追溯结果保留在页面详情或任务记录中。确认对话框和悬浮说明分别遵循各自契约，不消费消息条的时序策略。
-
 - 业务内容必须先展示中文名称、当前结论和必要单位；对象、数组、条件树按领域转换为摘要、字段—值或列表，不直接输出 JSON、字典或隐式字符串。规则历史版本须保留参数、启停和条件关系等有效内容，不能靠删除内容实现简化。
 - 已知枚举消费所属领域的名称映射；未知值显示“未识别类型/状态”等明确提示，不回显内部 key 充当业务名称，也不隐藏对应记录。展示转换不修改筛选键、定位标识或提交参数。空值、0、未记录、未采集、未检查分别表达，不显示 undefined、None、NaN 或对象占位。
 - 失败反馈区分业务摘要、恢复动作与技术原因；接口软失败、任务失败和 HTTP 错误均适用。普通提示不承载 SQL、异常栈、原始对象和运行时英文错误；原始诊断保留在服务日志或具名技术详情，不得通过清空失败记录、伪装成功或统一成无数据来简化。
@@ -829,10 +690,10 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 统计摘要与下钻
 
-本节适用于展示规模、覆盖、质量等信息的只读统计摘要；承担选择或编辑的卡片、图表行情读数遵循各自组件契约。具体页面的指标、口径与操作目的地由所属架构文档维护。
+本节适用于展示规模、覆盖、质量等信息的只读统计摘要；承担选择或编辑的卡片、图表行情读数遵循各自组件契约。指标计算与下钻范围涉及业务规则时，按[架构文档维护条件](AGENTS.md#项目定位与维护入口)更新所属专题。
 
 - 标题、主值与单位为第一层，至多一条核心状态为第二层；额外分项、日期与分母进入详情，说明入口按[提示契约](#提示截断与可访问名称)选择。数值按所属组件统一对齐并使用数据字阶、等宽数字，辅助状态使用 caption。不得用最长脚注决定整排高度，也不得以减少字阶替代信息分层。
-- 只读统计卡外壳不承担隐形导航；有后续操作时使用具名入口，文字准确表达定位、查看或执行目的。没有业务动作时不强加按钮，同名入口不得随数据状态暗中切换目的；空态恢复动作须明确命名。
+- 只读统计卡的导航使用具名入口。[DataMetricCard](frontend/src/components/data/DataMetricCard.vue) 用 `actionLabel` 和 `actionTarget` 指明用途与去向。无业务动作时不加按钮，空态恢复动作单独命名。
 - 统计详情以 `AppDetailFields` 组织字段—值，口径备注与事实分开；不套用规则教学的问答结构。长内容按视口及界面比例约束，并由 `AppScrollArea` 内部滚动，末项和备注必须可达；不新增页面私有悬浮计时或监听。
 - 日期、覆盖、鲜活度和质量状态分别表达，最大日期或零台账问题不能单独代表整体完整。指标的范围、统计单位和状态语义须可查；扫描台账与实时覆盖、估算与精确统计等不同口径不可混写为同一结果。
 - 空间不足时按既有响应式策略重排或内部滚动，保留主值、必要状态及具名操作。收起的分项可由明确的详情入口恢复；沿用用户显示及列偏好，不通过断点改写配置。
@@ -902,7 +763,17 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - 编辑/保存型表单必须在数据回填完成或弹层打开后，以实际提交负载记录已保存基线；仅当当前提交负载与基线存在实质差异时启用保存按钮，提交函数还必须二次拒绝无变更请求。保存成功后更新基线，失败时保留当前编辑值和脏状态；创建型保存弹层以打开后的初始表单为基线。独立发布、启停、重置密码等本身会改变业务状态的命令不套用“表单未变更”判断；“保存并发布”“保存并启用”等包含保存语义的组合命令仍必须遵守变更基线。
 - 远程选择器、懒加载下拉和日志区使用紧凑文案，不放大图标；下拉末尾可用“向下滚动加载更多”“无匹配结果”这类短句。
 
+### 独立业务命令的可用性
+
+- 筛选重置沿用[筛选默认值](#查询重置与刷新)，表单保存沿用提交基线。清空、恢复默认、批量处理、重置交易记录、导出、启停等命令在无目标、已达目标或前提未确认时禁用。空态仍允许能取得新结果的刷新、重试和重新计算。
+- 权限决定是否提供入口。允许在弹层补齐输入时，打开入口只校验已有前提，确认按钮再校验目标与输入。禁用原因不直观时，在邻近区域或共享提示中说明如何解除。执行期间展示加载状态。
+- 以命令的真实范围为准。重置全部交易记录读取服务端 `has_resettable_records`，不能从持仓或当前页推断。跨页批量操作使用同范围的可处理数量。查询依赖复用 `useResultScope`，请求发起时记录条件，仅接纳通过最新请求校验的成功结果。对象、日期或筛选变化后，旧结果不得授权新范围。
+- 共享组件封装公共条件，页面提供业务事实。按钮、处理函数与异步确认返回时复用同一判定，目标、范围或状态失效即停止。后端独立校验权限和业务前提。成功后更新受影响的状态，失败后释放锁并保留可重试输入。
+- 同组互斥命令复用 `useCommandGuard`，从确认开始到请求及必要回写完成后解锁。业务条件与执行锁分开计算。列表行的启停和删除可复用 `useRowCommands`，危险操作确认复用 `useScopedConfirmation`。方案操作通过 `useProfileCommands` 固定目标引用和可见性。切换对象后不得把旧请求的结果写给新对象。
+
 ### 消息反馈层级
+
+顶部消息条统一使用 Element Plus `ElMessage`，展示时长和关闭方式由 `App.vue` 根级 `ElConfigProvider` 消费 [messagePolicy.ts](frontend/src/utils/messagePolicy.ts) 控制：成功、信息、警告、失败均在 3 秒后自动消失，不要求手动关闭。页面和请求拦截器只提供内容及级别，不单独覆盖 `duration`、`showClose`；长说明和可追溯结果保留在页面详情或任务记录中。确认对话框和悬浮说明分别遵循各自契约，不消费消息条的时序策略。
 
 消息反馈不扩展四态，而是按对当前内容可用性的影响分层：
 
@@ -920,11 +791,15 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 ### 动效与状态过渡
 
 - 全站动效时长与缓动统一由 `styles/global.css` 的 `--app-motion-content`、`--app-motion-page`、`--app-motion-collapse`、`--app-motion-distance` 与 `--app-motion-ease` 管理；加载旋转共用 `--app-motion-spin`，采用线性循环，不套用交互过渡缓动。数值以该共享入口为准，时长固定使用 ms，不作为页面配置或视觉预设字段。登录品牌匀速循环和浏览器自动填充底色兼容按 `check-design-consistency.mjs` 的选择器/属性/值及原因精确登记，不豁免整页。
-- 工作区页面切换由 `WorkspaceRouteView` 消费 `directives/reveal.ts` 的 `vReveal`，仅在路径变化时对真实页面根节点短淡入并从下方 4px 归位；不增加布局外壳、不等待旧页离场、不改变 KeepAlive 身份、滚动位置或图表恢复逻辑。同路径 query 变化不重复播放。
-- `AppAsyncRegion` 与 `AppDataTable` 共用 `vReveal`，从无内容进入有效内容时原位短淡入（初始透明度 0.35，避免整块突然消失），共享加载遮罩按相同时长淡出；同一区域已有内容刷新、轮询和数值更新不重播。错误和上下文切换立即撤下旧内容，禁止为离场动画延迟清除、双份叠放旧新数据或人为等待骨架播放完毕。
-- `WorkspaceTabs` 的摘要行与页签同处横向栏，栏高直接切换到最终尺寸，禁止对高度做连续动画以免正文图表和滚动区逐帧重算；页签透明度和箭头旋转复用折叠时长与缓动，提供轻量收展反馈；页签沿用 `v-show` 保留实例，收起意图生效时立即设置 `inert` 和 `aria-hidden`，避免离场动画期间仍可聚焦或点击。快速反向切换交由 CSS/Vue Transition 接续，减少动态效果时即时完成，不增加计时器。
-- `SettingsGroup`、`AppSummaryDisclosureCard` 复用 `ElCollapseTransition` 与 `app-motion-collapse`，正文折叠和箭头使用同一时长。保留原来的 v-show/v-if 生命周期，不因动效重置编辑值或改变懒挂载行为。
-- `PageSegmented` 的常规分段保持选中底色渐变，tabs 外观通过单一下划线跟随受控选中值平移，复用内容时长与缓动；指示器不参与布局、不拦截点击，选项重排跟随真实选中值，无有效选中项时隐藏；tabs 消费点调整间距时使用 `--app-segment-gap`，使网格与指示器位置共用同一值，禁止页面新增私有切换动画。
+
+| 场景 | 触发与行为 | 必须保持 |
+|---|---|---|
+| `WorkspaceRouteView` | 路径变化时 `vReveal` 作用于真实根节点，短淡入并从下方 4px 归位 | 不增加外壳或等待旧页。保留 KeepAlive、滚动、图表恢复，同路径 query 不重播 |
+| `AppAsyncRegion`、`AppDataTable` | 无内容转有效内容时 `vReveal` 从透明度 0.35 原位淡入，遮罩等时淡出 | 已有内容刷新、轮询和数值更新不重播。错误或换上下文立即撤下旧内容，不叠放或等待骨架 |
+| `WorkspaceTabs` | 横栏高度直接到终态，只过渡页签透明度与箭头旋转，沿用折叠时长与缓动 | `v-show` 保留实例，收起立即 inert 和 aria-hidden，快速反向交给 CSS 或 Vue Transition，不加定时器 |
+| `SettingsGroup`、`AppSummaryDisclosureCard` | `ElCollapseTransition` 配合 `app-motion-collapse`，正文和箭头同速 | 保留原 v-show 或 v-if 生命周期、懒挂载与编辑值 |
+| `PageSegmented` | 常规选中底色渐变，tabs 单一下划线按内容时长和缓动平移，间距共用 `--app-segment-gap` | 指示器跟随受控值与重排，无有效选项则隐藏，不占布局、不拦截点击 |
+
 <a id="菜单与交互卡片"></a>
 
 - **菜单与交互卡片的反馈入口**：统一由 `styles/global.css` 的 `.app-interaction-target`、`.app-interaction-nav` / `.app-interaction-card` 和 `.app-interaction-content` 承载；侧栏组件库生成的下级分组标题使用同一共享选择器。颜色来源沿用§2，交互样式不得硬编码第二套明暗色值或依赖组件库默认悬停色。
@@ -948,13 +823,13 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - “减少动态效果”来自操作系统辅助功能，由浏览器映射为 `prefers-reduced-motion`，不是应用新增设置；只降低运动呈现，不关闭加载状态、禁用状态或交互反馈。
 - 动效只增强反馈，缺少 Web Animations API 时直接显示内容。系统 `prefers-reduced-motion: reduce` 下不播放上述淡入、位移、折叠和选中指示过渡，停止共享骨架动画；偏好在淡入中变化时立即取消动画，恢复正常可见内容。
 - 不给行情数值、大表格行、K线或画布尺寸添加逐项进场、缩放或位移动画。不设置全局 `transition: all`；不使用常驻 `will-change`，动画结束、快速切换和卸载时释放资源。
-- 此入口覆盖工作区页面、标准异步区域、分段控件、工作区栏与上述两类内容折叠；抽屉、弹窗继续消费组件库原生动效，其他历史局部动效尚不自动统一；菜单与交互卡片按本节单独列出的角色接入。
+- 抽屉和弹窗沿用组件库原生动效。
 
 ### 卡片、面板与分区
 
 - `AppSummaryDisclosureCard`：规则、操作事实等“列表摘要 + 展开编辑”场景使用默认 `card`；只读检查清单使用 `variant="compact"` 的紧凑行，标题与附加摘要分列单行省略，保留完整原文并接入全局真实截断提示；状态通过 `leading` 插槽注入，无明细时传 `collapsible=false` 渲染静态摘要且不提供无效按钮；业务状态和命令通过插槽注入，组件不持有启停、删除或校验等领域逻辑；展开编辑区保持基础表面并用边框与主色边线表达层级，不使用常驻填充色形成嵌套色块；整块摘要使用带完整 `aria-expanded`、`aria-controls` 和可访问名称的专用原生 disclosure button，不得在消费页复制卡片结构。
 
-- 卡片只用于承载独立数据块、表格容器、设置组、工具面板或弹层内容，不把页面 section 都做成浮动卡片，也不以永久渐变、内阴影或大胶囊装饰制造无业务语义的常驻层级。
+- 卡片限独立数据块、表格容器、设置组、工具面板和弹层内容。禁止用永久渐变、内阴影或大胶囊装饰制造无业务语义的常驻层级。
 - 同角色普通与可浮起卡片的静止边框统一消费主题边框色，不叠加白色内阴影提亮顶部；悬停时才按交互规范增强边框与投影。
 - 卡片阴影遵守 `shadow="never|hover|always"`：全局主题仅适配允许显示阴影的状态，不覆盖显式 `never`；表格结果卡片保持无阴影。
 - 普通卡片圆角统一消费 `--layout-card-radius`，默认预设为 10px；设置抽屉和用户中心等浮层卡片可使用 12-16px。
@@ -972,10 +847,10 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - 完整对象详情、分段较多的编辑、历史版本和审计上下文统一使用 `AppDetailDrawer`；它负责标题、副标题、头部动作、四态、正文和 footer 的一致结构。业务详情按 `AppDetailSection` 分区，规则型键值展示使用 `AppDetailFields + AppDetailField`，键值网格支持 1–3 列并在窄容器自动单列，空值统一为 `—`，长值可跨列、代码值可等宽；不得复制私有详情网格或 `el-descriptions`。
 - 数据结构体检及同类只读检查报告的展开布局统一为“检查摘要 → 数量/基准日 → 明细表 → 处理说明”。摘要复用 `AppSummaryDisclosureCard variant="compact"`，通过项静态行与可展开项保持同一对齐；明细复用 `AppDataTable embedded + AppTableColumn` 的语义列与 `small` 密度，每个对象占一行、字段名仅在表头出现，板块处置明细与 SQL 样例不得混用逐条字段卡、编号清单或私有表格。共同基准日只在表格上方展示一次，不同日期保留日期列；显示全量计数及实际样例数量，不能将样例数量当作异常总数。表格由 `embedded` 默认复用 `LONG_DOCUMENT_TABLE_MAX_HEIGHT` 限高，宽列在表内横向滚动，报告正文由共享抽屉滚动；处理说明位于明细之后。列出版本等长值时保留完整值的共享溢出查看能力，不靠缩小字号压缩。只有能精确对应台账的对象才提供定位链接。
 - `AppDetailDrawer` 基于 `PageDrawer`。页面直接使用 `PageDrawer` 只限实时日志、资产搜索、页面设置以及主从工作区窄屏回退等具有专用交互模型的底层场景；普通详情不得绕过 `AppDetailDrawer`。
-- 页面触发的抽屉遮罩和高度限制在当前 `LayoutHost` 内容区；只有应用顶栏触发的用户中心、外观等全局抽屉可以使用视口级浮层。
+- 页面触发的抽屉遮罩和高度限制在当前 `LayoutHost` 内容区；只有应用顶栏触发的用户中心、外观等全局抽屉可以通过 `PageDrawer boundary="app"` 使用视口级浮层。
 - Element Plus teleport 生成的浮层 DOM 必须使用唯一全局类或 `:global` 定位内部样式，不要依赖 scoped 深层样式碰运气。
 - 复杂图表联动、宽表分析或跨模块工作流优先现有工作区、全屏抽屉或独立页面，不把完整工作台塞进普通弹窗。
-- 编辑表单（新建/编辑、任务参数、方案参数、主配置面板）统一使用 `AppForm`，默认 `default` 与所在页面共用密度，高度引用 §5.1 的共享档位。方案名称、条件字段与相邻工具栏的常规控件保持同档，不因属于表单而整体放大。嵌套业务字段继承尺寸；确需强调的独立表单或紧凑的表格行内编辑可显式声明 `large / small` 并就近说明原因，不能逐个控件拼凑尺寸。表单作用域只覆盖编辑内容，执行工具栏与结果区独立承载；登录页沿用其专章的大尺寸输入形态。
+- 编辑表单（新建/编辑、任务参数、方案参数、主配置面板）统一使用 `AppForm`，默认 `default` 与所在页面共用密度，高度采用[按钮与输入](#按钮与输入)的共享档位。方案名称、条件字段与相邻工具栏的常规控件保持同档，不因属于表单而整体放大。嵌套业务字段继承尺寸；确需强调的独立表单或紧凑的表格行内编辑可显式声明 `large / small` 并就近说明原因，不能逐个控件拼凑尺寸。表单作用域只覆盖编辑内容，执行工具栏与结果区独立承载；登录页沿用其专章的大尺寸输入形态。
 - 可编辑字段只要提交、发布或后端校验不允许为空，对应 `el-form-item` 就必须显示必填标记，并与提交校验保持一致；条件必填项只在条件分支生效时标记，已有默认值不能作为省略标记的理由。只读展示、没有“空值”状态的开关和允许留空的字段不标记，禁止用红色星号表达推荐填写。
 - 同一操作组内的同类任务必须采用一致的弹窗触发模型、对齐方式、footer 顺序和提交文案；只要同组任务需要在执行前展示参数，就统一使用参数弹窗，不得混用直接提交、`ElMessageBox` 和表单弹窗。
 - 异步任务参数弹窗提交期间，主按钮必须有 loading 并阻止重复提交；提交失败时保留弹窗与已填内容，只有成功后才关闭。
@@ -1000,20 +875,28 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 设置抽屉
 
-- 字段块由 `PageSettingItem` 承载，默认上下排列，开关或短数值可请求同行布局。同行事项名必须保持一行，按真实可用容量判断，放不下时自动退回上下排列，不通过缩字、截断或隐藏事项名维持同行。同一最近视觉 `SettingsGroup` 内，只要一个非开关事项显式上下排列或因容量不足退回上下排列，其余非开关兄弟事项必须统一上下排列；嵌套子组独立判断，单个开关类事项保留同行例外，但自身标题放不下时同样回退。空间恢复、内容更新或事项移除后重新计算，只改变呈现，不重挂载控件或修改值。`PageToggleRow` 也委托该共享入口；单块纯文本说明传 `hint`，由组件收成 `HelpHint`，结构化说明使用 `HelpTip` / `HelpTipItem`。主内容区配置分组由 `ConfigPanelSection` 承载，一级说明在组头，二级说明随内容收展；页面不复制字段布局。
+**设置归属与顺序**
 
-- 页面设置抽屉三段**固定顺序**：`布局` → `组件设置` → `业务选项`；每段**仅在该页有对应内容时渲染**。`布局` 恒在，`组件设置` 仅当 registry 声明了可配置组件字段，`业务选项` 仅当页面提供 `#business` 插槽；不得为了形式完整强插空段。
-- 抽屉三条配置通道按**属性所有者**划分，而不是按控件文案、出现页面或存储位置猜测：**布局段**收页面结构属性，凡是控制完整 slot / 模块是否存在、顺序、尺寸或密度的能力均登记为布局旋钮（例如 `slots.<slotId>.visible`），不得复制为组件内部 `config.visible`；**组件设置段**收当前页面已登记组件实例内部、可随该类组件复用的展示与交互默认能力——列显隐、默认排序、每页条数、组件内部区域高度、默认 tab、主从区宽度、分区内部字段集合、KPI 组内部指标项、日志详情自动滚动、快捷范围、多图组合与内部比例、默认数据粒度、组件内操作模式、联动工作台的默认模式与显示内容；字段能力由组件种类共享，页面专属取值按 `pageKey + slotId` 隔离，跨页面共用值则由字段声明的专用全局偏好承接，存储位置不改变组件归属。**业务选项段**只收由页面业务流程拥有的默认或偏好；页面主区对默认值的会话级覆盖不得登记为第二套持久化字段。判断顺序固定为：先判断是否改变完整 slot 的页面结构，是则归布局；否则再做替换检验——更换承载该能力的 Vue 组件后语义仍属于当前页面业务的，归业务选项，能力随组件实例一起成立或消失的归组件设置。不得仅因同一页面消费、字段名含“模式”或当前使用 `user_preference`，就把组件字段复制进 `usePageSettings`。
-- `PageSettingsDrawer` 的阶段或权限 `componentSlotIds` 只过滤业务组件，必须按组件种类自动保留抽屉自身的 `settings-drawer` 配置；是否允许用户调整字段仍遵守组件层策略。新增或修改白名单须通过覆盖全部开放设置页面、空白名单、阶段切换及权限分支的回归，不允许由各页面手工补公共 slot 防遗漏。
-- `布局` 和 `组件设置` 由元数据自动渲染；`业务选项` 由页面声明，不追加存储实现类徽标。布局旋钮必须按 `EditableKnob.group` 进入二级章节，基础密度归“基础布局”，完整模块显隐归“模块显示”，不得随字段增长继续在一级平铺。组件配置不得通过业务插槽再次渲染或移动到业务段，避免同一字段出现双入口、双持久化和职责漂移。
-- 设置项必须有默认值、来源展示、合法值域和重置路径；页面设置抽屉 footer 的「恢复默认」必须同时重置页面业务偏好、页面布局/组件用户层，以及抽屉自身尺寸和当前折叠态偏好。
-- 「组件设置」段与系统管理→布局配置→**页面布局**编辑器的「组件特性」**共用唯一渲染器** `components/ComponentAutoSettings.vue`，不得另写第二套组件特性表单。
-- 配置面板的“默认折叠分区”按 `componentMeta.collapseSections.parentKey` 展示组/子分区层级；父组独立一行，只有同一父组下的同级候选可以并排并自然换行。整份候选清单及有子项的父组复用 `SettingsGroup` 折叠，无子项的候选不显示箭头；父组通过标题插槽保留复选框，复选框点击和键盘操作不得触发收展。清单展开态沿用抽屉折叠偏好，和业务默认折叠 key 列表分开管理。父子默认值独立选择，不做级联勾选；继续保存稳定 key 列表，切换当前页签的候选范围时保留隐藏项选值。
-- 折叠记忆统一复用 `useDrawerPreferences`：三个一级分组跨页面共用，内部节点按页面与稳定标识隔离；刷新、关闭后重开及缓存淘汰后均恢复。业务分区必须声明同页唯一的 `PageSettingSection.sectionKey`；禁止用展示标题、数组位置或业务对象 ID 作为记忆键，也不逐页维护监听器或写进布局、业务默认值。批量操作与单节点操作同源；恢复默认同时清除全局一级状态及当前页面全部内部节点（含隐藏节点），保留其他页面内部记忆。本地回退与待同步意图必须按租户/用户隔离，旧响应和快速刷新不得覆盖用户操作。其他容器遵循各自调用方生命周期。
-- 设置树以单个可编辑或只读事项为叶子；普通控件内的平面下拉选项、分段按钮和复选选项不另成层级，有明确父子关系的折叠候选清单按前条处理。每个 slot，以及包含子设置或子组的具名复合标题，必须使用可折叠 `SettingsGroup`；包括 K 线范围、个股/板块分析默认项、图表组合、多图高度比例、排序字段与方向、列显隐及默认折叠候选。单图固定比例仍为叶子。禁止使用空 `PageSettingItem` 充当复合标题，或在叶子内嵌套子设置。层级由共享折叠树按最近真实视觉父组递增，`level` 仅作为无父组宿主的起始层级；内部不得手工推算深度。布局编辑器隐藏的重复 slot 标题为透明包装器，不增加缩进或折叠入口，其真实子组仍可逐层操作。抽屉根按钮只控制一级组；任一 `SettingsGroup` 存在直接子分组时，必须由共享折叠树自动提供本层“一键收起/展开下级”，不得由页面手工维护子节点清单。父级操作不改写更深层状态；在已收起组操作下级控制按钮时先展开该组，让结果可见。所有可折叠节点统一使用箭头，二级及更深标题固定为 14px，每深入一个真实分组增加一档缩进和结构线；缩进不依赖当前收展状态。叶子事项统一由 `PageSettingItem` 或 `PageToggleRow` 承载。结构约束由 `check-settings-structure.mjs` 接入 `check:design`，层级计算、逐层收展及偏好恢复由定向 Vitest 覆盖。
-- 设置抽屉中将页面当前会话值保存为默认或尺寸档案的操作，统一复用 `PageSettingsApplyButton`，视觉角色按按钮矩阵的语义轻量角色接入（`primary + plain`），整行宽度；不得在字段组件内复制颜色、宽度、边距或保存状态样式。当前页面值与已保存载荷无实质差异时禁用，提交函数二次拒绝无变化请求；按钮 `loading` 必须覆盖真实持久化周期并阻止重复提交，在请求的成功或失败分支统一释放；保存失败统一通过 `ElMessage.error` 明确提示并保留当前值供重试。普通编辑与恢复默认保持中性，危险操作才使用 `danger`。采用入口紧跟对应字段，不额外展示工作区像素、匹配阈值或档案清单等实现细节。
-- **页面可改动属性单向默认机制**：抽屉/组件配置层只提供**默认值**，页面主区可直接交互改动的属性必须用独立会话 ref 承载；默认值投影与组件分页分别复用 `composables/useDefaultedSessionValue.ts`、`composables/useComponentPageSizeSession.ts`，**页面改动只进会话态、绝不写回默认值**——刷新/重进页面后重新应用抽屉默认。禁止可写 computed 或主区 `v-model` 直写持久层；设置抽屉内的默认值编辑，以及带有明确“设为默认”语义的显式操作，才是默认值持久化入口。初始化优先级固定为：先完成页面业务偏好与远端布局默认值水合，再应用 URL query、返回列表态等显式会话恢复，最后才接受用户交互；迟到的默认值不得清除已经恢复的显式会话覆盖。URL query/分享链接恢复只写会话 ref，不触碰默认。**会话态清单**（本就该会话级、也不进抽屉）：纯查询条件（关键字/日期口径/方案选择）、业务资产选择、运行参数（如回测日期、所选方案和当次执行参数）。
-- **新增属性登记判断（开发闭环必经步骤）**：新增页面、改造页面或给页面/组件新增任何可交互属性后，必须逐一回答三个问题再收尾——①该属性是否需要跨会话记住（默认值/偏好）？②需要时登记到哪条链路（业务偏好进 `usePageSettings` defaults + `#business` 插槽；组件展示字段按 §7.3 进 `COMPONENT_FIELD_DEFS`/后端规则，页面 slot 自动继承，仅候选或实例例外进 `componentMeta`）？③需要默认值时页面是否已按上条单向机制消费（读默认初始化会话 ref、不写回）？三问任一答「是」却未落地，即视为本次改动未完成。反向同样成立：不再需要或语义失效的已登记项必须及时下线，不得在抽屉里堆积死项。
+先判断是否改变完整 slot，再判断替换组件后业务含义是否保留。按下表顺序展示有内容的段落，不按文案或存储位置决定归属。设置项须有默认值、来源、合法值域和重置路径。
+
+| 分组 | 判断与入口 |
+|---|---|
+| 布局 | 必有。模块显隐、顺序、尺寸和密度走布局旋钮，按 `EditableKnob.group` 组织二级章节。密度归基础布局，完整 slot 显隐归模块显示，用 `slots.<slotId>.visible`，不得复制为 `config.visible`。 |
+| 组件设置 | 随实例成立的内部能力，如列、分页和默认模式。仅有适用字段时与管理员编辑器共用 `ComponentAutoSettings`。阶段或权限白名单 `componentSlotIds` 只过滤业务组件，空名单也按 kind 保留抽屉自身并遵循层级限制。 |
+| 业务选项 | 换组件仍属于页面业务的偏好，用 `usePageSettings` defaults 和 `#business`。无插槽省略，不加存储徽标，不重复组件字段。 |
+
+**分组与事项**
+
+- 每个 slot 和具名复合项用 `SettingsGroup`。一级卡片，二级起统一 14px，按最近可见父组逐层加缩进和结构线，收展不改深度。`level` 只定义根起点，隐藏的重复标题不算层级。设置分组固定可折叠、默认展开，外部固定工具组可显式关闭折叠。主内容区用 `ConfigPanelSection`，一级说明在组头，二级随内容收展。
+- 抽屉根操作只影响一级。含直接子组时由共享树自动提供下级收展，先展开自身，再操作直接子组，不改更深状态。可折叠节点统一箭头。平面选项、固定单图比例是叶子，禁止空事项充当组头或叶子嵌套设置。
+- 默认折叠候选按 `componentMeta.collapseSections.parentKey` 排列，清单与父组可折叠，父组独占一行，同级项可并排换行。标题复选框点击和键盘不触发展开，父子独立勾选，按稳定 key 保存，切换页签保留隐藏选值，清单展开态另记。
+- 叶子用 `PageSettingItem` 或委托它的 `PageToggleRow`。默认上下，开关与短数值可同行。标题放不下完整一行就回退，不缩字或截断。最近组内有一个非开关上下排列则其余非开关同步，开关和子组独立判断。空间、内容或成员变化后重算，不重挂、不改值。短说明用 `hint`，结构化用 `HelpTip` 与 `HelpTipItem`。
+
+**会话与保存**
+
+- 主区只改会话。先加载偏好与布局默认，再恢复链接或返回现场，最后接受交互，迟到默认不得覆盖。刷新、重新进入重用默认。查询、资产选择与运行参数不进抽屉。复用[默认值投影](agent-works/configurable-layout-system/frontend-layout.md#默认值到会话值的投影)，禁止主区直接绑定持久层。
+- 只有抽屉编辑和明确采用才保存。`PageSettingsApplyButton` 紧跟字段、占整行，用 `primary + plain`，不展示像素阈值或档案清单。无实质变化时禁用并在提交时复查，loading 覆盖完整请求、防重并在结束时释放。失败用 `ElMessage.error` 提示并保留值。普通编辑和恢复中性，危险才用 danger。
+- [折叠记忆](agent-works/configurable-layout-system/frontend-layout.md#设置渲染与折叠偏好)用 `useDrawerPreferences`，刷新、重开和缓存淘汰后恢复。一级跨页，内部按页和稳定键，业务分区用同页唯一 `sectionKey`，不得用标题、下标或对象 ID。回退及待同步按租户和用户隔离，旧响应不覆盖手动操作。恢复默认重置业务偏好、布局和组件用户层、抽屉尺寸、全局一级及本页全部内部节点（含隐藏项），保留其他页内部记忆。
 
 ## 5. 布局原则
 
@@ -1031,13 +914,13 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 批量密度同步只允许修改当前登录用户的页面 `density`，不得改变页面模板、其他组件偏好或默认授权；同步期间较新的逐页选择应保留。
 
-用户持久偏好必须按登录身份隔离，并以 PostgreSQL 为权威。会话态不得混入持久偏好，范围遵守[设置抽屉](#设置抽屉)的单向默认契约。localStorage 只允许作为未登录/离线 fallback、旧偏好迁移源和登录前主题读取，不得作为登录用户配置权威，也不得保存页面查询现场。
+用户持久偏好按登录身份隔离，以 PostgreSQL 为准。localStorage 仅用于未登录或离线回退、旧偏好迁移及登录前主题读取。[当前视觉预设](agent-works/configurable-layout-system/frontend-layout.md#视觉预设明暗模式与比例装配)只在本机选择，不能据此承诺跨设备恢复。
 
-页面状态按语义选择生命周期：默认值投影复用 `useDefaultedSessionValue`，刷新或实例重建后重新应用默认；需要分享、前进后退或刷新复现的查询状态写入 URL；不适合暴露在 URL 的跨路由返回现场使用 `utils/pageSessionStorage.ts`，不得由页面直接调用 localStorage/sessionStorage。返回现场须按租户/用户隔离，刷新可恢复、返回页消费一次，关闭 Tab、退出登录或切换身份后清理。
+查询现场按[会话生命周期](agent-works/configurable-layout-system/frontend-layout.md#会话生命周期与返回现场)处理。需要分享或历史导航用 URL，不宜公开的跨路由现场用 `pageSessionStorage`，按租户和用户隔离，刷新可恢复，返回消费一次，关闭 Tab、退出或切换身份即清理。页面不得直接操作浏览器存储。
 
 ### 5.1 新建或改造页面
 
-新页面和布局改造先选择原型，再声明 slot、组件种类、滚动归属、`growMain` 和配置字段。以 `pageRegistry.ts` 的 `PageLayout` 为单一事实源，不从旧页面复制临时 CSS。
+按[页面模板](agent-works/configurable-layout-system/page-template.md)选型并接入。布局取自 `pageRegistry.ts` 的 `PageLayout`，不从旧页面复制临时 CSS。
 
 #### 5.1.1 搜索/筛选行边框
 
@@ -1081,9 +964,11 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 | 策略 | 触发 | 行为 |
 |---|---|---|
 | `grow` | 单组件、非整区滚动型 | `VAdaptiveGrow` 应用有效 `minH`：余量足够时主组件填满且内部滚动，余量不足时主内容区滚动兜底 |
-| `scroll` | 单组件整区滚动型 / 多组件无主成长组件 | 主内容区内部滚动 |
-| `mixed` | 多组件且恰一个 `growMain` | `VMixedGrow` 保持固定块自然高，并对主成长组件执行同一 `minH` 条件滚动规则 |
+| `scroll` | 单组件整区滚动型 / 多组件不重排且无主成长组件 | 主内容区内部滚动 |
+| `mixed` | 多组件不重排且恰一个 `growMain` | `VMixedGrow` 保持固定块自然高，并对主成长组件执行同一 `minH` 条件滚动规则 |
 | `columns` | 多组件且允许重排 | 容器宽度足够时多列，窄屏回退单列 |
+
+`growMain` 仅用于主区。顶层主区最多一个成长组件，多组件启用重排时由 `columns` 分配空间，即使窄屏回到单列也不能指定顶层 `growMain`。嵌套组件由父组件布局。
 
 ### 5.4 共享工作区与尺寸档案
 
@@ -1133,7 +1018,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 | 软提示/状态强调 | `--app-border-notice-{info,primary,success,warning,danger}` / `--app-border-{success,warning,danger}` | 软提示沿用主题light-7；状态强调框与常规边框混色，保留强调程度差异；字段错误直接消费danger，不借用软提示框 |
 | 详情结构网格 | AppDetailFields拥有card外沿，gap1px；AppDetailField向间隙投影1px接缝 | 外沿使用表面轻边框、接缝使用分隔角色；父裁切外侧投影，覆盖单列、跨列和不完整行；不在末行/末列叠加inset外沿，空缺位置保留内容面 |
 | 图表画布 | 嵌入图表用 `--app-radius-canvas`（0），独立股票画布用 `.app-stock-chart-frame` | EquityChart/SectorCompareChart/StockCompareChart所有当前消费者已有宿主外框，不再额外套卡；贴边嵌入 `AppWorkspacePane` / `.app-surface` 的 `StockChartWorkspace` 显式传 `embedded`，由共享 `.app-stock-chart-frame--embedded` 去重外框与圆角，不依赖中间异步层的 DOM 深度，不在页面补覆盖；有内距的独立图区继续保留自身外框 |
-| 图形/身份 | 圆、胶囊、`--app-radius-mark`及具名图形 | 登录品牌、预览缩略图、评分热力格、图例、拖拽提示保留图形语义；金融涨跌、来源和字典身份沿用领域helper，不映射成系统告警 |
+| 图形/身份 | 圆、胶囊、`--app-radius-mark`及具名图形 | 登录品牌、预览缩略图、图例、拖拽提示保留图形语义；金融涨跌、来源和字典身份沿用领域helper，不映射成系统告警 |
 
 输入优先级为 **disabled > error+focus > error > focus > hover > default**：焦点匹配真实 `.is-focus`、`.is-focused`、range的`.is-active`及textarea`:focus`；错误焦点保留danger内沿与同色光晕。命令按钮继续复用 `buttonStates.css` 和共享焦点轮廓，loading保留角色原色。选中与焦点独立承接；区域loading/empty/error替换内容时保留宿主外框。各组件仅声明和消费真实支持的状态，不因库支持就虚构包装组件的loading/readonly能力。
 
@@ -1151,38 +1036,25 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 7.3 组件特性配置治理
 
-组件配置路径固定为：
+`slots.<slotId>.config.<field>` 按 default < page < user 继承。新增字段与页面消费已有字段分别按[总维护清单](agent-works/testing/guide.md#总维护清单)验证。
 
-`slots.<slotId>.config.<field>`
-
-字段事实源为 `COMPONENT_FIELD_DEFS`。它描述组件 kind 真实支持的属性；页面只要登记该 kind 的 slot，就按 `default < page < user` 自动继承适用字段，禁止再维护逐页字段白名单。新增字段必须同时满足：
-
-- 字段在 `COMPONENT_FIELD_DEFS` 中声明 label、control、layers、默认值和值域。
-- `componentSchemas.ts` 接受该字段。
-- 结构型适用条件须同步后端实例归属校验，不能只在前端隐藏而保存接口仍放行。后端 `layout_config.py` 同步字段规则和归属校验；同名字段在不同组件种类中值域不同时，静态值域必须按 `(component kind, field)` 维护，不得只按字段名合并。
-- 字段必须能由 `ComponentAutoSettings` 的通用控件安全渲染，或登记到专用动态候选渲染器；自动继承但没有安全控件的字段由组件配置契约测试直接拒绝。
-- 适用性为 `always` 的字段自动进入每个同 kind slot；候选型字段由 `componentMeta.columns/sortFields/tabs/collapseSections` 有值时自动启用；结构型字段由 slot `config` 声明，例如 `pagination: true` 启用 `pageSize`。
-- 实例明确不适用时必须在 `componentMeta.fieldApplicability[field]` 设置 `enabled: false` 并填写原因；不得以“没登记”隐式漏掉字段。
-- 页面通过 `componentMeta` 提供安全枚举（列、可交互排序字段、tabs 等）。
-- `componentMeta.columns` 只声明列显隐候选，不负责生成业务表格列；每个候选 key 必须在消费页面进入真实显隐判断并控制对应列或列内业务片段。该正向消费关系由 `pageRegistry.spec.ts` 契约测试强制，禁止“设置里可勾选、页面没有可渲染节点”的假配置。
-- 页面实际读取并应用字段值。
-- 复合业务组件若封装了多个可配置系统组件实例或承接页面业务口径，必须暴露并由消费页显式填写 `registryPageKey`（或等价的机器可读页面标识），并登记到 `layout/compositeComponentContracts.ts`；该契约声明必需子 slot、字段和运行时绑定。影响结果或展示口径的页面偏好统一登记到 `layout/pageBusinessPreferenceContracts.ts`，通用测试从每个直接或间接消费点反查默认值、抽屉控件与动态 prop 传递；中间组件的业务口径 prop 必须为必填且原样透传，禁止内部写死。只校验“已登记字段是否被消费”不够，因为它无法发现整个 slot 或业务偏好从未声明。
-- 配置中心和设置抽屉共用 `ComponentAutoSettings`，且同时受字段代码最大层级与管理员当前开放策略限制。
-- 历史上已存但现策略禁止或实例不适用的值必须丢弃；普通页面、设置控件与配置中心必须消费一致的字段策略。
-- `useRemoteLayoutConfig` 返回的 `componentAllowedLayers` 必须传入 `PageSettingsDrawer`；页面脚手架和 `pageRegistry.spec.ts` 同时守卫该接线，禁止只在配置中心消费管理员策略。
-
-允许配置的能力、最大层级及实例候选统一以 `COMPONENT_FIELD_DEFS`、slot `config` 和 `componentMeta` 为准；不在 DESIGN 手写维护当前字段目录。
-
-`usePageSettings` 只保留页面业务偏好，不承载通用组件展示能力。组件字段允许 user 层不代表一定写 `layout_user_config`：专用全局偏好须声明 `userPersistence` 并走对应持久化入口，未声明时才写页面布局用户层。后端按 `(component kind, field)` 拒绝误写，禁止用 pageKey 或固定 slotId 猜测目标。`settings-drawer.bodyScroll` 只允许 page 层控制；设置抽屉的折叠能力固定开启，不开放“允许折叠”或“默认折叠分区”配置，实际交互状态按用户记忆。
-
-页面可改动的组件字段只提供默认值，页面读默认初始化会话态、改动不回写，遵守[设置抽屉](#设置抽屉)的单向默认契约。
+| 边界 | 约束 |
+|---|---|
+| 定义 | [COMPONENT_FIELD_DEFS](frontend/src/layout/componentConfig.ts)维护名称、控件、层级上限、默认和值域。同步 `componentSchemas.ts` 和[后端规则](backend/storage/layout_config.py)。值域按 kind 和字段区分，后端同时校验实例归属和结构条件。 |
+| 适用性 | `always` 自动进入同 kind 实例。候选型由 `componentMeta` 的 columns、sortFields、tabs、collapseSections 等安全候选启用。结构型取决于 slot config，如 pagination 开启才有 pageSize。不适用须在 `componentMeta.fieldApplicability[field]` 设置 `enabled: false` 并说明原因。 |
+| 策略 | 通用控件或专用候选渲染器必须安全呈现。设置抽屉透传 `componentAllowedLayers`，与管理员和页面一致受代码上限及管理员策略约束。丢弃已禁用或不适用的历史值。 |
+| 消费 | 每个字段要读出并真实应用。`componentMeta.columns` 不生成列，每个 key 必须控制实际列或列内片段。测试从直接和间接消费点反查缺失的 slot、默认、控件和绑定。 |
+| 复合组件 | 封装多实例或承接页面业务口径时，页面显式传 `registryPageKey` 或等价标识，在 `compositeComponentContracts.ts` 登记必需子 slot、字段和绑定。影响结果或展示口径的偏好登记到 `pageBusinessPreferenceContracts.ts`，中间层以必填 prop 原样透传。 |
+| 保存 | 页面专属值按 pageKey 和 slotId 隔离。专用全局偏好显式声明 `userPersistence`，按[持久化路由](agent-works/configurable-layout-system/frontend-layout.md#专用字段的持久化路由)写入。用户层许可不决定存储位置。遵守[设置抽屉](#设置抽屉)的单向默认与重置规则。 |
 
 ### 7.4 页面 / 组件 / 布局变更维护闭环
 
-页面登记必须满足：
+生产 Vue 组件须能从[应用入口](frontend/src/main.ts)沿运行时导入关系到达。移除使用点时同步删除无用导入。核对模板、动态绑定和脚本的实际使用，不能只凭导入判断组件仍在渲染。移除最后一个入口时，沿依赖链清理废弃组件、专用代码和登记，把仍有效的测试迁到当前实现。检查范围见[设计门禁](agent-works/testing/guide.md#设计规范变更与门禁覆盖)。
+
+按[实施流程](agent-works/configurable-layout-system/page-template.md#1-实施流程)接入，下列关系由[注册表测试](frontend/src/layout/__tests__/pageRegistry.spec.ts)核对。
 
 - 非公开 View 路由、`pageRegistry` 和页面登记 marker 必须以 `pageKey` 双向一致；registry 页面必须真实渲染 `LayoutHost`、通过 `getPageLayout` 消费布局，并按四态入口矩阵实际渲染 `AppDataTable`、`AppAsyncRegion` 或 `AppStateBlock` 中至少一种标准运行时状态入口，禁止把直接使用 `AppStateBlock` 固化为所有页面的唯一接入方式。
-- 已有稳定真实实现的系统组件种类必须由消费页面实际导入并渲染对应复用入口；当前强映射包括 `data-table` / `wide-table` → `AppDataTable + AppTableColumn`、`settings-drawer` → `PageSettingsDrawer`、`config-panel` → `ConfigPanelSection`（系统字段表单由 `ConfigGroupForm` 承载；交易纪律由 `StockRuleChecklistEditor` / `StockRuleConditionChecklist` 承载）。`toolbar`、`section`、`tabs` 等组合型种类不要求虚构一对一空壳组件。
+- 已有稳定实现的系统组件必须实际导入并渲染对应入口，包括 `data-table` / `wide-table` → `AppDataTable + AppTableColumn`、`settings-drawer` → `PageSettingsDrawer`、`config-panel` → `ConfigPanelSection`（系统字段表单由 `ConfigGroupForm` 承载；交易纪律由 `StockRuleChecklistEditor` / `StockRuleConditionChecklist` 承载）。`toolbar`、`section`、`tabs` 等组合型种类不要求虚构一对一空壳组件。
 - 页面模板与本文件或布局测试冲突时，依据有效契约核对并修正下游模板或代码事实源，不能以重复正文掩盖冲突。
 
 ### 7.5 自动化测试锚点
@@ -1221,7 +1093,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 8.1 信息优先级与降级契约
 
-新增页面和影响布局的改造必须在计划或会话设计说明中，针对新增或受影响区域声明核心内容、辅助内容、触发条件、降级行为、恢复入口与滚动归属，按 `page-template.md`「响应式设计」执行；不得仅填写 `responsiveProfile` 或“自适应”作为完成结论。规则适用于手写页面和脚手架页面。
+新增页面和影响布局的改造必须在计划或会话设计说明中，针对新增或受影响区域声明核心内容、辅助内容、触发条件、降级行为、恢复入口与滚动归属，按[页面设计说明](agent-works/configurable-layout-system/page-template.md#2-页面设计说明)中的「响应式设计」执行；不得仅填写 `responsiveProfile` 或“自适应”作为完成结论。规则适用于手写页面和脚手架页面。
 
 | 内容层级 | 空间不足时的要求 |
 |---|---|
@@ -1229,54 +1101,50 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 | 热点、指标摘要、次要筛选、辅助分析区 | 优先减少常显数量、折叠或转详情；折叠必须有具名且可键盘操作的展开入口，生效筛选需仍可识别 |
 | 辅助说明、重复控件标签、补充描述 | 可以截断、隐藏或放入帮助/详情；隐藏后控件仍须具备可访问名称，不得丢失唯一业务信息 |
 
-降级改变展示方式，不改变查询口径、筛选值、当前选择或输入草稿；不得为适配而重挂载有状态控件或额外发起查询。空间恢复时自动恢复合适的布局；用户主动展开的辅助区域不因一次尺寸变化被强制重置，必要时通过受控内部滚动承接。禁止通过无限缩小字号、裁切主内容或整页横向滚动掩盖布局问题。核心表格列优先排序、次要说明省略或进详情，超出容量由表格内部横向滚动承接；不自动修改用户保存的列显隐偏好。
+降级与恢复期间禁止重挂载有状态控件、改变查询口径或额外发起查询。空间恢复后自动恢复布局，手动展开的区域必要时区内滚动。筛选、选择、草稿和展开状态按[页面实测方法](agent-works/testing/guide.md#页面与响应式实测)验收。禁止无限缩小字号、裁切主内容或整页横滚。表格优先安排核心列，次要说明省略或进详情，超出容量由表格内部横滚承接，不改写用户保存的列显隐偏好。
 
 ### 8.2 已有组件的降级规则
 
-完整触发清单统一维护在 [响应式组件触发清单](agent-works/configurable-layout-system/responsive-components.md)，逐项覆盖所有 Vue 文件（包括无自身断点、自然换行、内部滚动、委托共享组件及页面私有片段）。组件阈值、降级方式、恢复入口和直接消费方以该清单及真实代码为准，页面不复制断点。
-
-尺寸均为缩放后的布局 CSS 像素；应用画布、局部工作区和控件自身容器的尺寸不可混用。页面当前验收矩阵、实测范围与覆盖缺口见 [响应式页面检查](agent-works/configurable-layout-system/responsive-pages.md)；仅更新受影响行，不追加历史流水账，登记完整性不能代替实测。
+[组件清单](agent-works/configurable-layout-system/responsive-components.md)登记 Vue 文件的触发、自然布局或委托、恢复及消费者。断点由真实组件持有，页面不复制。区分应用画布、局部工作区与控件自身容器，按缩放后的布局 CSS 像素判断。
 
 ### 8.3 响应式交付门禁
 
-- 页面开发必须复用 `LayoutHost`、登记 `responsiveProfile` 和有 `minWidth=0` 基础断点的 `layout.responsive`；登记完整性与布局合法性由现有 registry/validator 测试约束。
-- `scaffold-page` 自动生成独立的 `responsive-review-pending` 标记；接入业务组件后仍须按模板完成响应式设计与关键视口实测，留下具体结论后替换标记。`layout-contract.spec.ts` 拒绝带标记的页面交付。手写页面同样执行模板，不得跳过复核。
-- 登记完整或测试通过不能证明内容优先级合理、实际渲染不溢出。
+按[页面模板](agent-works/configurable-layout-system/page-template.md#4-交付前核对)完成接入及待验标记处理。按[页面实测方法](agent-works/testing/guide.md#页面与响应式实测)核对受影响状态与断点，更新[验收矩阵](agent-works/configurable-layout-system/responsive-pages.md)。登记和静态检查不证明实际可达或无溢出。
 
 ## 9. 页面登记索引
 
-该区块只作为机器读取和轻量人工索引，不承载组件字段、slot 配置、列、排序或业务状态事实源。新增 registry 页面必须写入 `pageRegistry.ts` 并以相同 `pageKey` 出现在下方 marker 内；`pageRegistry.spec.ts` 会校验受控路由、registry 与 marker 的 `pageKey` 双向一致，`scaffold-page` 负责同步生成三处登记。
+本表由 [页面注册表](frontend/src/layout/pageRegistry.ts) 生成，按注册顺序展示名称、路由、原型、可编辑项及组件摘要，省略通用设置抽屉。变更后按[页面索引同步](agent-works/configurable-layout-system/page-template.md#5-页面索引同步)刷新。保留生成标记，勿手改表格。字段、列、排序及业务状态仍由代码定义。
 
 <!-- page-registry:start -->
-| pageKey | 页面 | 原型 | 可编辑旋钮 | 组件清单 |
+| pageKey | 页面与路由 | 原型 | 可编辑项 | 组件清单 |
 |---|---|---|---|---|
-| `board` | `BoardView`（每日榜单） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
-| `limit-ladder` | `LimitLadderView`（连板天梯） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`section` / nested:`chart` |
-| `screen` | `ScreenView`（策略筛选） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / main:`wide-table` / main:`chart` |
-| `stocks` | `StocksView`（个股查询） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`wide-table` / nested:`chart` / footer |
-| `data-quality` | `QualityView`（数据质量） | `list` | `density` | action:`filter-bar` / main:`data-table` |
-| `data-schedule` | `ScheduleView`（任务调度） | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` / overlay:`detail` / overlay:`detail` |
-| `data-ingest` | `IngestView`（数据采集） | `workbench` | `density` | action:`toolbar` / main:`section` / main:`tabs(growMain)` / nested:`data-table` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`detail` |
-| `data-overview` | `OverviewView`（数据概览） | `workbench` | `density` | action:`toolbar` / main:`kpi-grid` / main:`kpi-grid` / main:`tabs(growMain)` / nested:`wide-table` / nested:`data-table` / nested:`stat-strip` / nested:`filter-bar` |
-| `backtest` | `BacktestView`（策略回测） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
-| `training` | `TrainingView`（盘感训练） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
-| `trade-discipline` | `TradeDisciplineView`（交易纪律） | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` / nested:`section` / nested:`section` / nested:`section` / nested:`config-panel` / nested:`data-table` / overlay:`detail`  / nested:`filter-bar` |
-| `stock-detail` | `StockDetailView`（个股详情） | `master-detail` | `density`、模块显隐 | action:`toolbar` / main:`master-detail` / nested:`chart` / nested:`section` / nested:`section` / nested:`section` / nested:`section` / nested:`section` |
-| `config-score` | `ConfigView`（评分规则） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
-| `config-trade` | `ConfigView`（买卖指标） | `workbench` | `density` | action:`toolbar` / main:`section` |
-| `config-tech` | `ConfigView`（技术指标） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`filter-bar` / nested:`data-table` / overlay:`form` |
-| `config-system` | `ConfigView`（系统设置） | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`tabs` / nested:`config-panel` / nested:`data-table` |
-| `user-manage` | `UserManageView`（用户管理） | `list` | `density` | action:`filter-bar` / main:`data-table` |
-| `role-manage` | `RoleManageView`（角色管理） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` |
-| `menu-manage` | `MenuResourceView`（菜单与功能） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`wide-table` |
-| `tenant-manage` | `TenantManageView`（租户管理） | `list` | `density` | action:`filter-bar` / main:`data-table` |
-| `layout-presets` | `LayoutPresetsView`（视觉预设） | `list` | `density`（统一应用） | action:`toolbar` / main:`data-table(growMain)` |
-| `layout-pages` | `LayoutPagesView`（页面布局） | `workbench` | `density`（统一应用） | action:`toolbar` / main:`tabs(growMain)` |
-| `layout-components` | `LayoutComponentsView`（系统组件） | `detail` | `density`（统一应用） | action:`toolbar` / main:`section` |
-| `audit-log` | `AuditLogView`（审计日志） | `list` | `density` | action:`toolbar` / main:`kpi-grid` / main:`filter-bar` / main:`wide-table` / overlay:`detail` |
-| `data-dictionary` | `DataDictionaryView`（数据字典） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`simple-list` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`dialog` |
-| `sectors` | `SectorsView`（板块行情） | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
-| `sectors-detail` | `SectorDetailView`（板块详情） | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`section` / nested:`chart` / nested:`data-table` |
+| `limit-ladder` | 连板天梯 `/limit-ladder` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`section` / nested:`chart` |
+| `board` | 每日榜单 `/board` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `screen` | 策略筛选 `/screen` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `stocks` | 个股查询 `/stocks` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`wide-table` / nested:`chart` |
+| `data-quality` | 数据质量 `/data/quality` | `list` | `density` | action:`filter-bar` / main:`data-table(growMain)` |
+| `backtest` | 回测 `/backtest` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
+| `training` | 盘感训练 `/training` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / nested:`chart` |
+| `trade-discipline` | 交易纪律 `/trade-discipline` | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` / nested:`section` / nested:`section` / nested:`section` / nested:`config-panel` / nested:`data-table` / overlay:`detail` / nested:`filter-bar` |
+| `config-score` | 评分规则 `/system/config/score` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`data-table` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `config-trade` | 买卖指标 `/system/config/trade` | `workbench` | `density` | action:`toolbar` / main:`section` |
+| `config-tech` | 技术指标 `/system/config/tech` | `workbench` | `density` | action:`toolbar` / main:`section` / nested:`filter-bar` / nested:`data-table` / overlay:`form` |
+| `config-system` | 系统设置 `/system/config/system` | `workbench` | `density` | action:`toolbar` / main:`section(growMain)` / nested:`config-panel` / nested:`data-table` / nested:`tabs` |
+| `user-manage` | 用户管理 `/system/users` | `list` | `density` | action:`filter-bar` / main:`data-table(growMain)` |
+| `role-manage` | 角色管理 `/system/roles` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` |
+| `tenant-manage` | 租户管理 `/system/tenants` | `list` | `density` | action:`filter-bar` / main:`data-table(growMain)` |
+| `menu-manage` | 菜单与功能 `/system/menus` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`wide-table` |
+| `audit-log` | 审计日志 `/system/audit` | `list` | `density` | action:`toolbar` / main:`kpi-grid` / main:`filter-bar` / main:`wide-table(growMain)` / overlay:`detail` |
+| `data-dictionary` | 数据字典 `/system/dicts` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`simple-list` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`dialog` |
+| `stock-detail` | 个股详情 `/stocks/:code` | `master-detail` | `density` / `slots.collectionNavigation.visible` / `slots.relatedBoards.visible` / `slots.indicatorSnapshot.visible` / `slots.tradeEvaluation.visible` | action:`toolbar` / main:`section` / nested:`section` / main:`master-detail` / nested:`chart` / nested:`section` / nested:`section` / nested:`section` |
+| `data-ingest` | 数据采集 `/data/ingest` | `workbench` | `density` | action:`toolbar` / main:`section` / main:`tabs(growMain)` / nested:`data-table` / nested:`data-table` / overlay:`form` / overlay:`form` / overlay:`detail` |
+| `data-overview` | 数据概览 `/data/overview` | `workbench` | `density` | action:`toolbar` / main:`kpi-grid` / main:`kpi-grid` / main:`tabs(growMain)` / nested:`wide-table` / nested:`data-table` / nested:`stat-strip` / nested:`filter-bar` |
+| `data-schedule` | 任务调度 `/data/schedule` | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` / overlay:`detail` / overlay:`detail` |
+| `layout-presets` | 视觉预设 `/system/layout/presets` | `list` | `density` | action:`toolbar` / main:`data-table(growMain)` |
+| `layout-pages` | 页面布局 `/system/layout/pages` | `workbench` | `density` | action:`toolbar` / main:`tabs(growMain)` |
+| `layout-components` | 系统组件 `/system/layout/components` | `detail` | `density` | action:`toolbar` / main:`section` |
+| `sectors` | 板块行情 `/sectors` | `master-detail` | `density` | action:`filter-bar` / main:`master-detail` / nested:`wide-table` / nested:`chart` |
+| `sectors-detail` | 板块详情 `/sectors/:code` | `master-detail` | `density` | action:`toolbar` / main:`master-detail` / nested:`section` / nested:`chart` / nested:`data-table` |
 <!-- page-registry:end -->
 
 除 `supportsPageSettings=false` 的视觉预设、页面布局、系统组件三个平台管理页外，registry 页面必须有 `settings-drawer` overlay slot。三个管理页只管理系统配置，不开放个人设置入口或个人组件配置；仅通过视觉环境接收基础密度同步，并按真实 pageKey 保存和读取该密度。组件字段、slot 结构、候选项和明确例外的事实源在 `COMPONENT_FIELD_DEFS`、slot `config` 和 `componentMeta`，不要在本表重复维护。
@@ -1286,4 +1154,3 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 - 本项目桌面工作台优先；响应式规则覆盖低高度和常见桌面宽度，移动端不是当前验收重点。
 - 当前没有独立品牌设计稿；视觉方向以本文件的金融科技研究终端规则和现有品牌组件为准。
 - 品牌字标、登录主视觉、图表 tooltip、代码值和极窄 badge 允许局部排版特例；新增业务页面不得复制这些特例作为普通排版。
-- 页面登记区块通过 `<!-- page-registry:start/end -->` marker 被 `pageRegistry.spec.ts` 和 `scaffold-page` 读取；marker 是机器契约，不要移除。

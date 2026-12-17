@@ -129,7 +129,9 @@ describe('页面空态入口', () => {
   it('DESIGN 不再指导业务页面直接复制底层 el-empty 示例', () => {
     const design = readFileSync(new URL('../../../../DESIGN.md', import.meta.url), 'utf8')
     expect(design).not.toMatch(/<el-empty\b/)
-    expect(design).toContain('入口按[四态反馈总则]')
+    const emptySection = design.split(/^### 空状态\s*$/m)[1]?.split(/^#{1,3} /m)[0]
+    expect(emptySection).toContain('](#四态反馈总则)')
+    expect(design).toMatch(/^### 四态反馈总则$/m)
   })
   it('页面只消费共享状态入口，底层空态由 AppStateBlock 持有', () => {
     expect(auditComponentEntries([{file: 'views/EmptyProbe.vue', source: '<template><el-empty class="app-empty" /></template>'}]))
