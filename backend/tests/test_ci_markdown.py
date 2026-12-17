@@ -25,7 +25,7 @@ def known_changes(monkeypatch):
 
 
 @pytest.mark.parametrize("paths", [
-    {"agent-works/architecture/continuous-integration.md"},
+    {"agent-works/testing/continuous-integration.md"},
     {"notes/explanation.md", "notes/new-guide.md"},
     {"removed-explanation.md"},
 ])
@@ -43,7 +43,7 @@ def test_explanation_only_keeps_real_light_checks_and_explicit_common_stays_full
 
 @pytest.mark.parametrize("path", [
     "AGENTS.md", "CLAUDE.md", "README.md", "DESIGN.md",
-    "agent-works/testing/guide.md", "agent-works/e2e-automation/guide.md",
+    "agent-works/testing/guide.md", "agent-works/testing/e2e-automation.md",
     "agent-works/configurable-layout-system/component-catalog.md",
     "agent-works/configurable-layout-system/page-template.md",
     "agent-works/configurable-layout-system/responsive-components.md",
@@ -101,16 +101,16 @@ def test_deleted_code_renamed_to_markdown_cannot_disappear_from_range(tmp_path, 
 def test_registered_requirement_takes_priority_over_markdown_extension(tmp_path, monkeypatch, known_changes, kind):
     data = ci.registry()
     if kind == "browser":
-        data["suites"]["e2e-ladder"]["impact_paths"].append("agent-works/architecture/continuous-integration.md")
+        data["suites"]["e2e-ladder"]["impact_paths"].append("agent-works/testing/continuous-integration.md")
     else:
         data["special_files"]["frontend/e2e/app-row-actions.spec.ts"] = {
             "suite": "manual-e2e", "review_status": "manual-design", "reason": "预览夹具",
-            "impact_paths": ["agent-works/architecture/continuous-integration.md"],
+            "impact_paths": ["agent-works/testing/continuous-integration.md"],
         }
     registry = tmp_path / "registry.json"
     registry.write_text(json.dumps(data))
     monkeypatch.setattr(ci, "REGISTRY", registry)
-    plan = known_changes({"agent-works/architecture/continuous-integration.md"})
+    plan = known_changes({"agent-works/testing/continuous-integration.md"})
     assert plan["profile"] == "standard"
     assert "frontend" in {item["suite"] for item in plan["include"]}
     assert bool(plan["pending_checks"]) is (kind == "manual")
@@ -124,7 +124,7 @@ def test_lightweight_formal_entry_uses_actual_exit_and_existing_evidence_gate(
 ):
     # 本例验证本地总计划落盘；远端矩阵保留总计划由 test_ci_results 的矩阵用例验证。
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    known_changes({"agent-works/architecture/continuous-integration.md"})
+    known_changes({"agent-works/testing/continuous-integration.md"})
     invoked = []
 
     def run(suite, *_args):
@@ -332,6 +332,28 @@ def test_archived_references_are_rejected_in_active_documents_and_source(tmp_pat
     assert [error.split()[0] for error in errors] == [
         "src/demo.vue:2", "current/index.md:1", "current/index.md:2", "src/view.ts:1", "src/view.ts:2",
         "backend/tests/fixtures/database/schema.sql:1", "docs/local.md:2",
+    ]
+
+
+def test_active_markdown_links_follow_moves_and_heading_changes(tmp_path):
+    from backend.devtools.document_references import violations
+
+    files = {
+        "docs/new.md": '## 使用 CLI\n## 使用 CLI\n<a id="manual"></a>\n',
+        "README.md": (
+            "# 首页\n[当前](#首页) [正文](docs/new.md#使用-cli) [同名](/docs/new.md#使用-cli-1)\n"
+            "[显式](docs/new.md#manual) [外部](https://example.org/gone.md)\n"
+            "`[示例](gone.md)`\n~~~md\n[示例](gone.md)\n## 示例\n~~~\n"
+            "[已迁移](docs/old.md)\n[已改名](docs/new.md#old)\n[错误标题](#示例)\n"
+        ),
+    }
+    (tmp_path / "docs").mkdir()
+    for name, source in files.items():
+        (tmp_path / name).write_text(source, encoding="utf8")
+    assert violations(tmp_path, list(files)) == [
+        "README.md:9 文档链接失效 docs/old.md",
+        "README.md:10 文档锚点失效 docs/new.md#old",
+        "README.md:11 文档锚点失效 #示例",
     ]
 
 

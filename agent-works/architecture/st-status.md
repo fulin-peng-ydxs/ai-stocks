@@ -2,8 +2,6 @@
 
 ST 点时事实用于判定历史股票池、涨跌停和业务结果能否发布。
 
-参考：[个股采集](stock-collection.md) · [设计规范](../../DESIGN.md)。
-
 ## 事实来源与消费边界
 
 - Baostock `query_history_k_data_plus` 的逐股逐日 `isST` 是本系统唯一结构化 ST 事实源；它是统一的可执行口径，不等同于交易所法律文件。
@@ -132,7 +130,7 @@ flowchart LR
 
 ## 刷新范围与发布风险
 
-[个股采集方案](stock-collection.md#统一采集方案)通过 `POST /api/data/tasks` 进入[任务运行态](task-runtime.md)。日常同步只补新增行情日期的 ST，历史补全或区间重采默认复用已有准确事实。源端纠错须用 `st_status_refresh`，可限定股票和日期。质量恢复通过 `fix` 按问题 ID 定向刷新后复检。调度与手动刷新遵守同一发布门。
+[个股采集方案](stock-collection.md#统一采集方案)通过 `POST /api/data/tasks` 进入[任务运行态](../platform/task-runtime.md)。日常同步只补新增行情日期的 ST，历史补全或区间重采默认复用已有准确事实。源端纠错须用 `st_status_refresh`，可限定股票和日期。质量恢复通过 `fix` 按问题 ID 定向刷新后复检。调度与手动刷新遵守同一发布门。
 
 ### 运维选择
 
@@ -261,7 +259,7 @@ ST 采集自身不调用 `ScoreSnapshotRepo.mark_stale_dates()`，也不调用 `
 | 股票池/筛选/榜单 | 下游业务依赖 | 目标日期准确 ST 与 D 日版本 | 缺失/未发布时拒绝形成候选或有效缓存 | 禁止名称推断和读取投影替代事实 | `screening-and-board.md` |
 | 回测/训练 | 下游业务依赖 | 点时 ST、限幅规则、事实版本 | 缺失时拒绝候选或撮合；旧回测不自动改写 | 运行签名和撮合继续记录当前口径 | `backtest.md`、`market-sense-training.md` |
 | 连板天梯 | 下游业务依赖 | 截至 T 日版本、逐日 ST、原始价和覆盖门 | 未发布/缺失时不发布新快照 | 保留最后成功快照但不得声明为当前有效 | `limit-ladder.md` |
-| 结果维护调度 | 可选下游运维 | 用户指定失效范围 | 不配置不影响 ST 读取自检；其它输入变化可能仍需维护 | 不把 `changed_date_values` 隐式转换成下游任务参数 | [任务运行态](task-runtime.md) |
+| 结果维护调度 | 可选下游运维 | 用户指定失效范围 | 不配置不影响 ST 读取自检；其它输入变化可能仍需维护 | 不把 `changed_date_values` 隐式转换成下游任务参数 | [任务运行态](../platform/task-runtime.md) |
 
 改变 ST 源字段、质量枚举、日期修订算法或发布门语义，会同时影响股票池、榜单、回测、训练和天梯，必须做跨模块回归。只调整任务说明文案不改变上述运行契约。
 

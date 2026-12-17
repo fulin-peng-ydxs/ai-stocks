@@ -381,6 +381,10 @@ def test_remaining_business_e2e_are_integrated_without_manual_waiver(fixed_sourc
             assert data["suites"][entry["suite"]]["kind"] == "e2e"
     for path, suite in [
         ("frontend/src/views/StockDetailView.vue", "e2e-stocks"),
+        ("backend/common/market_sort.py", "e2e-stocks"),
+        ("backend/common/market_sort.py", "e2e-sectors"),
+        ("backend/api/stock_groups.py", "e2e-stocks"),
+        ("backend/groups/stock_group.py", "e2e-stocks"),
         ("frontend/src/views/LimitLadderView.vue", "e2e-ladder"),
         ("frontend/e2e/trade-discipline-history.spec.ts", "e2e-trade-ui"),
         ("frontend/e2e/trade-discipline-quick-card.spec.ts", "e2e-trade-ui"),

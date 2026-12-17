@@ -1,8 +1,6 @@
 # 盘感训练
 
-盘感训练通过随机股票盲测、逐日揭示与人工交易，形成回合结算和跨局成长记录。本文说明回合状态、撮合、复权基准及资产读写；训练与策略回测使用各自的成交时点。
-
-参考：[回测](backtest.md) · [ST 与市场规则](st-status.md) · [权限与租户](system-rbac-tenant.md) · [设计规范](../../DESIGN.md)。
+盘感训练通过随机股票盲测、逐日揭示与人工交易，形成回合结算和跨局成长记录。本文说明回合状态、撮合、复权基准及资产读写；训练与[策略回测](backtest.md)使用各自的成交时点。
 
 ## 核心技术
 
@@ -31,7 +29,7 @@ score = 超额收益得分×0.40 + 绝对收益得分×0.25 + 回撤控制得分
 
 **随机抽样校验**（`create_session`）：最大重试 80 次（`MAX_PICK_RETRY`），每次随机起点 → `MarketRepository.get_universe_asof` 取当日候选池 → 校验：起点前 ≥60 历史交易日（`MIN_HISTORY`）、起点后有 ≥window_days 连续交易日数据、窗口内不退市；multi 模式用 `used_codes` 集合去重。
 
-训练默认硬性股票池来自 `get_effective_settings().universe`，前端只显式暴露“排除 ST”和“板块”两个筛选项。ST 过滤和训练撮合的涨跌停比例均读取 `stock_st_status_daily` 准确点时事实；缺失、非权威或刷新未发布时失败关闭：
+训练默认硬性股票池来自 `get_effective_settings().universe`，前端只显式暴露“排除 ST”和“板块”两个筛选项。ST 过滤和训练撮合的涨跌停比例均读取 [ST 点时事实](st-status.md)的 `stock_st_status_daily` 准确记录；缺失、非权威或刷新未发布时失败关闭：
 
 | 规则 | 默认值 / 口径 |
 |------|---------------|
@@ -81,6 +79,7 @@ _settle_session()
 ```
 
 训练命令由[训练路由](../../backend/api/training.py)接入。未成交的卖出意图可撤销。窗口按个股实际交易日推进，自然跳过停牌日。结算时先清除待处理意图，若缺行情或开盘封跌停，则返回未成交原因，现金与持仓不变，订单不会自动重挂。
+
 **涉及表**（当前事实源为 `backend/storage/pg_ddl.py` 的 `DDL_TRAINING_SESSION`、`DDL_TRAINING_ROUND`、`DDL_TRAINING_TRADE`；`backend/storage/ddl.py` 仅保留迁移用旧 DuckDB 定义）：
 - `training_session`：一局训练，含配置快照（mode/n_rounds/window_days/initial_capital/filters/fee_enabled）、运行状态（status/cur_round）、汇总指标（total_return/score/grade/win_rate/max_drawdown/n_trades）、复盘笔记（review_note）。
 - `training_round`：一个回合，含真实股票信息（code/start_date/end_date，running 态对前端不可见）、`base_factor`（复权基准）、`price_limit_pct`（涨跌停板块倍率）、实时账户状态（cash/pos_shares/pos_cost/pos_avg_price/realized_pnl）、pending JSON（T+1 意图）、游标（cursor_date/cursor_idx）。

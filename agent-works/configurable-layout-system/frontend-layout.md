@@ -2,8 +2,6 @@
 
 本文面向开发者，维护前端布局与外观配置从加载、过滤、合并、组件消费到持久化、恢复和失败处理的实现机制，覆盖 `frontend/src/layout/`、配置 composable、设置抽屉及对应后端 API。依据为当前源码。
 
-参考：[设计契约](../../DESIGN.md) · [环境配置](environment-configuration.md#3-生效配置与数据库覆盖层) · [系统架构](system-architecture.md) · [页面接入](../configurable-layout-system/page-template.md) · [验证与总维护清单](../testing/guide.md) · [显示比例策略](../configurable-layout-system/display-scale-policy.md)。
-
 ## 配置通道与调用关系
 
 视觉预设的编辑、启停、删除和导入会刷新预设列表并使已生成的导出内容失效。部分导入成功后也要刷新。加载失败或正在写入时禁止下载旧配置。
@@ -23,7 +21,7 @@
 
 页面布局与普通组件字段使用 `default < page < user`。视觉预设只处理外观 token，不作为页面布局的第四层；`LayoutConfigRepo.get_page_config()` 返回的 `presetKey` 为兼容字段，值为 `None`，写接口拒绝绑定页面预设。组件中声明 `userPersistence='global-preference'` 的字段走专用全局偏好，不进入页面用户层。
 
-布局字段改名或拆分时，可向 `useRemoteLayoutConfig` 传入页面专属的 `migrateValues`。远端页面层、用户层和本地回退值分别在校验前转换，沿用原有覆盖顺序。数据概览的两组指标迁移见[数据管理](data-management.md#统计内容与操作映射)。
+布局字段改名或拆分时，可向 `useRemoteLayoutConfig` 传入页面专属的 `migrateValues`。远端页面层、用户层和本地回退值分别在校验前转换，沿用原有覆盖顺序。数据概览的两组指标迁移见[数据管理](../architecture/data-management.md#统计内容与操作映射)。
 
 核心源码分别位于 [布局接线](../../frontend/src/composables/useRemoteLayoutConfig.ts)、[布局核心](../../frontend/src/layout/useLayoutConfig.ts)、[组件字段解析](../../frontend/src/layout/componentConfig.ts)、[页面偏好](../../frontend/src/composables/usePageSettings.ts) 和 [视觉预设](../../frontend/src/layout/useLayoutPreset.ts)。表与归属键以环境配置正文为准。
 
@@ -35,7 +33,7 @@
 
 挂载后只请求一次 `GET /api/layout/effective/{pageKey}`。后端 [LayoutConfigRepo.effective_config](../../backend/storage/layout_config.py) 分别读取页面和当前用户配置，过滤 page/user 覆盖，返回各层、来源摘要及组件字段策略；它没有前端完整的代码默认布局，因此返回值不能替代前端最终布局。
 
-布局接口和登录页公开预设读取不触发市场库初始化或升级。`LayoutConfigRepo` 保留布局自身 PG 表的幂等建立和内置预设校准，构造不执行 DuckDB 全库迁移，避免并发读取时交错删除/重建行情索引。完整新装与旧库升级统一由 [数据库初始化流程](database-lifecycle.md) 完成，布局的局部初始化不替代整库验收。
+布局接口和登录页公开预设读取不触发市场库初始化或升级。`LayoutConfigRepo` 保留布局自身 PG 表的幂等建立和内置预设校准，构造不执行 DuckDB 全库迁移，避免并发读取时交错删除/重建行情索引。完整新装与旧库升级统一由 [数据库初始化流程](../platform/database-lifecycle.md) 完成，布局的局部初始化不替代整库验收。
 
 前端按以下顺序应用响应：
 
@@ -147,6 +145,8 @@ K 线范围偏好走另一条链路：[useKlinePrefs](../../frontend/src/composa
 
 ## 视觉预设、明暗模式与比例装配
 
+自动缩放参数的适用范围与坐标换算见[界面比例策略](display-scale-policy.md)。
+
 [main.ts](../../frontend/src/main.ts) 初始化明暗、比例和预设；`initLayoutPreset()` 读取本地选择和最近外观目录，先应用可用的内置/缓存 token。登录页从公开认证配置取得经过筛选的 `appearance_presets`，经 `setRuntimePresetSources()` 更新目录；登录后 [App.vue::bootstrapAuthenticatedShell](../../frontend/src/App.vue) 依次确保身份、迁移旧偏好，再加载预设目录与公开配置。
 
 `useLayoutPreset` 的处理顺序为：过滤禁用/重复预设并保留内置回退 → 根据可用目录解析当前 key → 在内置明暗 token 上叠加允许覆盖的颜色、阴影和圆角 → 写根节点及 Element Plus CSS 变量 → 递增 `themeRevision`。失效选择回到内置默认；非法覆盖不会直接写成无效颜色。基础表面与密度不由视觉预设任意覆盖。
@@ -171,7 +171,9 @@ K 线范围偏好走另一条链路：[useKlinePrefs](../../frontend/src/composa
 
 ## 权限、兼容与变更影响
 
-权限由 [backend/api/layout.py](../../backend/api/layout.py) 和 [user_preferences.py](../../backend/api/user_preferences.py) 实施：effective/预设读取使用 `layout:view`；个人布局写入及密度同步使用 `layout:user-config`；页面默认、视觉预设与字段策略管理分别要求系统级 `layout:page-manage`、`layout:preset-manage`、`layout:field-policy`。reset 接口在函数内按 scope 守卫，page 要求 system，user 要求个人布局权限。用户偏好 API 使用 `user-preference:manage`。用户身份不从 payload 的 `userId` 取得，前端隐藏控件不能代替后端守卫；完整租户与授权模型见[权限架构](system-rbac-tenant.md)。
+接入页面按[实施流程](page-template.md#1-实施流程)核对注册与消费。变更共享机制按[验证清单](../testing/guide.md#总维护清单)覆盖保存、回读和失败恢复。
+
+权限由 [backend/api/layout.py](../../backend/api/layout.py) 和 [user_preferences.py](../../backend/api/user_preferences.py) 实施：effective/预设读取使用 `layout:view`；个人布局写入及密度同步使用 `layout:user-config`；页面默认、视觉预设与字段策略管理分别要求系统级 `layout:page-manage`、`layout:preset-manage`、`layout:field-policy`。reset 接口在函数内按 scope 守卫，page 要求 system，user 要求个人布局权限。用户偏好 API 使用 `user-preference:manage`。用户身份不从 payload 的 `userId` 取得，前端隐藏控件不能代替后端守卫；完整租户与授权模型见[权限架构](../platform/system-rbac-tenant.md)。
 
 旧偏好通过 [usePreferenceMigration](../../frontend/src/composables/usePreferenceMigration.ts) 校验、分批写入 PG，完成后写 marker；失败保留迁移源供后续登录重试。旧组件字段迁移还可能由专用迁移器接管，不能先清源再写目标。
 

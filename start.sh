@@ -123,7 +123,7 @@ start() {
   local pid
   pid="$(running_pid)"
   if [[ -n "$pid" ]]; then
-    echo "⚠️  后端已在运行 (PID $pid)，如需重启请先 ./start.sh stop 或用 ./start.sh restart"
+    echo "⚠️  后端已在运行 (PID $pid)，本次未切换模式。请核对原运行档案，安全停服后按原模式启动；./start.sh restart 固定启动开发模式"
     exit 0
   fi
 

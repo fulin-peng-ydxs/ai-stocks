@@ -2,13 +2,13 @@
 
 Playwright 用于少量、稳定、浏览器独有的关键用户路径回归。
 
-参考：[通用验证与总维护清单](../testing/guide.md) · [项目与服务命令](../../AGENTS.md) · [UI 测试锚点](../../DESIGN.md#75-自动化测试锚点) · [环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式) · [测试账号](../testing/test-users.md)。
-
 `frontend/playwright.config.ts` 指定测试目录 `frontend/e2e/`、默认端口 `5181` 和 trace/screenshot/video 策略。登录、数据预置、偏好读写和控制台收集复用 `frontend/e2e/helpers/`；修改流程时核对配置、helper 与相关入口的一致性。
 
 精确 CSS 几何断言统一使用 `helpers/auth.ts::installDisplayScaleBaseline()` 固定 100% 显示比例；登录后的认证快照已调用它，登录前测试须显式调用。自动比例策略仍由对应单测和显示比例专项验证，不能靠放宽像素断言掩盖测试基线差异。
 
 ## Playwright 准入条件
+
+先按[验证选择](guide.md#验证选择与完成条件)判断是否需要真实浏览器。脚本定位遵守[自动化测试锚点](../../DESIGN.md#75-自动化测试锚点)。
 
 新增 E2E 必须同时满足以下条件；任一不满足时，使用领域/服务/API 测试、Vitest、构建或交互式浏览器复核：
 
@@ -26,7 +26,7 @@ Playwright 用于少量、稳定、浏览器独有的关键用户路径回归。
 
 - 禁止用 E2E 验证计算公式、停牌/缺失判定、数据覆盖率、任务去重、重试次数、并发互斥、事务发布和后端异常映射；这些属于领域、服务、API 和真实数据链路。
 - 禁止为纯样式、文案、字段对齐、参数顺序、局部排序函数、单组件显隐或一次性缺陷复现新增长期 E2E；分别使用视觉复核、Vitest 或更低层测试。
-- 采集、计算、落表和恢复的终态按[真实数据链路](../testing/guide.md#批处理与真实数据链路)验收。
+- 采集、计算、落表和恢复的终态按[真实数据链路](guide.md#批处理与真实数据链路)验收。
 - 禁止一个用例堆叠多个无关功能、重复验证低层已经覆盖的分支，或仅为提高覆盖数量增加断言。
 - 本地页面交付不默认跑模块整组、全量、多视口或完整设计 E2E；发布门禁、共享基础设施变更、全局设计改造或用户明确要求时才扩大。远端固定专项的自动选择遵循 CI 专题。
 
@@ -34,9 +34,9 @@ Playwright 用于少量、稳定、浏览器独有的关键用户路径回归。
 
 ### CI 专项入口
 
-隔离、固定文件/项目、自动选组、回执与严格报告判据统一见 [CI 编排与持续维护](../architecture/continuous-integration.md#机制隔离浏览器专项与既有-runner-复用)。从仓库根目录执行 `scripts/run-ci.sh assess` 查看影响，`scripts/run-ci.sh run <登记的e2e套件>` 实际执行；完整变更验收使用 `run change`，GitHub 手动填写同名 suite。
+隔离、固定文件/项目、自动选组、回执与严格报告判据统一见 [CI 编排与持续维护](continuous-integration.md#机制隔离浏览器专项与既有-runner-复用)。从仓库根目录执行 `scripts/run-ci.sh assess` 查看影响，`scripts/run-ci.sh run <登记的e2e套件>` 实际执行；完整变更验收使用 `run change`，GitHub 手动填写同名 suite。
 
-CI 复用下方原生 runner 并管理可销毁存储；直接使用本地 runner 时仍须满足本指南的环境、物理写入、PG 指纹与恢复前提。新增或迁移脚本按 [CI 接入流程](../architecture/continuous-integration.md#接入扩展与变更影响)在同一变更中完成专项登记、触发验证与实际运行。既有文件追加用例时也要核对项目和标题筛选，确保新用例出现在计划和实际报告中。依赖特殊硬件、外部环境或主观判断且无法稳定自动化的场景，记录原因、复核步骤和验收证据，按人工复核管理。本地聚焦验证与远端固定套件分别记录实际范围。
+CI 复用下方原生 runner 并管理可销毁存储；直接使用本地 runner 时仍须满足本指南的环境、物理写入、PG 指纹与恢复前提。新增或迁移脚本按 [CI 接入流程](continuous-integration.md#接入扩展与变更影响)在同一变更中完成专项登记、触发验证与实际运行。既有文件追加用例时也要核对项目和标题筛选，确保新用例出现在计划和实际报告中。依赖特殊硬件、外部环境或主观判断且无法稳定自动化的场景，记录原因、复核步骤和验收证据，按人工复核管理。本地聚焦验证与远端固定套件分别记录实际范围。
 
 ### 按范围选入口
 
@@ -68,7 +68,7 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 | 板块 `./start.sh e2e-board-data seed\|cleanup` | `E2E9*` 板块、`9999*.SZ` 股票、2099 年行情及其截面日的准确 ST 固定事实 | 后端停服时独占 DuckDB，复用 `scripts/run-sector-e2e.sh`；ST 按专属代码及固定截面日清理 |
 | 关联板块 `./start.sh e2e-stock-board-correlation seed\|cleanup --expected-pg-fingerprint <指纹>` | PG `default/debug_system` 下 `e2e_sbc_*` 方案/快照/任务；DuckDB `9977*.SZ`、`E2ECORR_*`、`E2E相关-*`、2097 年行情/冠军及行情日 ST 固定事实 | PG 目标与在线后端指纹一致，后端停服时 seed/cleanup；runner 校准账号、检查两库零残留 |
 | 交易纪律 `./start.sh e2e-trade-discipline seed\|cleanup --expected-pg-fingerprint <指纹>` | PG `debug_tenant` 下四类固定账号的专属规则、账户及日结；规则使用 `e2e_td_` / `E2E纪律-` / `E2E类型-`，默认账户使用下述归属标记；DuckDB `9988*.SZ`、2098 年交易日及行情日 ST 固定事实 | 后端指纹、直连 PG 和调用方环境一致；停服执行，复用 `scripts/run-trade-discipline-e2e.sh` |
-| 公开回测 `./start.sh e2e-backtest-run seed\|cleanup --expected-pg-fingerprint <指纹>` | 固定调试账号归属的 `e2e_bt_` 公开回测、opaque run_ref 及对应复用审计 | 后端须 `AI_STOCKS_DUCKDB_READ_ONLY=1`，与夹具共同只读行情。结果写 PG，清理也仅操作 PG。完整验收单独编排，[CI 空库行情准备](../architecture/continuous-integration.md)先于回测执行 |
+| 公开回测 `./start.sh e2e-backtest-run seed\|cleanup --expected-pg-fingerprint <指纹>` | 固定调试账号归属的 `e2e_bt_` 公开回测、opaque run_ref 及对应复用审计 | 后端须 `AI_STOCKS_DUCKDB_READ_ONLY=1`，与夹具共同只读行情。结果写 PG，清理也仅操作 PG。完整验收单独编排，[CI 空库行情准备](continuous-integration.md)先于回测执行 |
 
 以上表格说明物理边界，不是日常手动 seed 的替代流程。PG 写夹具和临时用户须在 DDL/账号写入前比对后端实时 PG 指纹；不得使用空值、未知环境、生产/共享目标或未确认归属进行清理。自动校准账号须传 `--expected-pg-fingerprint`，与被测后端实时指纹做常量时间比对。
 
@@ -76,8 +76,8 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 
 上述三组固定行情明确声明为非 ST，统一复用 `backend/devtools/e2e_market_data.py` 写入准确逐日事实；清理同时限定夹具来源、专属代码和固定日期。新增夹具按真实消费日期准备所需事实，不能只填 `daily_bar.is_st`，也不能在业务守卫中为 E2E 放行。
 
-- Playwright 使用专用前端 `5181`，不复用日常 `5173`。隔离 CI 的端口分配和内置浏览器临时复核见[前端验收端口](../testing/guide.md#前端验收端口)。后端由 `./start.sh` 管理。板块、关联板块和交易纪律 runner，以及完整设计总入口，在后端原本运行时先校验空闲并保存可信运行档案；档案缺失或 PID 不匹配时须在停服前拒绝执行。
-- 成功、失败或中断后精确清理本组夹具；原本运行则通过 `restore-runtime` 恢复原模式、变量文件、安全开关及 PG 目标，原本停止则保持停止。清理或恢复失败必须返回失败，不得固定重启为普通 dev；板块 runner 停服或恢复失败时保留原运行档案并报告路径，供后续恢复。
+- Playwright 使用专用前端 `5181`，不复用日常 `5173`。隔离 CI 的端口分配和内置浏览器临时复核见[前端验收端口](guide.md#前端验收端口)。后端由 `./start.sh` 管理。板块、关联板块和交易纪律 runner，以及完整设计总入口，在后端原本运行时先校验空闲并保存可信运行档案；档案缺失或 PID 不匹配时须在停服前拒绝执行。
+- 成功、失败或中断后精确清理本组夹具；原本运行则通过 `restore-runtime` 恢复原模式、变量文件、安全开关及 PG 目标，原本停止则保持停止。清理或恢复失败必须返回失败，不得固定重启为普通 dev；上述入口统一通过[后端生命周期脚本](../../scripts/e2e-backend-lifecycle.sh)处理。状态异常时拒绝接管，测试后端停服失败时不清理夹具或启动其他实例。停服或恢复失败时保留已保存的原运行档案并报告路径，供后续恢复。
 - 多视口密集登录使用 `AI_STOCKS_E2E_LOGIN_BYPASS=1`，仅在本地环境及物理写开关同时成立时放开 login 的 IP 限流；专用 runner 自动管理。回归后恢复原安全开关，禁止遗留豁免。共享固定账号、板块自选和偏好时使用 `--workers=1`。
 - `frontend/playwright-report/` 为 Git 忽略的本地产物，截图经 `testInfo.attach()` 进入报告；对外归档由 CI 或发布流程保存整个目录，不提交哈希附件。
 - 控制台统一由 `frontend/e2e/helpers/console.ts::collectConsoleIssues()` 收集并阻断 error 与 warning；预期 HTTP 失败使用 `allowedHttpStatuses` 精确声明，不复制监听器或私自放宽口径。
@@ -90,10 +90,12 @@ AI_STOCKS_ENV=dev AI_STOCKS_E2E_WRITE=1 npm run test:design
 
 ## 调试账号
 
-- 页面权限验收使用 `debug_*` 账号，按[测试用户清单](../testing/test-users.md)选择最小权限；交易纪律使用 `debug_normal`、`debug_trade_discipline_view`、`debug_trade_discipline_submit`、`debug_board_only`、`debug_tenant_admin` 和 `debug_system` 覆盖全功能、只读、独立提交、无权与默认管理员边界。
+准备账号前按[项目命令](../../AGENTS.md#环境识别)核对[后端身份及环境标记](../platform/environment-configuration.md#环境身份与运行模式)。
+
+- 页面权限验收使用 `debug_*` 账号，按[测试用户清单](test-users.md)选择最小权限；交易纪律使用 `debug_normal`、`debug_trade_discipline_view`、`debug_trade_discipline_submit`、`debug_board_only`、`debug_tenant_admin` 和 `debug_system` 覆盖全功能、只读、独立提交、无权与默认管理员边界。
 - E2E 登录 helper 默认使用 `debug_normal`，密码读取顺序：Playwright 进程继承的 `AI_STOCKS_TEST_USER_PASSWORD`、本地 dev-users 默认值；`.env.local` 由统一启动脚本在 Playwright 进程创建前加载。
 
-本地入口按下表准备固定账号。需要预先准备时，先按[账号维护命令](../testing/test-users.md#维护命令)检查账号和权限。自动校准须遵守[实时 PG 指纹要求](#夹具与服务保护)。
+本地入口按下表准备固定账号。需要预先准备时，先按[账号维护命令](test-users.md#维护命令)检查账号和权限。自动校准须遵守[实时 PG 指纹要求](#夹具与服务保护)。
 
 | 本地入口 | 固定账号准备方式 |
 | --- | --- |

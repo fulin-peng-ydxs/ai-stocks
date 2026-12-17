@@ -2,13 +2,11 @@
 
 本清单列出本地开发/测试库的固定调试租户、账号、角色、权限场景及校准命令；账号配置由 `backend/devtools/rbac_test_users.py` 维护。
 
-参考：[环境与密码配置](../architecture/environment-configuration.md) · [权限与租户](../architecture/system-rbac-tenant.md) · [E2E 指南](../e2e-automation/guide.md)。
-
 ## AI 使用指引
 
-- 先按[环境身份与运行模式](../architecture/environment-configuration.md#环境身份与运行模式)确认运行档案及实际数据库归属，再执行 `./start.sh dev-users --list`。账号缺失、角色漂移或权限异常时按下方维护命令校准。
-- 按测试场景选择最小权限账号：系统页用 system，租户管理用 tenant_admin，普通业务链路用 normal，权限边界用 board_only、stocks_only、stocks_group、backtest_view、trade_discipline_view、trade_discipline_submit。
-- `admin` 是 README 中的本地开发系统管理员账号，归属 `default` 租户；密码来源和覆盖边界见 [environment-configuration.md](../architecture/environment-configuration.md)。它不属于本清单的 `debug_*` 调试账号，不用于替代最小权限或无权限场景。
+- 先按[环境身份与运行模式](../platform/environment-configuration.md#环境身份与运行模式)确认运行档案及实际数据库归属，再执行 `./start.sh dev-users --list`。账号缺失、角色漂移或权限异常时按下方维护命令校准。
+- 按[菜单与权限](../platform/system-rbac-tenant.md#新页面接入菜单和权限)选择能覆盖场景的最小权限账号：系统页用 system，租户管理用 tenant_admin，普通业务链路用 normal，权限边界用 board_only、stocks_only、stocks_group、backtest_view、trade_discipline_view、trade_discipline_submit。
+- `admin` 是 README 中的本地开发系统管理员账号，归属 `default` 租户；密码来源和覆盖边界见 [environment-configuration.md](../platform/environment-configuration.md)。它不属于本清单的 `debug_*` 调试账号，不用于替代最小权限或无权限场景。
 - 不把固定调试账号作为 pytest 依赖；自动化后端用例继续在用例内创建临时用户。
 - 不在生产、共享公网或不确定环境创建或使用这些账号，不把测试密码写入需求、计划、提交信息或测试结论。
 
@@ -16,8 +14,8 @@
 
 | 账号体系 | 代表账号 | 密码规则入口 | 用途 |
 | --- | --- | --- | --- |
-| 平台系统管理员 | `admin` | [environment-configuration.md](../architecture/environment-configuration.md) | 初始化、系统级运维、最高权限验收 |
-| RBAC 调试用户 | `debug_*` | [environment-configuration.md](../architecture/environment-configuration.md) | 页面和接口权限验收 |
+| 平台系统管理员 | `admin` | [environment-configuration.md](../platform/environment-configuration.md) | 初始化、系统级运维、最高权限验收 |
+| RBAC 调试用户 | `debug_*` | [environment-configuration.md](../platform/environment-configuration.md) | 页面和接口权限验收 |
 
 ## 维护命令
 
@@ -29,9 +27,9 @@ AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password
 AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password --expected-pg-fingerprint <64位十六进制>
 ```
 
-密码来源、默认回落见[环境配置](../architecture/environment-configuration.md)。程序拒绝空值、未知及生产环境标记。人工校准未传指纹时不会自动比对数据库，必须先确认目标。
+密码来源、默认回落见[环境配置](../platform/environment-configuration.md)。程序拒绝空值、未知及生产环境标记。人工校准未传指纹时不会自动比对数据库，必须先确认目标。
 
-传入 `--expected-pg-fingerprint` 后，格式或目标不匹配会在 `init_pg_db()` 和账号写入前拒绝执行。[E2E 自动校准](../e2e-automation/guide.md#调试账号)必须先取得被测后端实时指纹并传入。
+传入 `--expected-pg-fingerprint` 后，格式或目标不匹配会在 `init_pg_db()` 和账号写入前拒绝执行。[E2E 自动校准](e2e-automation.md#调试账号)必须先取得被测后端实时指纹并传入。
 
 ## 固定租户
 
@@ -58,7 +56,7 @@ AI_STOCKS_ENV=dev ./start.sh dev-users --keep-password --expected-pg-fingerprint
 ## 维护规则
 
 - 账号和自定义角色均为固定 ID，脚本幂等校准；手工改乱后重新执行命令即可恢复。
-- 调试账号缺角色或权限漂移时，由 `dev-users` 显式校准后用 `--list` 复查；不能依赖重启补角色。既有 RBAC 库中的无角色用户保持失败关闭，初始化与旧关系迁移规则见 [数据库专题](../architecture/database-lifecycle.md#机制初始化数据范围与覆盖策略)。
+- 调试账号缺角色或权限漂移时，由 `dev-users` 显式校准后用 `--list` 复查；不能依赖重启补角色。既有 RBAC 库中的无角色用户保持失败关闭，初始化与旧关系迁移规则见 [数据库专题](../platform/database-lifecycle.md#机制初始化数据范围与覆盖策略)。
 - 自定义角色同时维护 `sys_role_menu` 和 `sys_role_resource`，保证菜单可进入、接口有权限。
 - `layout:view`、`trade-calendar:view`、`indicator:registry` 不写入角色授权表，由 `perm_resolver` 对有角色的非 system 用户运行时注入。
 - pytest 仍使用临时用户，不依赖这批固定调试账号。

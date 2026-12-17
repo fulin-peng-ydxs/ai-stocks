@@ -4,7 +4,7 @@
 - POST /api/config/reload  改完 config/settings.yaml 后清缓存重载。
 
 Web 系统设置写 PostgreSQL app_config 覆盖层，入口在 /api/data/settings；环境变量、
-变量文件和配置覆盖层完整口径见 agent-works/architecture/environment-configuration.md。
+变量文件和配置覆盖层完整口径见 agent-works/platform/environment-configuration.md。
 """
 
 from __future__ import annotations

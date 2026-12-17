@@ -644,7 +644,7 @@
 - 依赖原因：无 PG/双库则用户体系与隔离无处落地；R3 不可逆，须先稳。
 - 里程碑：迁移后回测/筛选结果与迁移前一致；三类存储启动自检通过。
 - **开发文档**：[stage1-foundation/plan.md](stage1-foundation/plan.md)（T1–T4 + §8 实际落地校准）。
-- **产物/留痕**：迁移说明 [stage1-foundation/migrate-assets-to-pg.md](stage1-foundation/migrate-assets-to-pg.md)、反代/TLS 模板 [deploy-reverse-proxy.md](../../architecture/deploy-reverse-proxy.md)；代码见 `backend/storage/{pg_client,redis_client,pg_ddl,asset_repository}.py`、`backend/services/migrate_rbac.py`、CLI `migrate-rbac`。
+- **产物/留痕**：迁移说明 [stage1-foundation/migrate-assets-to-pg.md](stage1-foundation/migrate-assets-to-pg.md)、反代/TLS 模板 [deploy-reverse-proxy.md](../../platform/deploy-reverse-proxy.md)；代码见 `backend/storage/{pg_client,redis_client,pg_ddl,asset_repository}.py`、`backend/services/migrate_rbac.py`、CLI `migrate-rbac`。
 - **落地结论**：11 域资产全迁 PG（复合主键 `(tenant_id,owner_user_id,业务键)`）；行情留 DuckDB；`app_config` 迁 PG 平台层；经三轮代码评审整改（写侧 PK → 读侧 JOIN 归属 → 训练逐语句归属），全量 215 passed，`migrate-rbac --recreate --apply` 字段/行数/归属/外键全绿。隔离铁律已沉淀进 [CLAUDE.md](../../../CLAUDE.md)「资产归属与隔离」。
 
 **阶段二：认证与鉴权内核** — ✅ **完成**（T1–T10 全落地，分支 `feat/multi-tenant-rbac-stage2`）

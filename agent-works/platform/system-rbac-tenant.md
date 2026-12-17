@@ -2,8 +2,6 @@
 
 认证、菜单与功能点、角色授权、租户状态和用户资产归属统一由后端校验。本文说明登录会话、授权与隔离机制，以及新页面和功能的权限接入。
 
-参考：[环境配置](environment-configuration.md) · [测试用户](../testing/test-users.md) · [设计规范](../../DESIGN.md) · [项目命令与服务保护](../../AGENTS.md)。
-
 ## 核心技术
 
 ### 1. 鉴权入口与请求上下文
@@ -169,15 +167,15 @@ flowchart LR
 
 #### 用户
 
-重置密码用用户列表返回的 `min_password_len` 校验长度，并检查字母、数字和两次输入一致性。服务端以 `check_strength` 为准。编辑和独立启停入口共用状态限制，确认启停、解锁或删除后须复核对象、权限与状态。
+用户和角色验收按[测试账号](../testing/test-users.md)区分系统管理员、租户管理员和普通用户。重置密码用用户列表返回的 `min_password_len` 校验长度，并检查字母、数字和两次输入一致性。服务端以 `check_strength` 为准。编辑和独立启停入口共用状态限制，确认启停、解锁或删除后须复核对象、权限与状态。
 | 操作 | 入口与守卫 | 服务层规则 | 联动 |
 |------|------------|------------|------|
 | 查询 | `GET /api/users`，`require_perm("user:list")` | system 可全局查询并按租户过滤；非 system 固定本租户；软删用户不出现在列表 | 无写联动 |
 | 新增 | `POST /api/users`，`require_perm("user:create")` | system 可指定未软删且 active 的租户；非 system 固定本租户；账号和邮箱唯一口径包含软删行；角色必须来自当前调用者可分配集合 | 写 `sys_user` 与 `sys_user_role` |
-| 更新 | `PUT /api/users/{id}`，`require_perm("user:update")` | 目标必须在可管理域内；不能通过编辑接口变更自己的状态；角色必须可分配；用户归属租户不可改 | 更新资料、状态和角色关系，并在同一事务自增目标用户 `perm_ver` |
-| 禁用 / 锁定 / 启用 | `POST /api/users/{id}/status`，`require_perm("user:disable")` | 目标必须在可管理域内；不能变更自己的账号状态；最后一个租户管理员不做特殊保护 | 状态写入与目标用户 `perm_ver` 自增同事务；禁用/锁定时把该用户非 private 的评分、筛选、买卖方案和回测记录下线为 private，回测引用列恢复为裸 id |
+| 更新 | `PUT /api/users/{id}`，`require_perm("user:update")` | 目标必须在可管理域内；不能变更自己的状态或移除自己的 system 角色；角色必须可分配；用户归属租户不可改 | 更新资料、状态和角色关系，并在同一事务自增目标用户 `perm_ver` |
+| 禁用 / 锁定 / 启用 / 解锁 | `POST /api/users/{id}/status`，`require_perm("user:disable")` | 目标必须在可管理域内；不能变更自己的账号状态；最后一个租户管理员不做特殊保护 | 状态写入与目标用户 `perm_ver` 自增同事务；禁用/锁定时把该用户非 private 的评分、筛选、买卖方案和回测记录下线为 private，回测引用列恢复为裸 id |
 | 删除 | `DELETE /api/users/{id}`，`require_perm("user:delete")` | 目标必须在可管理域内；不能删除自己；system 可删除任意租户的其他用户；最后一个租户管理员不做特殊保护 | 逻辑删除 `sys_user.deleted_at`、清空 `sys_user_role`；该用户 token 因 `deleted_at` 实时拒绝；该用户非 private 资产下线为 private |
-| 重置密码 | `POST /api/users/{id}/reset-password`，`require_perm("user:reset-password")` | 目标必须在可管理域内；新密码按强度校验 | 写 password hash；审计记录重置动作 |
+| 重置密码 | `POST /api/users/{id}/reset-password`，`require_perm("user:reset-password")` | 目标必须在可管理域内；新密码按强度校验 | [用户管理服务](../../backend/services/user_admin_service.py)在同一 PG 事务写密码哈希并递增 `perm_ver`，提交后清缓存，旧令牌下次请求失效。记录重置审计 |
 
 #### 角色
 
@@ -229,7 +227,7 @@ flowchart LR
 
 | 变更场景 | 守卫与授权 | 正式 seed 与旧库升级 |
 | --- | --- | --- |
-| 复用已有业务功能点 | 核对动作和授权范围，端点用 `require_perm(code)`，按钮使用同一码 | 核对现有 seed 与守卫，不重复插入或补授。示例见[交易纪律记账权限](trade-discipline.md#菜单授权与回滚) |
+| 复用已有业务功能点 | 核对动作和授权范围，端点用 `require_perm(code)`，按钮使用同一码 | 核对现有 seed 与守卫，不重复插入或补授。示例见[交易纪律记账权限](../architecture/trade-discipline.md#菜单授权与回滚) |
 | 新增可授权功能点 | 定义唯一资源码、所属菜单及默认角色策略，端点挂 `require_perm(code)` | 同步 `_SEED_RESOURCES` 和涉及的菜单 seed。明确旧库是否补授及其权限版本更新策略 |
 | 必须标注资源码的系统专属功能 | 使用 `require_system_perm(code)`，单独使用 `require_system()` 无法通过精确码扫描 | 按资源码是否已有，分别复用登记或新增 seed |
 | 仅需校验系统身份的平台管理功能 | 在允许身份守卫且无需资源码的路径使用 `require_system()`，例如[租户管理](../../backend/api/tenants.py) | 不为单纯身份检查新增资源 |
@@ -245,7 +243,7 @@ flowchart LR
 
 | 环节 | 怎么维护 | 是否自动 |
 |------|----------|----------|
-| 前端路由 | 在 `frontend/src/router/index.ts` 增加静态路由，页面组件按 `DESIGN.md` 和 `page-template.md` 完成页面登记与布局验收 | 不自动 |
+| 前端路由 | 在 `frontend/src/router/index.ts` 增加静态路由，页面组件按[设计规范](../../DESIGN.md)和[页面实施流程](../configurable-layout-system/page-template.md#1-实施流程)完成页面登记与布局验收 | 不自动 |
 | 菜单节点 | 内置页面在 `backend/storage/pg_ddl.py` 的 `_SEED_MENU_TREE` 登记；运行期自定义菜单可在「系统管理 → 菜单与功能」维护 | 仅缺失时由 seed 插入，存量配置不覆盖 |
 | 功能点 | 内置 API / 按钮权限在 `_SEED_RESOURCES` 登记，资源码全局唯一并绑定菜单 | 仅缺失时由 seed 插入，存量配置不覆盖 |
 | 接口守卫 | 按[新增受控功能](#新增受控功能)区分业务授权、系统身份和组合权限 | 不自动 |
@@ -257,7 +255,7 @@ flowchart LR
 
 - **system-only 页面**：菜单 `visible=system`，接口挂 system 守卫，只让 system 角色自动拥有。
 - **普通业务页面**：菜单 `visible=login`，资源码加入业务授权集合；新库会随 seed 拿到默认授权，已有库要通过角色页或一次性回填给既有角色补授权。
-- **需要确定性撤回的普通业务页面**：使用独立迁移标记管理初始授权与撤回时，通用 seed 循环必须跳过对应菜单和资源，防止重启恢复已撤回的授权。参见[交易纪律授权与回滚](trade-discipline.md#菜单授权与回滚)。
+- **需要确定性撤回的普通业务页面**：使用独立迁移标记管理初始授权与撤回时，通用 seed 循环必须跳过对应菜单和资源，防止重启恢复已撤回的授权。参见[交易纪律授权与回滚](../architecture/trade-discipline.md#菜单授权与回滚)。
 - **跨阶段页面发布门控**：后端菜单/资源/API 先行、正式前端尚未闭环时，菜单码必须进入 `STAGED_FRONTEND_MENU_CODES`，使 `/me` 对包括 system 在内的所有角色隐藏入口。只有前端静态路由、页面、pageRegistry、DESIGN marker 和路由解析测试同批就绪后才能移除；授权不等于可导航发布。
 - **租户管理员页面**：上级菜单不能是 system-only；资源码只授给 tenant_admin 或指定自定义角色，服务层仍按本租户收口。
 - **临时或租户自定义菜单**：可以走菜单与功能点管理页维护，但它只控制已有前端路由和已有后端 API 的可见与授权，不生成代码。

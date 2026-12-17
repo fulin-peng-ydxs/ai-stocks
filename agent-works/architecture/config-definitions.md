@@ -2,15 +2,13 @@
 
 本文说明买卖、评分与筛选方案的配置结构、版本、校验和生效链路。方案保存指标 key 与参数组合；指标按请求日期动态计算，已保存评分方案的榜单按“日期＋方案＋版本”惰性物化。
 
-参考：[技术指标](technical-indicators.md) · [环境配置](environment-configuration.md) · [设计规范](../../DESIGN.md)。
-
 ## 核心技术
 
 ### 1. 指标注册表与定义仓库
 
 方案通过 `IndicatorDefRepo` 读取已持久化的指标目录，保存稳定 key 和本次引用的参数，不复制指标定义。注册表、内置 seed、元数据分类、参数 schema、MACD 与计算周期的完整契约统一见 [技术指标架构](technical-indicators.md)。
 
-指标候选的可用性与既有方案能否继续执行遵守指标治理契约；禁用指标不等于改写历史方案。运行期默认参数从生效配置读取，加载层次见 [环境配置架构](environment-configuration.md)。
+指标候选的可用性与既有方案能否继续执行遵守指标治理契约；禁用指标不等于改写历史方案。运行期默认参数从生效配置读取，加载层次见 [环境配置架构](../platform/environment-configuration.md)。
 
 ### 2. 指标指纹与分层内存缓存
 
@@ -37,7 +35,7 @@
 
 ### 4. 配置覆盖层与即时生效
 
-环境变量、变量文件、YAML 基线、PostgreSQL `app_config` 覆盖层、DuckDB 同名旧表和生效优先级统一见 [environment-configuration.md](environment-configuration.md)。本文只保留配置定义视角：
+环境变量、变量文件、YAML 基线、PostgreSQL `app_config` 覆盖层、DuckDB 同名旧表和生效优先级统一见 [environment-configuration.md](../platform/environment-configuration.md)。本文只保留配置定义视角：
 
 - 运行期业务参数使用生效配置读取，系统设置开放字段由后端白名单元数据决定；具体分组和加载规则见环境配置正文。
 - 股票池、市值边界、TopN、指标全局周期等未开放为 Web 表单的默认参数继续由 YAML 基线或方案配置承载。
@@ -111,7 +109,7 @@
 
 ### 配置变更的消费链
 
-方案实质变更生成新版本，消费者按所选版本执行；系统参数按 [环境配置](environment-configuration.md) 的缓存与生效阶段读取；指标参数和定义变化按 [技术指标](technical-indicators.md) 与 [选股榜单](screening-and-board.md) 的指纹协议影响缓存。三个变化入口不可混为同一“保存即全部重算”。
+方案实质变更生成新版本，消费者按所选版本执行；系统参数按 [环境配置](../platform/environment-configuration.md) 的缓存与生效阶段读取；指标参数和定义变化按 [技术指标](technical-indicators.md) 与 [选股榜单](screening-and-board.md) 的指纹协议影响缓存。三个变化入口不可混为同一“保存即全部重算”。
 
 ## 风险事项
 
@@ -125,5 +123,5 @@
 | <span style="color:#f59e0b">●</span> 中 | 删除方案会断开历史引用 | 历史回测只记录 id+version，删方案后无法回溯内容 | 对已用于回测的方案优先停用/改名，不直接删除 |
 | 中 | 指标定义变更影响历史方案 | 被当前或历史方案引用的计算结构需要保持稳定 | 遵守技术指标的引用锁定；禁用不改写历史定义，删除前审计引用 |
 | <span style="color:#16a34a">●</span> 低 | 方案版本按 JSON 字符串全等去重 | 字段顺序差异可能产生多余版本 | 前端保存前稳定 JSON 顺序 |
-| <span style="color:#16a34a">●</span> 低 | 配置覆盖层回落静默 | DB 异常时会回落 YAML，改参不生效缺少信号 | 按 [environment-configuration.md](environment-configuration.md) 的风险清单排查日志、PG 和 overridden 状态 |
+| <span style="color:#16a34a">●</span> 低 | 配置覆盖层回落静默 | DB 异常时会回落 YAML，改参不生效缺少信号 | 按 [environment-configuration.md](../platform/environment-configuration.md) 的风险清单排查日志、PG 和 overridden 状态 |
 | <span style="color:#16a34a">●</span> 低 | 表达式型指标异常被吞为 None | 坏表达式或缺数只表现为空值（`backend/indicators/engine.py::_eval_expr_indicator`） | 新指标先小样本试算，确认缺失率 |

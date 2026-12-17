@@ -23,6 +23,7 @@ SQL_HEADER = re.compile(
     r"^-- 独立用途：(条件迁移|定向修复|只读核验|专项回滚)\n-- 执行条件：[ \t]*\S"
 )
 SQL_LINK = re.compile(r"\]\((?!https?://)([^()\s#]+\.sql)(?:#[^)]*)?\)", re.IGNORECASE)
+DOC_LINK = re.compile(r"\]\((?![\w+.-]+:|//)([^()\s]+)\)")
 SQL_WRITE = re.compile(r"\b(?:insert|update|delete|merge|truncate|alter|create|drop|copy)\b", re.IGNORECASE)
 
 
@@ -43,6 +44,34 @@ def sql_violation(name: str, path: Path) -> str | None:
     return None
 
 
+def markdown_lines(text: str):
+    """保留原始行号，跳过围栏代码示例。"""
+    fence = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        if fence:
+            if re.fullmatch(rf" {{0,3}}{fence[0]}{{{len(fence)},}}\s*", line):
+                fence = ""
+        elif start := re.match(r" {0,3}(`{3,}|~{3,})", line):
+            fence = start[1]
+        else:
+            yield number, line
+
+
+def markdown_anchors(text: str) -> set[str]:
+    anchors = set()
+    for _, line in markdown_lines(text):
+        anchors.update(re.findall(r"""<a\s+(?:id|name)=["']([^"']+)["']""", line))
+        if heading := re.match(r" {0,3}#{1,6}\s+(.+)", line):
+            title = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading[1].strip())
+            base = re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+            slug, index = base, 0
+            while slug in anchors:
+                index += 1
+                slug = f"{base}-{index}"
+            anchors.add(slug)
+    return anchors
+
+
 def violations(root: Path, paths: list[str]) -> list[str]:
     files = {
         name: root / name for name in paths
@@ -56,6 +85,10 @@ def violations(root: Path, paths: list[str]) -> list[str]:
     process_docs = {name for name in docs if name.startswith(PROCESS)}
     old_paths = {name.replace(PROCESS, "agent-works/", 1) for name in process_docs}
     old_names = {Path(name).name for name in archived | process_docs}
+    anchors = {
+        name: markdown_anchors(files[name].read_text(encoding="utf8"))
+        for name in docs - archived - process_docs
+    }
     errors = []
     for name in sorted(docs - process_docs):
         if name.startswith("agent-works/") and (name in archived or Path(name).stem in PROCESS_STEMS):
@@ -68,6 +101,25 @@ def violations(root: Path, paths: list[str]) -> list[str]:
         text = path.read_text(encoding="utf8")
         if ".md" not in text.lower() and "§" not in text and name not in docs:
             continue
+        if name in docs:
+            for number, line in markdown_lines(text):
+                for ref in DOC_LINK.findall(re.sub(r"(`+).*?\1", "", line)):
+                    link, _, fragment = ref.partition("#")
+                    link = unquote(link.partition("?")[0])
+                    if link and not link.lower().endswith(".md"):
+                        continue
+                    target = name
+                    if link:
+                        relative = posixpath.join(posixpath.dirname(name), link)
+                        target = posixpath.normpath(relative).lstrip("/")
+                    if target.startswith(PROCESS) or target in archived or (
+                        target not in docs and target in old_paths
+                    ):
+                        continue  # 过程和归档引用由下方规则单独报告。
+                    if target not in docs:
+                        errors.append(f"{name}:{number} 文档链接失效 {ref}")
+                    elif fragment and unquote(fragment) not in anchors[target]:
+                        errors.append(f"{name}:{number} 文档锚点失效 {ref}")
         for number, line in enumerate(text.splitlines(), 1):
             if name in docs:
                 for ref in SQL_LINK.findall(line):

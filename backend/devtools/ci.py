@@ -22,7 +22,7 @@ from backend.devtools.isolated_environment import (
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "config/ci-suites.json"
-DOC = ROOT / "agent-works/architecture/continuous-integration.md"
+DOC = ROOT / "agent-works/testing/continuous-integration.md"
 E2E_TEST_FILE = re.compile(r".+\.(?:spec|test)\.[cm]?[jt]sx?$")
 
 

@@ -42,7 +42,7 @@
 
 事实入口：`config/settings.yaml`、`backend/config/settings.py`、`backend/storage/app_config.py`、`backend/services/stock_ingest.py`、`backend/services/ingest.py`、`backend/market_rules.py`、`backend/backtest/engine.py`。
 
-相关规范：[个股采集架构](../../../architecture/stock-collection.md)、[环境配置](../../../architecture/environment-configuration.md)、[ST 状态](../../../architecture/st-status.md)、[数据管理](../../../architecture/data-management.md)。
+相关规范：[个股采集架构](../../../architecture/stock-collection.md)、[环境配置](../../../platform/environment-configuration.md)、[ST 状态](../../../architecture/st-status.md)、[数据管理](../../../architecture/data-management.md)。
 
 ## 3. 执行前备份：现有数据源、配置与数据
 

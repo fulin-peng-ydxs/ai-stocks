@@ -2,11 +2,9 @@
 
 本文说明个股 EOD 数据从任务入口、数据源调用、清洗落库、断点续跑到质量修复的完整机制。持久化对象包括股票基础资料、交易日历、指数行情、个股日线、逐日股本、估值市值、ST 点时事实和数据来源审计。
 
-参考：[环境配置](environment-configuration.md) · [数据管理](data-management.md) · [板块采集](board-collection.md) · [分时归档](stock-intraday.md) · [ST 事实](st-status.md) · [项目命令与服务保护](../../AGENTS.md)。
-
 ## 采集职责与边界
 
-个股采集维护名册与上市退市日期、交易日历、板块限幅属性、市场指数、日线与估值，并通过[点时 ST](st-status.md)发布事实和兼容投影。历史日线补全不保证补齐全历史市值。行情可并发获取，DuckDB 串行写入，来源、检查点和问题留痕。板块与分时由各自链路采集，下游指标、评分、筛选、榜单和回测按各自机制失效或重算。
+个股采集维护名册与上市退市日期、交易日历、板块限幅属性、市场指数、日线与估值，并通过[点时 ST](st-status.md)发布事实和兼容投影。历史日线补全不保证补齐全历史市值。行情可并发获取，DuckDB 串行写入，来源、检查点和问题留痕。[板块](board-collection.md)与[分时](stock-intraday.md)由各自链路采集，下游指标、评分、筛选、榜单和回测按各自机制失效或重算。
 
 ## 核心技术与实现机制
 
@@ -79,7 +77,7 @@
 
 ## 任务分派与独立运行
 
-系统管理员手动或调度新建个股任务时统一使用 `stock_ingest`。[任务路由](../../backend/api/data_tasks.py)执行权限检查，[方案契约](../../backend/services/stock_ingest.py)限定参数，[采集服务](../../backend/services/ingest.py)收敛日期、取数、清洗和落库。旧原子任务只做历史兼容。互斥、终止、续跑和日志见[任务运行态](task-runtime.md)。
+系统管理员手动或调度新建个股任务时统一使用 `stock_ingest`。[任务路由](../../backend/api/data_tasks.py)执行权限检查，[方案契约](../../backend/services/stock_ingest.py)限定参数，[采集服务](../../backend/services/ingest.py)收敛日期、取数、清洗和落库。旧原子任务只做历史兼容。互斥、终止、续跑和日志见[任务运行态](../platform/task-runtime.md)。
 ```mermaid
 flowchart LR
   UI[数据采集/调度页面] --> API[数据任务 API]
@@ -152,7 +150,7 @@ ST 刷新先建立批次状态，按每只股票的有效行情区间采集权�
 
 数据任务 API 使用 `data-task:manage` 且受 system-only 守卫保护。质量查看、质量修复、调度和数据源设置分别使用对应的系统功能码；前端隐藏按钮不能替代后端鉴权。
 
-主源、补充源、历史年数、请求限流、默认并发和数据源专属参数由 `config/settings.yaml`、环境变量及 `app_config` 覆盖层共同决定，完整优先级见 [environment-configuration.md](environment-configuration.md)。
+主源、补充源、历史年数、请求限流、默认并发和数据源专属参数由 `config/settings.yaml`、环境变量及 `app_config` 覆盖层共同决定，完整优先级见 [environment-configuration.md](../platform/environment-configuration.md)。
 
 ## 上下游依赖与影响范围
 
@@ -204,7 +202,7 @@ ST 刷新先建立批次状态，按每只股票的有效行情区间采集权�
 - 历史补采诊断不仅保存剩余数量，还保存字段的具体交易日、生效日、可用日样例，区分记录缺失、数值非法、跨源冲突与非空不一致。新浪流通股本也会复查与既有流通市值不一致的旧事件股数；若新备用股数超过已知总股本，保留原事实并继续报告矛盾，不先写入再擦空。
 - 通过原异步入口 `stock_ingest/share_capital_history` 的 `review_only=true` 可即时执行一批轮询，使用相同间隔与数量限制；不能和 `years`、`verified_facts`、`recalculate_only=true` 混用。全量立即复查仍使用不带 `review_only` 的历史补采。
 
-历史轮询范围读取生效配置 `datasource.history_years`，首次执行后冻结；批量与间隔参数同样取生效配置，默认值见 [配置基线](../../config/settings.yaml)，加载来源见 [环境配置](environment-configuration.md)。
+历史轮询范围读取生效配置 `datasource.history_years`，首次执行后冻结；批量与间隔参数同样取生效配置，默认值见 [配置基线](../../config/settings.yaml)，加载来源见 [环境配置](../platform/environment-configuration.md)。
 
 历史复查续跑保留独立日期窗口，日常任务优先沿用已收敛的目标日，不修改主采集检查点。缺失原因区分无先前记录、源端无有效股数及交易所股数精度冲突；非空市值不一致会保留该次估值接口的收盘价证据。若源端市值能由同日股本乘源端价格解释，则记为 `*_mv_price_basis_mismatch`，不把价格源差异误记为股本错误，接口原值独立保留，业务值按本地输入计算一致也不关闭来源差异。
 
@@ -278,7 +276,7 @@ BaoStock 登录与普通查询分开控制超时：`datasource.baostock_login_ti
 
 - 免费数据源存在延迟、反爬、限流、字段漂移和局部历史缺失；任务成功只表示本次编排完成，仍需结合实际截止日、行数和质量结果判断新鲜度。
 - “已收盘”不能替代“源端已就绪”。收盘后仍可能发布延迟；强制当日只跳过源端回退，不能保证数据完整，实际覆盖仍须质检。
-- 并发只覆盖网络等待，不放大配置的来源请求速率；DuckDB 单写锁仍保护落库。统一参数、生效边界和来源例外见 [环境与配置加载](environment-configuration.md#行情请求参数与来源能力)。
+- 并发只覆盖网络等待，不放大配置的来源请求速率；DuckDB 单写锁仍保护落库。统一参数、生效边界和来源例外见 [环境与配置加载](../platform/environment-configuration.md#行情请求参数与来源能力)。
 - 历史行情、估值和 ST 是独立覆盖面；不能用某一链路成功推断其余数据已完整。
 - 原始事实修复后，下游派生结果是否需要失效或重算，应按对应模块架构文档与质量台账确认。
 

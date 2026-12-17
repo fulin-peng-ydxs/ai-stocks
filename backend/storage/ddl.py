@@ -489,7 +489,7 @@ M3_TABLES: dict[str, str] = {
     "stock_group_member": DDL_STOCK_GROUP_MEMBER,
 }
 
-# ── 可配置布局系统（agent-works/architecture/frontend-layout.md）──────────────
+# ── 可配置布局系统（agent-works/configurable-layout-system/frontend-layout.md）──────────────
 # 布局配置独立于 app_config：预设、页面层、用户层分表存储，config 为 JSON 字符串。
 DDL_LAYOUT_PRESET = """
 CREATE TABLE IF NOT EXISTS layout_preset (

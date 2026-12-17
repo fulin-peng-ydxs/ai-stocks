@@ -2,8 +2,6 @@
 
 筛选按交易日求出命中集合，评分方案独立生成全市场排名。筛选结果只取命中股票在该排名中的位置，筛选条件不改变评分母集。
 
-参考：[技术指标](technical-indicators.md) · [方案配置](config-definitions.md) · [ST 事实](st-status.md) · [权限与租户](system-rbac-tenant.md) · [设计规范](../../DESIGN.md) · [项目命令与服务保护](../../AGENTS.md)。
-
 ## 核心技术
 
 ### 条件 AST（`backend/screening/condition.py`）
@@ -53,7 +51,7 @@
 ## 业务架构
 
 - 筛选按条件树取候选，再将指定评分方案的全市场快照投影到候选集，禁止在前端下载整榜过滤。每日榜单和已保存评分方案的试算共享快照。回测所用 `/board/compute` 不附加走势摘要。
-- **统一基座**：指标统一从指标注册表/`wide_snapshot` 取，筛选的 `ind` 叶子与评分项的 `indicator` 都经 `resolve_indicator`/`IndicatorDefRepo` 解析，表达式型指标动态算后 attach 成列。
+- **统一基座**：指标统一从[指标注册表](technical-indicators.md)/`wide_snapshot` 取，筛选的 `ind` 叶子与评分项的 `indicator` 都经 `resolve_indicator`/`IndicatorDefRepo` 解析，表达式型指标动态算后 attach 成列。
 - **涉及表**（`backend/storage/pg_ddl.py`；`ddl.py` 为迁移保留的旧 DuckDB 定义）：
   - `screen_profile` / `screen_profile_version`：筛选方案 + 版本归档。
   - `score_profile` / `score_profile_version`：评分方案（items+grade_thresholds+include_st）+ 版本归档。
@@ -114,7 +112,7 @@
 
 `backend/cli.py::cmd_screen` 通过 `ScreenScoreService.run_profile` 执行指定筛选方案，`screen` 接收位置参数 `profile` 和可选 `--date`。`cmd_rank` 通过 `rank_board` 输出榜单，`rank` 接收可选 `--date` 与 `--top`；日期未指定时读取库内最新日线日期。
 
-CLI 的兼容参数不替代页面的方案选择、可见性与 owner 解析契约；精确参数取子命令帮助。
+执行前核对[独立 CLI 前提](../../AGENTS.md#独立-cli)。CLI 的兼容参数不替代页面的方案选择、可见性与 owner 解析契约；精确参数取子命令帮助。
 
 ## 风险事项
 

@@ -101,6 +101,7 @@
         "frontend/src/views/ConfigView.vue",
         "frontend/src/components/config/*",
         "backend/services/board*",
+        "backend/common/market_sort.py",
         "scripts/run-sector-e2e.sh",
         "frontend/e2e/board-data-management.spec.ts",
         "frontend/e2e/sector-quality-recovery.spec.ts",
@@ -447,6 +448,9 @@
         "frontend/src/composables/useRelatedBoardFirstLoad.ts",
         "frontend/src/layout/stockChartRatioProfiles.ts",
         "backend/api/stocks.py",
+        "backend/api/stock_groups.py",
+        "backend/groups/stock_group.py",
+        "backend/common/market_sort.py",
         "backend/devtools/e2e_market_data.py",
         "frontend/e2e/stock-detail-chart-workspace.spec.ts",
         "frontend/e2e/helpers/stockChart.ts",
@@ -737,6 +741,7 @@
     "frontend/e2e/helpers/e2e-backend-health.*",
     "scripts/run-playwright.sh",
     "scripts/e2e-backend-lifecycle.sh",
+    "scripts/run-design-e2e.sh",
     "backend/devtools/ci*.py",
     ".github/workflows/*",
     "frontend/src/layout/*",
@@ -777,7 +782,7 @@
       "agent-works/configurable-layout-system/responsive-components.md",
       "agent-works/configurable-layout-system/responsive-pages.md",
       "agent-works/testing/guide.md",
-      "agent-works/e2e-automation/guide.md"
+      "agent-works/testing/e2e-automation.md"
     ]
   }
 }

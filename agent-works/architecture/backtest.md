@@ -2,8 +2,6 @@
 
 回测使用点时选股和事件驱动撮合，产出净值、绩效与逐笔成交，并通过分层命中率减同期全市场 base rate 衡量评分的预测力。本文解释输入、撮合记账、结果复用及评分验证。
 
-参考：[技术指标](technical-indicators.md) · [ST 与市场规则](st-status.md) · [设计规范](../../DESIGN.md) · [项目命令与服务保护](../../AGENTS.md) · [E2E 指南](../e2e-automation/guide.md)。
-
 ## 核心技术
 
 **事件驱动引擎（逐日先卖后买）**。`backend/backtest/engine.py::BacktestEngine.run` 按交易日逐日循环：执行日 `D` 成交的是信号日 `D-1` 做出的决策，`T` 日选股/卖出判定、`T+1` 开盘成交。每日四步：①评估并执行卖出；②选股+买入；③估值；④记账资金曲线。卖出在买入之前，先释放仓位再填新仓。
@@ -115,7 +113,7 @@
 
 CLI 入口为 `backend/cli.py::cmd_backtest` 与 `cmd_robust`。`backtest` 使用 `--kind signal|strategy`、必填 `--start/--end` 及可选 `--profile/--top` 组装服务参数，`--no-persist` 控制结果是否落库；`robust` 同样指定区间，可用 `--param/--values` 做敏感性扫描，或用 `--split` 做样本内外切分，复用 `RobustnessAnalyzer`。
 
-CLI 仍须满足服务的方案、资产归属与数据条件；完整参数取子命令帮助，这些计算不是日常必跑流程。
+运行前核对[独立 CLI 前提](../../AGENTS.md#独立-cli)。CLI 仍须满足服务的方案、资产归属与数据条件；完整参数取子命令帮助，这些计算不是日常必跑流程。
 
 ## 风险事项
 

@@ -19,20 +19,6 @@ if [[ "${AI_STOCKS_E2E_WRITE:-}" != "1" ]]; then
   exit 1
 fi
 
-status_before="$(./start.sh status 2>&1 || true)"
-was_running=0
-owns_backend=0
-runtime_snapshot=""
-if [[ "$status_before" == *"运行中"* ]]; then
-  was_running=1
-  "$PROJECT_ROOT/start.sh" assert-idle
-  runtime_snapshot="$(mktemp "${TMPDIR:-/tmp}/ai-stocks-backend-runtime.XXXXXX")"
-  rm -f "$runtime_snapshot"
-  if ! "$PROJECT_ROOT/start.sh" snapshot-runtime "$runtime_snapshot"; then
-    echo "现有后端缺少可信运行档案；请先用 ./start.sh restart 受控重启后再执行 E2E" >&2
-    exit 1
-  fi
-fi
 pg_fingerprint=""
 
 start_e2e_backend() {
@@ -99,35 +85,19 @@ print(value)
 PY
 }
 
-restore_and_cleanup() {
-  local original_exit="$?"
-  local cleanup_exit=0
-  local restore_exit=0
-  trap - EXIT
-  set +e
-  if [[ "$owns_backend" != "1" ]]; then
-    exit "$original_exit"
+cleanup_correlation_fixture() {
+  if [[ -z "$pg_fingerprint" ]]; then
+    echo "尚未取得可信 PostgreSQL 指纹，跳过物理清理" >&2
+    return 1
   fi
-  "$PROJECT_ROOT/start.sh" stop --force
-  cleanup_fixture_with_retry || cleanup_exit=$?
-  if [[ "$cleanup_exit" != "0" ]]; then
+  cleanup_fixture_with_retry || {
     echo "关联板块 E2E 清理失败，可能存在专属前缀残留" >&2
-  fi
-  if [[ "$was_running" == "1" ]]; then
-    "$PROJECT_ROOT/start.sh" restore-runtime "$runtime_snapshot" || restore_exit=$?
-  fi
-  if [[ -n "$runtime_snapshot" ]]; then
-    rm -f "$runtime_snapshot"
-  fi
-  if [[ "$original_exit" != "0" ]]; then
-    exit "$original_exit"
-  fi
-  if [[ "$cleanup_exit" != "0" || "$restore_exit" != "0" ]]; then
-    exit 1
-  fi
-  exit 0
+    return 1
+  }
 }
-trap restore_and_cleanup EXIT
+
+capture_e2e_backend stock-board-correlation
+trap 'finish_e2e_backend cleanup_correlation_fixture' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

@@ -19,21 +19,6 @@ if [[ "${AI_STOCKS_E2E_WRITE:-}" != "1" ]]; then
   exit 1
 fi
 
-status_before="$(./start.sh status 2>&1 || true)"
-was_running=0
-owns_backend=0
-runtime_snapshot=""
-if [[ "$status_before" == *"运行中"* ]]; then
-  was_running=1
-  "$PROJECT_ROOT/start.sh" assert-idle
-  runtime_snapshot="$(mktemp "${TMPDIR:-/tmp}/ai-stocks-sector-runtime.XXXXXX")"
-  rm -f "$runtime_snapshot"
-  if ! "$PROJECT_ROOT/start.sh" snapshot-runtime "$runtime_snapshot"; then
-    rm -f "$runtime_snapshot"
-    echo "现有后端缺少可信运行档案，拒绝在无法恢复原参数时运行板块 E2E" >&2
-    exit 1
-  fi
-fi
 
 fixture() {
   AI_STOCKS_ENV_FILE=/dev/null AI_STOCKS_ENV="$AI_STOCKS_ENV" \
@@ -41,35 +26,8 @@ fixture() {
     "$PROJECT_ROOT/start.sh" e2e-board-data "$@"
 }
 
-cleanup() {
-  local original_exit="$?"
-  local cleanup_exit=0
-  local restore_exit=0
-  trap - EXIT
-  set +e
-  if [[ "$owns_backend" == "1" ]]; then
-    if "$PROJECT_ROOT/start.sh" stop --force; then
-      fixture cleanup || cleanup_exit=$?
-      if [[ "$was_running" == "1" ]]; then
-        "$PROJECT_ROOT/start.sh" restore-runtime "$runtime_snapshot" || restore_exit=$?
-      fi
-    else
-      cleanup_exit=$?
-      restore_exit=1
-    fi
-  fi
-  if [[ -n "$runtime_snapshot" ]]; then
-    if [[ "$restore_exit" == "0" ]]; then
-      rm -f "$runtime_snapshot"
-    else
-      echo "后端恢复未完成，原运行档案保留于 $runtime_snapshot" >&2
-    fi
-  fi
-  if [[ "$original_exit" != "0" ]]; then exit "$original_exit"; fi
-  if [[ "$cleanup_exit" != "0" || "$restore_exit" != "0" ]]; then exit 1; fi
-  exit 0
-}
-trap cleanup EXIT
+capture_e2e_backend sector
+trap 'finish_e2e_backend fixture cleanup' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

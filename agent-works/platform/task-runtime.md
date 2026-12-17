@@ -2,8 +2,6 @@
 
 本文说明跨模块任务的创建、互斥、进度日志、取消续跑、启动恢复、调度依赖及可靠事件机制。
 
-参考：[系统架构](system-architecture.md) · [环境配置](environment-configuration.md) · [数据管理](data-management.md) · [项目命令与服务保护](../../AGENTS.md)。
-
 ## 入口、存储与执行边界
 
 | 入口 | 职责 |
@@ -24,7 +22,7 @@
 1. `create()` 验证任务类型并调用所属模块的参数归一入口；需要审计执行者的参数从请求上下文注入。
 2. `_TASK_CREATE_LOCK` 与运行态创建事务覆盖触发事件幂等查询、写槽位检查和 `pending` 落库。相同 `trigger_event_id` 已有任务时返回原任务，不重复创建。
 3. 仅 `WRITE_TASK_TYPES` 中的任务占用 DuckDB 单写槽位；有 `pending/running` 写任务时抛 `ConcurrentTaskError`，API 映射 409。只读或仅写 PG 的任务与普通 PG 资产保存不受该槽位限制。
-   [连板天梯](limit-ladder.md#查询与首次物化)在自己的 PG 日期账本保留有绝对期限的等待意图。共享创建锁与 PG 创建事务内先检查单写互斥，再让最早的有效天梯意图获得名额；新建写任务及续跑不得越过它。过期或已派发的意图不再预留名额，PG-only 与只读任务不受影响。等待意图不属于 `async_task.pending`，同一时间仍只执行一个 DuckDB 写任务。
+   [连板天梯](../architecture/limit-ladder.md#查询与首次物化)在自己的 PG 日期账本保留有绝对期限的等待意图。共享创建锁与 PG 创建事务内先检查单写互斥，再让最早的有效天梯意图获得名额；新建写任务及续跑不得越过它。过期或已派发的意图不再预留名额，PG-only 与只读任务不受影响。等待意图不属于 `async_task.pending`，同一时间仍只执行一个 DuckDB 写任务。
 4. 创建任务后启动守护线程，`_run` 分派 `_HANDLERS`，保存进度、日志、结果与终态。执行失败保留已提交工作，失败是否可重试由能力和 checkpoint 决定。
 
 ```mermaid
@@ -90,7 +88,7 @@ stateDiagram-v2
 
 ## 启动恢复与受控停止
 
-`backend/main.py` 先调用 `AsyncTaskService.reconcile()`：残留 `pending/running` 变为 `interrupted`，根据能力提示续跑或重新执行；天梯孤儿处理态转失败并保留最后成功版本；孤儿 fixing 问题复位 open，随后清理超期任务日志。接着调用 `LimitLadderTaskCoordinator.reconcile()` 收敛 PG 日期账本和审计 outbox，再启动调度；天梯专属状态细节见 [天梯架构](limit-ladder.md)。恢复异常会写启动告警，须核对实际账本和任务状态，不能以进程存在判断全部恢复成功。
+`backend/main.py` 先调用 `AsyncTaskService.reconcile()`：残留 `pending/running` 变为 `interrupted`，根据能力提示续跑或重新执行；天梯孤儿处理态转失败并保留最后成功版本；孤儿 fixing 问题复位 open，随后清理超期任务日志。接着调用 `LimitLadderTaskCoordinator.reconcile()` 收敛 PG 日期账本和审计 outbox，再启动调度；天梯专属状态细节见 [天梯架构](../architecture/limit-ladder.md)。恢复异常会写启动告警，须核对实际账本和任务状态，不能以进程存在判断全部恢复成功。
 
 健康接口返回可信活跃任务数、运行态后端与 DuckDB 读池状态。`start.sh` 的停止、重启及空闲停止共用这些状态：无法可信读取或仍有活跃任务时失败关闭；明确接受中断才使用强制选项。
 
@@ -130,7 +128,7 @@ stateDiagram-v2
    ```
 
    回滚先以 PG 全量事实事务替换 DuckDB 运行表并重建日志序列，再在 PG 事务内清空运行表、将 marker 置为 `rolled_back`；成功后由 DuckDB 承接运行态。两库不存在跨库原子事务，任何阶段失败均须保持停服并核对两端数据和 marker，不能仅改环境变量猜测恢复。受控回滚完成且 PG 目标为空后，才可重新走正向迁移。
-5. 确认结果后按 AGENTS 恢复原运行方式并检查健康响应中的 `task_runtime_backend` 与预期一致；若原本停止则保持停止。只通过 `status` 或命令正常退出，不能替代数据数量、marker 和运行路由三项核对。
+5. 确认结果后按[服务保护要求](../testing/guide.md#环境数据与服务保护)恢复原运行方式并检查健康响应中的 `task_runtime_backend` 与预期一致；若原本停止则保持停止。只通过 `status` 或命令正常退出，不能替代数据数量、marker 和运行路由三项核对。
 
 ### 新任务接入
 

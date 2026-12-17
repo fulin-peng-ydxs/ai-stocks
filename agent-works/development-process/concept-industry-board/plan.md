@@ -405,7 +405,7 @@ P2 `sectors-detail`（detail，`responsiveProfile: 'single-column'`）：
 
 - 状态：已完成（2026-08-11 T14 执行）
 - 依赖：T10a、T10b、T11、T12
-- 涉及文件/模块：`frontend/src/router/index.ts`（守卫 meta 权限）、菜单 seed 消费（侧栏）、两页 `v-permission`（如涉及按钮级权限）、[system-rbac-tenant.md](../../architecture/system-rbac-tenant.md) 验收清单
+- 涉及文件/模块：`frontend/src/router/index.ts`（守卫 meta 权限）、菜单 seed 消费（侧栏）、两页 `v-permission`（如涉及按钮级权限）、[system-rbac-tenant.md](../../platform/system-rbac-tenant.md) 验收清单
 - 目标：R22/R23 端到端核对——菜单可见性与授权一致；无授权用户路由守卫 fail-closed；pageRegistry 两处登记与路由一致；两页配置闭环（保存/读取/消费/非法回退/恢复默认同时重置业务偏好与组件字段）；DESIGN.md page-registry 登记完整。
 - 操作：按 system-rbac-tenant.md「新页面接入菜单和权限」清单逐项验收；组件字段契约测试；「恢复默认」同时调 `reset()` 与 `resetLayout`。
 - 产出：核对结论 + 缺失修补。
@@ -419,7 +419,7 @@ P2 `sectors-detail`（detail，`responsiveProfile: 'single-column'`）：
 
 - 状态：已完成（2026-08-12 复核）
 - 依赖：T11、T12、T14
-- 涉及文件/模块：`frontend/e2e/`（新增 `sectors-*.spec.ts` 等）、[e2e guide](../../e2e-automation/guide.md)、`frontend/dist`
+- 涉及文件/模块：`frontend/e2e/`（新增 `sectors-*.spec.ts` 等）、[e2e guide](../../testing/e2e-automation.md)、`frontend/dist`
 - 目标：R7-R14、R22、R23 的页面级验收与全量回归。
 - 操作：**板块 E2E 数据夹具先行**——测试 DuckDB 默认无板块数据，通过 `backend/devtools/e2e_board_data.py`、`frontend/e2e/helpers/sectorData.ts` 与 `scripts/run-sector-e2e.sh` 提供列表/详情/成分/指数的可清理确定性夹具；受 `AI_STOCKS_ENV=dev|test|local` + `AI_STOCKS_E2E_WRITE=1` 双重门控，seed/cleanup 只在后端停服时执行并使用 E2E 专属主键。Playwright 覆盖列表切换/排序/搜索/分页/列显隐；详情摘要/走势图周期/成分股分页与排序；显式返回和浏览器原生后退/前进；R9 权限两态；质检重采；空态/错误重试。构建与三视口回归按 AGENTS.md 门控执行。
 - 产出：E2E 用例 + 构建产物 + 视口验收记录 + 回归结果。

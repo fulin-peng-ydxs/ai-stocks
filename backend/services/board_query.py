@@ -28,6 +28,7 @@ from datetime import date
 
 import pandas as pd
 
+from backend.common.market_sort import sort_market_rows
 from backend.indicators.period import IndicatorPeriod, compute_period_macd
 from backend.storage.duckdb_client import DuckDBClient
 from backend.storage.duckdb_client import get_read_client as get_client
@@ -98,10 +99,11 @@ class BoardQueryService:
             kw = keyword.lower()
             rows = [r for r in rows if kw in str(r["name"]).lower() or kw in str(r["board_code"]).lower()]
 
-        # 排序（稳定字段码；未知排序字段在接口层 400，此处默认 pct_today）
+        # 与成分股查询一致，先在完整筛选结果中排序，再截取当前页。
         if sort_by in SORT_FIELDS:
-            rows.sort(key=lambda r: r.get(sort_by) if r.get(sort_by) is not None else float("-inf"),
-                      reverse=order == "desc")
+            rows = sort_market_rows(
+                rows, sort_by, descending=order == "desc", code_field="board_code"
+            )
 
         total = len(rows)
         start = (page - 1) * size

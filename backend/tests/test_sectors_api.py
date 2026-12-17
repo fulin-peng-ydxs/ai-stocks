@@ -143,6 +143,17 @@ def test_list_sectors_filter_sort_paginate(c):
     assert r["total"] == 2 and len(r["list"]) == 1
 
 
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_list_sectors_missing_quote_stays_on_last_page(c, order):
+    svc = _svc(c)
+    rows = [
+        svc.list_sectors(sort_by="pct_today", order=order, size=1, page=page)["list"][0]
+        for page in (1, 2)
+    ]
+    assert [row["board_code"] for row in rows] == ["309121", "881121"]
+    assert rows[0]["pct_today"] is not None and rows[1]["pct_today"] is None
+
+
 def test_list_sectors_multi_period_inflow(c):
     """列表返回各周期净流入字段（即时/3日/5日/10日/20日），并按 5 日净流入排序。"""
     # 为 AI PC 补齐行情截面日的多周期资金流
@@ -163,13 +174,13 @@ def test_list_sectors_multi_period_inflow(c):
     bd = {x["board_code"]: x for x in r["list"]}["881121"]
     assert bd["net_inflow_5d"] is None
     assert bd["net_inflow_20d"] is None
-    # 按 5 日净流入排序：AI PC(-5.6) 有值、半导体(None→-inf)，desc 时 AI PC 在前、半导体垫底
+    # 净流出是有效负值，两种方向都必须排在未采集的资金流前。
     r_desc = svc.list_sectors(sort_by="net_inflow_5d", order="desc")
     assert r_desc["list"][0]["board_code"] == "309121"
     assert r_desc["list"][-1]["board_code"] == "881121"
     r_asc = svc.list_sectors(sort_by="net_inflow_5d", order="asc")
-    assert r_asc["list"][0]["board_code"] == "881121"
-    assert r_asc["list"][-1]["board_code"] == "309121"
+    assert r_asc["list"][0]["board_code"] == "309121"
+    assert r_asc["list"][-1]["board_code"] == "881121"
 
 
 def test_get_sector_detail_multi_period_inflow(c):

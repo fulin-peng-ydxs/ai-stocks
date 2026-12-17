@@ -16,7 +16,7 @@ typography:
 | 颜色、字号、间距与对齐 | [色彩](#2-色彩体系与语义角色)、[排版](#3-字体与排版规范)、[同行布局](#同行布局基础规范) | [全局样式](frontend/src/styles/global.css)、[基础表面](frontend/src/layout/themeSurfaces.ts)、[预设](frontend/src/layout/presets.ts) |
 | 控件、状态与边界 | [按钮与输入](#按钮与输入)、[表格](#表格与列表)、[四态](#四态反馈总则)、[浮层](#弹窗与抽屉)、[边界](#全组件边界所有权与状态适配) | [设计契约](frontend/scripts/design-contracts.json)登记持有者、受保护样式、状态与精确例外 |
 | 页面结构与空间 | [原型](#52-原型清单与决策流程)、[响应式](#8-响应式行为)、[页面索引](#9-页面登记索引) | [原型定义](frontend/src/layout/archetypes.ts)、[页面注册](frontend/src/layout/pageRegistry.ts) |
-| 配置归属与保存 | [设置抽屉](#设置抽屉)、[字段治理](#73-组件特性配置治理) | [布局实现](agent-works/architecture/frontend-layout.md)串联定义、校验、消费及持久化 |
+| 配置归属与保存 | [设置抽屉](#设置抽屉)、[字段治理](#73-组件特性配置治理) | [布局实现](agent-works/configurable-layout-system/frontend-layout.md)串联定义、校验、消费及持久化 |
 
 文件头只保留自动化读取的兼容字段。运行时以共享实现为准。
 
@@ -85,7 +85,7 @@ typography:
 **外观选择**
 
 - 默认 `balanced`（澄空蓝）前后端固定启用。外观抽屉始终展示启用项及选中态，登录页无管理入口。自定义项只在列表行启停，停用或删除当前项立即清除选择并回退，重新启用不自动切回。
-- 仅当前项已保存的语义色、边框、阴影、共享圆角覆盖内置值。中性表面、文字和悬停随明暗，组件形态不变。页面和用户布局不得覆盖视觉 token。登录页与工作台共用[公开配置与装配](agent-works/architecture/frontend-layout.md#视觉预设明暗模式与比例装配)，名称与 token、自动比例指数分开缓存，禁止夹带布局、组件或响应式字段。
+- 仅当前项已保存的语义色、边框、阴影、共享圆角覆盖内置值。中性表面、文字和悬停随明暗，组件形态不变。页面和用户布局不得覆盖视觉 token。登录页与工作台共用[公开配置与装配](agent-works/configurable-layout-system/frontend-layout.md#视觉预设明暗模式与比例装配)，名称与 token、自动比例指数分开缓存，禁止夹带布局、组件或响应式字段。
 - [界面比例](agent-works/configurable-layout-system/display-scale-policy.md)独立于预设。100% 为设计原值，自动模式随有效逻辑面积连续调整，自定义可微调。切换继承当前值，提供恢复 100%，滑块气泡不得遮挡选项。
 - 行情身份摘要（`MarketDetailHero`）、行情主次栏头（`AppWorkspacePane`）、板块静态指标和交易纪律快捷卡保持中性底色，不恢复主色浅背景或渐变强调；真实选中、悬停及状态反馈继续沿用既有语义。
 - 侧栏、顶栏与工作标签栏共用中性导航底色；白天使用等 RGB 通道的近白色，仅比纯白内容区稍暗，登录品牌区沿用同一基础色。底色数值统一维护在 `themeSurfaces.ts`，首屏 CSS 兜底必须同步。
@@ -690,7 +690,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 统计摘要与下钻
 
-本节适用于展示规模、覆盖、质量等信息的只读统计摘要；承担选择或编辑的卡片、图表行情读数遵循各自组件契约。指标计算与下钻范围涉及业务规则时，按[架构文档维护条件](agent-works/testing/guide.md#架构文档维护条件)更新所属专题。
+本节适用于展示规模、覆盖、质量等信息的只读统计摘要；承担选择或编辑的卡片、图表行情读数遵循各自组件契约。指标计算与下钻范围涉及业务规则时，按[架构文档维护条件](AGENTS.md#项目定位与维护入口)更新所属专题。
 
 - 标题、主值与单位为第一层，至多一条核心状态为第二层；额外分项、日期与分母进入详情，说明入口按[提示契约](#提示截断与可访问名称)选择。数值按所属组件统一对齐并使用数据字阶、等宽数字，辅助状态使用 caption。不得用最长脚注决定整排高度，也不得以减少字阶替代信息分层。
 - 只读统计卡的导航使用具名入口。[DataMetricCard](frontend/src/components/data/DataMetricCard.vue) 用 `actionLabel` 和 `actionTarget` 指明用途与去向。无业务动作时不加按钮，空态恢复动作单独命名。
@@ -894,9 +894,9 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 **会话与保存**
 
-- 主区只改会话。先加载偏好与布局默认，再恢复链接或返回现场，最后接受交互，迟到默认不得覆盖。刷新、重新进入重用默认。查询、资产选择与运行参数不进抽屉。复用[默认值投影](agent-works/architecture/frontend-layout.md#默认值到会话值的投影)，禁止主区直接绑定持久层。
+- 主区只改会话。先加载偏好与布局默认，再恢复链接或返回现场，最后接受交互，迟到默认不得覆盖。刷新、重新进入重用默认。查询、资产选择与运行参数不进抽屉。复用[默认值投影](agent-works/configurable-layout-system/frontend-layout.md#默认值到会话值的投影)，禁止主区直接绑定持久层。
 - 只有抽屉编辑和明确采用才保存。`PageSettingsApplyButton` 紧跟字段、占整行，用 `primary + plain`，不展示像素阈值或档案清单。无实质变化时禁用并在提交时复查，loading 覆盖完整请求、防重并在结束时释放。失败用 `ElMessage.error` 提示并保留值。普通编辑和恢复中性，危险才用 danger。
-- [折叠记忆](agent-works/architecture/frontend-layout.md#设置渲染与折叠偏好)用 `useDrawerPreferences`，刷新、重开和缓存淘汰后恢复。一级跨页，内部按页和稳定键，业务分区用同页唯一 `sectionKey`，不得用标题、下标或对象 ID。回退及待同步按租户和用户隔离，旧响应不覆盖手动操作。恢复默认重置业务偏好、布局和组件用户层、抽屉尺寸、全局一级及本页全部内部节点（含隐藏项），保留其他页内部记忆。
+- [折叠记忆](agent-works/configurable-layout-system/frontend-layout.md#设置渲染与折叠偏好)用 `useDrawerPreferences`，刷新、重开和缓存淘汰后恢复。一级跨页，内部按页和稳定键，业务分区用同页唯一 `sectionKey`，不得用标题、下标或对象 ID。回退及待同步按租户和用户隔离，旧响应不覆盖手动操作。恢复默认重置业务偏好、布局和组件用户层、抽屉尺寸、全局一级及本页全部内部节点（含隐藏项），保留其他页内部记忆。
 
 ## 5. 布局原则
 
@@ -914,9 +914,9 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 批量密度同步只允许修改当前登录用户的页面 `density`，不得改变页面模板、其他组件偏好或默认授权；同步期间较新的逐页选择应保留。
 
-用户持久偏好按登录身份隔离，以 PostgreSQL 为准。localStorage 仅用于未登录或离线回退、旧偏好迁移及登录前主题读取。[当前视觉预设](agent-works/architecture/frontend-layout.md#视觉预设明暗模式与比例装配)只在本机选择，不能据此承诺跨设备恢复。
+用户持久偏好按登录身份隔离，以 PostgreSQL 为准。localStorage 仅用于未登录或离线回退、旧偏好迁移及登录前主题读取。[当前视觉预设](agent-works/configurable-layout-system/frontend-layout.md#视觉预设明暗模式与比例装配)只在本机选择，不能据此承诺跨设备恢复。
 
-查询现场按[会话生命周期](agent-works/architecture/frontend-layout.md#会话生命周期与返回现场)处理。需要分享或历史导航用 URL，不宜公开的跨路由现场用 `pageSessionStorage`，按租户和用户隔离，刷新可恢复，返回消费一次，关闭 Tab、退出或切换身份即清理。页面不得直接操作浏览器存储。
+查询现场按[会话生命周期](agent-works/configurable-layout-system/frontend-layout.md#会话生命周期与返回现场)处理。需要分享或历史导航用 URL，不宜公开的跨路由现场用 `pageSessionStorage`，按租户和用户隔离，刷新可恢复，返回消费一次，关闭 Tab、退出或切换身份即清理。页面不得直接操作浏览器存储。
 
 ### 5.1 新建或改造页面
 
@@ -1045,7 +1045,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 | 策略 | 通用控件或专用候选渲染器必须安全呈现。设置抽屉透传 `componentAllowedLayers`，与管理员和页面一致受代码上限及管理员策略约束。丢弃已禁用或不适用的历史值。 |
 | 消费 | 每个字段要读出并真实应用。`componentMeta.columns` 不生成列，每个 key 必须控制实际列或列内片段。测试从直接和间接消费点反查缺失的 slot、默认、控件和绑定。 |
 | 复合组件 | 封装多实例或承接页面业务口径时，页面显式传 `registryPageKey` 或等价标识，在 `compositeComponentContracts.ts` 登记必需子 slot、字段和绑定。影响结果或展示口径的偏好登记到 `pageBusinessPreferenceContracts.ts`，中间层以必填 prop 原样透传。 |
-| 保存 | 页面专属值按 pageKey 和 slotId 隔离。专用全局偏好显式声明 `userPersistence`，按[持久化路由](agent-works/architecture/frontend-layout.md#专用字段的持久化路由)写入。用户层许可不决定存储位置。遵守[设置抽屉](#设置抽屉)的单向默认与重置规则。 |
+| 保存 | 页面专属值按 pageKey 和 slotId 隔离。专用全局偏好显式声明 `userPersistence`，按[持久化路由](agent-works/configurable-layout-system/frontend-layout.md#专用字段的持久化路由)写入。用户层许可不决定存储位置。遵守[设置抽屉](#设置抽屉)的单向默认与重置规则。 |
 
 ### 7.4 页面 / 组件 / 布局变更维护闭环
 
@@ -1093,7 +1093,7 @@ Tooltip、popover 和说明提示不得溢出到左侧菜单；说明性文字�
 
 ### 8.1 信息优先级与降级契约
 
-新增页面和影响布局的改造必须在计划或会话设计说明中，针对新增或受影响区域声明核心内容、辅助内容、触发条件、降级行为、恢复入口与滚动归属，按 `page-template.md`「响应式设计」执行；不得仅填写 `responsiveProfile` 或“自适应”作为完成结论。规则适用于手写页面和脚手架页面。
+新增页面和影响布局的改造必须在计划或会话设计说明中，针对新增或受影响区域声明核心内容、辅助内容、触发条件、降级行为、恢复入口与滚动归属，按[页面设计说明](agent-works/configurable-layout-system/page-template.md#2-页面设计说明)中的「响应式设计」执行；不得仅填写 `responsiveProfile` 或“自适应”作为完成结论。规则适用于手写页面和脚手架页面。
 
 | 内容层级 | 空间不足时的要求 |
 |---|---|

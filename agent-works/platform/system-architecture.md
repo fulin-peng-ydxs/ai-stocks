@@ -2,8 +2,6 @@
 
 本文面向开发者，维护「复盘啦」的系统分层、运行单元、模块依赖、数据流、存储所有权及故障边界。依据为当前仓库源码、配置和启动脚本；部署定义不代表某台服务器已经按该方式运行。
 
-参考：[任务运行态](task-runtime.md) · [环境配置](environment-configuration.md) · [布局实现](frontend-layout.md) · [权限架构](system-rbac-tenant.md) · [设计规则](../../DESIGN.md) · [首次使用](../../README.md) · [项目命令](../../AGENTS.md) · [开发验证](../testing/guide.md)。
-
 ## 运行单元与系统分层
 
 系统以收盘后的 A 股研究为主：数据采集和质量治理产出行情事实，指标引擎形成可组合的研究输入，方案驱动筛选、评分、回测和跟踪。盘感训练与交易纪律分别承接模拟交易和私人真实持仓记录。
@@ -43,13 +41,13 @@ flowchart TB
 
 | 能力 | 主要代码入口（相对 `backend/`，前端另注） | 输入、输出与依赖 | 详细正文 |
 | --- | --- | --- | --- |
-| 数据采集与治理 | `services/ingest.py`、`pipeline.py`、`data_report.py`、`data_verify.py` | 公开数据源 → DuckDB 行情/参考事实、来源证据及质量台账；后台任务负责执行，调度只负责触发 | [数据管理](data-management.md)、[个股采集](stock-collection.md)、[板块采集](board-collection.md)、[ST](st-status.md)、[分时](stock-intraday.md) |
-| 指标与研究方案 | `indicators/`、`screening/profile.py`、`scoring/score_profile.py`、`signals/trade_profile.py` | DuckDB 原子指标定义 + PG 方案/版本 → 指标引用、条件树、权重与买卖约束；不直接产生持仓或成交 | [技术指标](technical-indicators.md)、[研究方案](config-definitions.md) |
-| 筛选、评分与回测 | `services/screen_score.py`、`backtest_service.py`，`screening/`、`scoring/`、`backtest/` | 点时行情 + 方案 → 候选、榜单、撮合及验证结果；榜单缓存归方案 owner，回测资产归实际执行者 | [选股与榜单](screening-and-board.md)、[回测](backtest.md) |
-| 市场复盘与板块关联 | `api/limit_ladder.py`、`services/stock_board_correlation.py`、`api/sectors.py` | 行情/ST → 涨停梯队；个股及板块共同收益 → 走势冠军；板块字典/指数/成分支撑板块工作台与钻取 | [天梯](limit-ladder.md)、[走势关联](stock-board-correlation.md)、[板块](board-collection.md) |
-| 个股查询与分组 | `api/stocks.py`、`api/stock_groups.py`、`groups/stock_group.py` | 行情/指标/买卖方案 → 图表与信号；PG 分组保存用户跟踪对象，查询工作台复用行情分析组件 | [个股与分组](stocks-and-groups.md) |
-| 训练与交易纪律 | `services/training_service.py`、`trade_discipline_service.py` | 训练消费历史行情及撮合能力；纪律消费交易日历、股票参考与私人规则/成交账本；两者分别保存 PG 用户资产 | [盘感训练](market-sense-training.md)、[交易纪律](trade-discipline.md) |
-| 平台控制与布局 | `auth/`、`api/layout.py`、`storage/layout_config.py`，前端 `stores/auth.ts`、`layout/` | 后端权限与归属控制上述业务入口；布局预设/页面/用户覆盖控制呈现，不改变指标、撮合或资产可见性 | [权限](system-rbac-tenant.md)、[环境配置](environment-configuration.md) |
+| 数据采集与治理 | `services/ingest.py`、`pipeline.py`、`data_report.py`、`data_verify.py` | 公开数据源 → DuckDB 行情/参考事实、来源证据及质量台账；后台任务负责执行，调度只负责触发 | [数据管理](../architecture/data-management.md)、[个股采集](../architecture/stock-collection.md)、[板块采集](../architecture/board-collection.md)、[ST](../architecture/st-status.md)、[分时](../architecture/stock-intraday.md) |
+| 指标与研究方案 | `indicators/`、`screening/profile.py`、`scoring/score_profile.py`、`signals/trade_profile.py` | DuckDB 原子指标定义 + PG 方案/版本 → 指标引用、条件树、权重与买卖约束；不直接产生持仓或成交 | [技术指标](../architecture/technical-indicators.md)、[研究方案](../architecture/config-definitions.md) |
+| 筛选、评分与回测 | `services/screen_score.py`、`backtest_service.py`，`screening/`、`scoring/`、`backtest/` | 点时行情 + 方案 → 候选、榜单、撮合及验证结果；榜单缓存归方案 owner，回测资产归实际执行者 | [选股与榜单](../architecture/screening-and-board.md)、[回测](../architecture/backtest.md) |
+| 市场复盘与板块关联 | `api/limit_ladder.py`、`services/stock_board_correlation.py`、`api/sectors.py` | 行情/ST → 涨停梯队；个股及板块共同收益 → 走势冠军；板块字典/指数/成分支撑板块工作台与钻取 | [天梯](../architecture/limit-ladder.md)、[走势关联](../architecture/stock-board-correlation.md)、[板块](../architecture/board-collection.md) |
+| 个股查询与分组 | `api/stocks.py`、`api/stock_groups.py`、`groups/stock_group.py` | 行情/指标/买卖方案 → 图表与信号；PG 分组保存用户跟踪对象，查询工作台复用行情分析组件 | [个股与分组](../architecture/stocks-and-groups.md) |
+| 训练与交易纪律 | `services/training_service.py`、`trade_discipline_service.py` | 训练消费历史行情及撮合能力；纪律消费交易日历、股票参考与私人规则/成交账本；两者分别保存 PG 用户资产 | [盘感训练](../architecture/market-sense-training.md)、[交易纪律](../architecture/trade-discipline.md) |
+| 平台控制与布局 | `auth/`、`api/layout.py`、`storage/layout_config.py`，前端 `stores/auth.ts`、`layout/` | 后端权限与归属控制上述业务入口；布局预设/页面/用户覆盖控制呈现，不改变指标、撮合或资产可见性 | [权限](system-rbac-tenant.md)、[环境配置](environment-configuration.md)、[布局实现](../configurable-layout-system/frontend-layout.md) |
 
 依赖方向为“行情和参考事实 → 原子指标 → 方案驱动的筛选/评分/信号 → 回测验证”。个股分析、板块、天梯与训练按各自场景消费事实和共享引擎，交易纪律记录真实操作，不从训练账户或回测账户反推真实持仓。认证授权横切这些入口，不构成单独的行情计算层；配置管理定义输入，不为每个消费模块复制指标公式。
 
@@ -61,7 +59,7 @@ flowchart TB
 | PostgreSQL | 用户、租户、角色、菜单和功能点、用户方案及版本、回测与训练资产、交易纪律、平台配置、用户偏好、任务日志及调度、天梯协调账本与审计 outbox；`pg_ddl.py` 和各 PG 仓储 | 用户私有资产按请求上下文的 `tenant_id + owner_user_id` 隔离，不能信任前端归属 |
 | Redis | 会话、权限、验证码、限流等短状态；来源共享请求额度；已落库分时的按版本读取缓存 | 不作行情或资产的权威来源；不同使用场景分别决定故障关闭或降级 |
 
-双库联合需求由服务层分别取数、控制规模后内存合并，禁止跨库 JOIN。表目录从物理结构发现表与字段，元数据、鲜活度及质量策略的接入流程由 [数据管理](data-management.md) 维护，不在系统总览冻结表数量或复制字段字典。
+双库联合需求由服务层分别取数、控制规模后内存合并，禁止跨库 JOIN。表目录从物理结构发现表与字段，元数据、鲜活度及质量策略的接入流程由 [数据管理](../architecture/data-management.md) 维护，不在系统总览冻结表数量或复制字段字典。
 
 用户资产的旧库升级与任务运行态切换是不同操作，分别见 [资产迁移](system-rbac-tenant.md#旧版用户资产的一次性迁移) 和 [运行态迁移](task-runtime.md#一次性升级与受控回滚)。任务表的实际数据库按 marker 路由，不能把尚未迁移或已回退的部署直接当作 PG 运行态统计。
 
@@ -69,7 +67,7 @@ flowchart TB
 
 `backend/storage/duckdb_client.py` 提供一个专用写连接和同进程逻辑只读连接池。写连接内部以 `RLock` 保护操作；读连接利用 MVCC 读取已提交快照。默认读池大小为 4，借连接最多等待 3 秒，耗尽返回 503；配置为 0 时回退到写连接串行查询。逻辑只读池的物理打开配置与写连接一致，只读性通过单条查询的 SQL 类型检查约束，不能把它当作允许跨进程并行写入的能力。
 
-`backend/storage/repository.py::MarketRepository` 提供行情幂等写入、指定日期行情和点时股票池；`backend/market_identity.py` 统一证券更码生效日。行情查询只消费业务日及以前记录，复权因子通过 `COALESCE(adj_factor_clean, adj_factor)` 读取。训练股票池与榜单/筛选的 `wide_snapshot` 消费链不同，不能把某个股票池的硬过滤扩展成全系统默认。原子计算见 [技术指标](technical-indicators.md)，撮合记账见 [回测](backtest.md)，ST 与限幅见 [ST 事实](st-status.md)。
+`backend/storage/repository.py::MarketRepository` 提供行情幂等写入、指定日期行情和点时股票池；`backend/market_identity.py` 统一证券更码生效日。行情查询只消费业务日及以前记录，复权因子通过 `COALESCE(adj_factor_clean, adj_factor)` 读取。训练股票池与榜单/筛选的 `wide_snapshot` 消费链不同，不能把某个股票池的硬过滤扩展成全系统默认。原子计算见 [技术指标](../architecture/technical-indicators.md)，撮合记账见 [回测](../architecture/backtest.md)，ST 与限幅见 [ST 事实](../architecture/st-status.md)。
 
 ### 缓存与物化结果
 
@@ -79,10 +77,10 @@ flowchart TB
 | --- | --- | --- |
 | 会话和权限 | Redis；TTL、黑名单与 `perm_ver` 校验；鉴权依赖失败关闭 | [权限架构](system-rbac-tenant.md) |
 | 外部源请求额度 | Redis；同来源共享频率与在途保护，不能用增加工作并发绕过 | [环境配置中的请求机制](environment-configuration.md#行情请求参数与来源能力) |
-| 分时读取缓存 | Redis；从 DuckDB 归档生成，key 包含标的、日期和覆盖修订，缓存失败可回读数据库 | [分时归档](stock-intraday.md) |
-| 指标与覆盖统计 | 有界进程内缓存；数据修订及参数指纹变化失效，消费方遵守复制边界 | [技术指标](technical-indicators.md)、[数据管理](data-management.md) |
-| 榜单 | PG 评分快照；按方案真实 owner、版本和日期物化，核对参数及 ST 输入版本 | [选股与榜单](screening-and-board.md) |
-| 天梯与走势关联 | DuckDB 分析快照；分别执行版本发布、读取自检或首次计算协议 | [连板天梯](limit-ladder.md)、[走势关联](stock-board-correlation.md) |
+| 分时读取缓存 | Redis；从 DuckDB 归档生成，key 包含标的、日期和覆盖修订，缓存失败可回读数据库 | [分时归档](../architecture/stock-intraday.md) |
+| 指标与覆盖统计 | 有界进程内缓存；数据修订及参数指纹变化失效，消费方遵守复制边界 | [技术指标](../architecture/technical-indicators.md)、[数据管理](../architecture/data-management.md) |
+| 榜单 | PG 评分快照；按方案真实 owner、版本和日期物化，核对参数及 ST 输入版本 | [选股与榜单](../architecture/screening-and-board.md) |
+| 天梯与走势关联 | DuckDB 分析快照；分别执行版本发布、读取自检或首次计算协议 | [连板天梯](../architecture/limit-ladder.md)、[走势关联](../architecture/stock-board-correlation.md) |
 
 ## 代表性请求与数据链路
 
@@ -94,13 +92,13 @@ flowchart TB
 4. 榜单、筛选和回测通过统一指标及方案引擎消费这些事实；用户方案与结果按真实 owner 在 PG 读取或保存。
 5. 采集不隐式发起全量结果维护。榜单与天梯按所属版本协议自检，走势关联缺失快照时按业务日和范围幂等创建首次计算；显式失效、重算及其权限由所属模块维护。
 
-日期、股本、市值和源端恢复细节见 [个股采集](stock-collection.md)、[板块采集](board-collection.md)、[ST](st-status.md) 与 [分时](stock-intraday.md)；质量台账闭环见 [数据管理](data-management.md)。
+日期、股本、市值和源端恢复细节见 [个股采集](../architecture/stock-collection.md)、[板块采集](../architecture/board-collection.md)、[ST](../architecture/st-status.md) 与 [分时](../architecture/stock-intraday.md)；质量台账闭环见 [数据管理](../architecture/data-management.md)。
 
 ### 身份、配置与前端装配
 
 `AuthMiddleware` 对受控 API 默认拒绝，在请求上下文中注入身份与归属；JWT 不携带权限集合，服务按 PG 状态和 `perm_ver` 校验。`/api/auth/me` 返回菜单与功能码，前端 store、路由守卫和 `v-permission` 消费同一结果，按钮显隐不代替后端授权。
 
-`backend/config/settings.py` 将非敏感 YAML 基线与 PG 白名单覆盖层提供给业务消费者；环境变量负责敏感值、连接和启动开关。视觉预设、页面布局配置与用户偏好使用各自 PG 表，不能当成普通 `app_config`。前端通过 `LayoutHost`、页面注册和组件目录组织布局，布局覆盖与视觉预设分通道应用；加载、合并、保存及失败机制见 [前端布局实现](frontend-layout.md)，配置来源与归属见 [环境配置](environment-configuration.md)。
+`backend/config/settings.py` 将非敏感 YAML 基线与 PG 白名单覆盖层提供给业务消费者；环境变量负责敏感值、连接和启动开关。视觉预设、页面布局配置与用户偏好使用各自 PG 表，不能当成普通 `app_config`。前端通过 `LayoutHost`、页面注册和组件目录组织布局，布局覆盖与视觉预设分通道应用；加载、合并、保存及失败机制见 [前端布局实现](../configurable-layout-system/frontend-layout.md)，配置来源与归属见 [环境配置](environment-configuration.md)。
 
 ## 运行装配与生命周期
 
@@ -119,11 +117,11 @@ flowchart TB
 
 前端制品为 `frontend/dist`，由 Vite 构建、FastAPI 在生产启动方式下托管。构建执行链由 `frontend/package.json` 定义。
 
-常用与专项检查的触发、套件调用、隔离和持续接入统一见 [CI 编排与持续维护](continuous-integration.md)。数据库初始化与升级语义见 [数据库专题](database-lifecycle.md)。
+常用与专项检查的触发、套件调用、隔离和持续接入统一见 [CI 编排与持续维护](../testing/continuous-integration.md)。数据库初始化与升级语义见 [数据库专题](database-lifecycle.md)。
 
 ## 变更与验证入口
 
-装配变化回查 `backend/main.py`、`backend/cli.py`、启动脚本和前端代理；持久层变化回查双库 DDL、仓储和目录；共享机制变化核对上下游消费者，按[架构文档维护条件](../testing/guide.md#架构文档维护条件)更新所属专题。
+装配变化回查 `backend/main.py`、`backend/cli.py`、启动脚本和前端代理；持久层变化回查双库 DDL、仓储和目录；共享机制变化核对上下游消费者，按[架构文档维护条件](../../AGENTS.md#项目定位与维护入口)更新所属专题。
 
 相关验证入口为 `backend/tests/test_duckdb_read_pool.py`、`test_task_runtime_storage.py`、`test_data_catalog_dual.py`，以及各模块测试；前端注册和布局契约在 `frontend/src/layout/__tests__/`。这些入口用于定位存储和装配覆盖，不代表已经执行服务或业务验收。
 

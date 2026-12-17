@@ -2,8 +2,6 @@
 
 本文说明股票查询、行情分析、信号详情与分组管理的数据口径、请求协调和页面消费链路。
 
-参考：[个股采集](stock-collection.md) · [分时归档](stock-intraday.md) · [设计规范](../../DESIGN.md) · [E2E 指南](../e2e-automation/guide.md)。
-
 ## 核心技术
 
 ### 个股列表：服务端排序 + 分页
@@ -12,7 +10,7 @@
 - 排序字段走白名单映射防注入：`_STOCK_SORT_COLS`（`stocks.py`）只放行 `pct_chg / close / name / industry / code`，其余回落 `pct_chg`；`sort_order` 仅 `asc/desc`。排序统一 `... NULLS LAST, sb.code ASC`（`stocks.py`），停牌（当日无行情）的 NULL 涨跌幅恒排末尾，并以 code 作稳定次序键。
 - 当日涨跌幅按交易日 `LEFT JOIN daily_bar` 现算 `(close/pre_close-1)*100`（`stocks.py`），`trade_date` 缺省取 `max(trade_date)`。
 - 空行情边界：默认截止日统一经 `_latest_market_date()` 读取；日线或指数表为空时不把 `NaT` 传入 SQL，也不以当前日期补造行情。股票列表、K线、基准、信号及可见买卖方案评估返回各自空结果，缺失日期为 `null`；显式历史日期仍执行点时 ST 门禁，非法基准及不可见方案仍拒绝。
-- 退市/ST 口径：`board='退市'` 只看 `delist_date IS NOT NULL`，其余板块一律 `delist_date IS NULL` 排除退市；`board='ST'` 与 `exclude_st` 均读取查询日 `stock_st_status_daily` 的准确点时事实，缺失或刷新批次未发布时拒绝返回残缺结果。
+- [全市场查询](../../backend/api/stocks.py)按交易日 T 判断上市状态。排除上市日晚于 T 的股票，退市日为空或晚于 T 的股票按当日有效证券代码和[点时 ST 事实](st-status.md)划入正常或 ST，不能因后来退市提前剔除。退市日不晚于 T 且退市前或当日有历史行情时才进入退市范围，ST 取不晚于退市日的最近准确记录。依赖的事实缺失或未通过发布门时拒绝返回残缺结果。
 - 行业/概念筛选统一使用同花顺 `board_dict + board_member` 累计归属，选项由 `GET /stocks/membership-options` 按行业、概念稳定返回，列表与分组接口共同消费 `membership_board_code`。指定历史交易日时排除 `first_seen_date` 明确晚于该日的关系；存量空日期视为历史已存在。该口径不同于列表“行业”列的证监会行业分类。
 - 只有认证上下文具备 `stock-group:view`（或 system）时才构造 `StockGroupRepo` 并批量调用 `groups_for_codes`；无权限时统一返回空 `groups`，不读取分组资产，也不会因仓库构造而创建默认分组。前端同时隐藏分组列、分组视图和对应页面设置元数据。
 - 股票当前页在最终分页行形成后，以响应 `trade_date` 一次批量读取 `stock_board_correlation_state + stock_board_correlation + board_dict` 并附加可选 `related_boards`；分组页先从 PG 取资产、再从 DuckDB 取行情，最终只对当前页按各行 `last_date` 批量合并摘要，禁止跨库 JOIN。禁止用最新结果填充历史行。缺档与样本不足按[走势关联](stock-board-correlation.md#样本不足时沿用历史结果)分别处理。
@@ -65,17 +63,19 @@
 
 股票列表和榜单共用 `StockGroupBatchActions`。加入已有分组须有可选分组，提交时校验目标仍存在。移出须有当前分组和已选股票。请求期间互斥，成功只清除本次提交的选择。
 - 选择购物车（`StocksView.vue` `cart`）在前端维护，按 code 去重，跨分页/跨搜索/跨普通查询与分组视图累积，切换上下文（切分组）才清空（`StocksView.vue`）。表头全选只对「当前页」做并/差集（`toggleAllCur`，`StocksView.vue`）。
-- 进入详情时把「当前集合」写入 `stockSet` store（`frontend/src/stores/stockSet.ts`）：来源可为分组成员、列表当前页或勾选集，记录有序 `items`、`query`（可续拉）、`total`、`loadedPages`、`pageSize`。通过 `pageSessionStorage` 按租户、用户隔离写入当前 Tab 的 sessionStorage；刷新可恢复，关闭 Tab、退出登录或切换身份时清理，并移除旧 localStorage 快照。存储失败的降级及共享机制见[布局专题的会话生命周期](frontend-layout.md#会话生命周期与返回现场)。
+- 进入详情时把「当前集合」写入 `stockSet` store（`frontend/src/stores/stockSet.ts`）：来源可为分组成员、列表当前页或勾选集，记录有序 `items`、`query`（可续拉）、`total`、`loadedPages`、`pageSize`。通过 `pageSessionStorage` 按租户、用户隔离写入当前 Tab 的 sessionStorage；刷新可恢复，关闭 Tab、退出登录或切换身份时清理，并移除旧 localStorage 快照。存储失败的降级及共享机制见[布局专题的会话生命周期](../configurable-layout-system/frontend-layout.md#会话生命周期与返回现场)。
 - 上一只/下一只导航（`StockDetailView.vue` `gotoNeighbor`）：先取集合内相邻 code；到达已加载边界且 `query` 存在时，按 `loadSetPage` 续拉上/下一页并合并（`appendPage` 按页号决定 unshift/push），实现跨页连续翻看。详情各数据通道通过 `beginRequest/isCurrentRequest` 取消旧请求并丢弃迟到响应，避免切股后旧数据覆盖当前股票。
 
 ## 查询截面与分组收益
 
-全市场与分组沿用同一交易日、代码或名称、上市板块、同花顺行业或概念条件。默认取最新交易日，退市股只参与退市范围的历史查询。服务端筛选、排序后分页，停牌导致的涨跌幅空值排后。
+全市场和分组均按所选交易日、上市板块、证券状态、代码或名称及同花顺行业或概念取交集。默认查询最新交易日。[分组查询](../../backend/groups/stock_group.py)保留已加入的成员，按查询日区分退市与在市状态。指定状态范围时只计当时已上市的成员。分组行情取截至查询日的最后交易点，保留实际行情日。全市场当日无行情时当日涨跌幅为空。两者均先筛选和排序再分页。
+
+个股、分组与板块行情的主排序方向只作用于有效值。空值始终排在有效值后，同值按代码升序。内存排序使用[行情排序函数](../../backend/common/market_sort.py)，与 SQL 的 `NULLS LAST` 对齐。
 
 - 数据管理模块：列表涨跌幅、K线、分组涨幅均读 `daily_bar`；`backend/groups/stock_group.py::StockGroupRepo._members_with_returns` 通过共享 `backend/price_adjustment.py::hfq_price_sql` 计算后复权基准价与截止价，再求分组收益；详情 K 线由 `MarketRepository.get_bars` 按请求的复权口径返回。
 - 默认自选分组：只有具备分组权限的业务链路才构造 `StockGroupRepo`；仓库按 `tenant_id + owner_user_id` 确保每个归属者存在 `grp_default_{owner_user_id}`，固定为“自选”和项目默认色，不可改名/改色/删除。
 - `stock_group` 以 `(tenant_id, owner_user_id, id)` 为键，`stock_group_member` 以 `(tenant_id, owner_user_id, group_id, code)` 保证组内唯一。归属来自请求上下文，旧 DuckDB 定义仅供迁移。新建时成员加入日默认取建组日，追加已在组内的股票保留原加入日。手动修改 `add_date` 会改变收益基准。
-- 成员涨幅从加入日算至所选交易日。整组等权平均基于全组，不能只取筛选后或当前页的成员。
+- 成员以加入日起首个交易点为基准，以不晚于查询日的最后交易点为截止。两端缺少有效价格时收益为空。成员总数包含全部成员，整组收益在筛选和分页前只对有效收益等权平均，零收益参与平均，全部无效时返回空值。
 
 ## 方案评估与行情隔离
 

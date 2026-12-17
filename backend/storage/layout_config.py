@@ -1,4 +1,4 @@
-"""可配置布局系统持久化（agent-works/architecture/frontend-layout.md）。
+"""可配置布局系统持久化（agent-works/configurable-layout-system/frontend-layout.md）。
 
 后端分别保存视觉预设与受控的页面、用户覆盖层。页面实际结构仍由前端
 PageLayout 声明提供，后端负责最终守门：schema 版本、路径白名单、类型和值域，

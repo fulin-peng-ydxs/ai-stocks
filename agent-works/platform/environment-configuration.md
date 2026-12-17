@@ -2,8 +2,6 @@
 
 本文说明环境变量、变量文件、YAML 基线和数据库配置覆盖层的加载顺序、生效边界、环境身份与运行档案，并说明布局和用户偏好的配置来源、存储与作用域。
 
-参考：[测试用户](../testing/test-users.md) · [E2E 指南](../e2e-automation/guide.md) · [前端布局实现](frontend-layout.md)。
-
 ## 核心技术
 
 ### 1. 配置来源分层
@@ -29,7 +27,7 @@ flowchart TD
 | `.env.local` | 本机后端敏感变量模板的实际文件 | `start.sh` | 由 `./start.sh` 的服务、`dev-users` 和 `e2e-user` 动作统一读取；直接 `python -m backend.cli ...` 与 `./start-web.sh` 不自动读取 |
 | `config/settings.yaml` | 非敏感默认值、路径、端口、运行参数基线 | `backend/config/settings.py` | `get_settings()` 缓存；改 YAML 后需 `/api/config/reload` 或重启刷新缓存 |
 | PostgreSQL `app_config` | Web 系统设置白名单覆盖值 | `backend/storage/app_config.py` | `get_effective_settings()` 每次重合并，下一次读取即生效；PG 不可用时回落 YAML |
-| PG 布局配置表 | 视觉预设、页面默认、组件字段开放策略、页面布局/组件用户层 | `backend/storage/layout_config.py` | 页面 effective 返回 page/user 层与字段策略，前端结合代码 default 合并；视觉预设独立加载和应用，见[实现专题](frontend-layout.md) |
+| PG 布局配置表 | 视觉预设、页面默认、组件字段开放策略、页面布局/组件用户层 | `backend/storage/layout_config.py` | 页面 effective 返回 page/user 层与字段策略，前端结合代码 default 合并；视觉预设独立加载和应用，见[实现专题](../configurable-layout-system/frontend-layout.md) |
 | PG 用户偏好表 | 明暗模式、导航模式、页面业务默认偏好、K 线偏好、设置抽屉跨页面偏好 | `backend/storage/user_preference.py`、`/api/user-preferences` | 只保存当前登录用户自己的偏好；未登录或接口失败时前端使用本地 fallback |
 | 方案/业务表 | 评分、买卖、筛选、定时任务等业务配置 | 各 repo/service | 不属于环境变量链路，按对应模块的版本和权限规则生效 |
 
@@ -62,7 +60,7 @@ flowchart TD
 | `AI_STOCKS_ENV` / `ENV` | `backend/devtools/environment_guard.py` | 调试账号与 E2E 临时数据写入的环境白名单 | 执行调试数据写入时必填；仅 `dev/development/local/test/testing` 放行，空值、未知值和生产值全部拒绝 | `dev-users`、后端 E2E 健康检查和临时用户夹具每次执行时读取 |
 | `AI_STOCKS_E2E_WRITE` | `backend/devtools/environment_guard.py`、`/api/health/e2e` | 允许 Playwright 创建并物理销毁临时 PG 用户 | 默认未启用；只有精确值 `1` 放行，且必须同时满足本地/测试环境白名单 | 启动被测后端和执行 Playwright 时必须同时显式传入；回归结束后重启后端移除 |
 | `AI_STOCKS_E2E_LOGIN_BYPASS` | `backend/devtools/environment_guard.py::e2e_login_rate_bypass_enabled()`、`backend/services/auth_service.py::login` | 豁免登录接口的单 IP 限流（`login_rate_per_min`），供全量 Playwright 三视口并行密集登录 | 默认未启用；须满足上表调试环境白名单 + `AI_STOCKS_E2E_WRITE=1` + 本变量=`1` 三重门控同时成立。仅放开 login 的 IP 限流，账号锁定/失败计数/验证码等其余防滥用不受影响；生产（prod 强制去 E2E_WRITE）永不满足 | 仅全量 E2E 临时使用；启动被测后端时显式传入，回归结束后重启后端移除 |
-| `AI_STOCKS_DUCKDB_READ_ONLY` | `backend/storage/duckdb_client.py::get_client()`、`backend/storage/ddl.py::init_db()` | 后端以只读模式连接 DuckDB（不持单文件写锁、跳过 DDL/sequence 初始化） | 默认未启用（读写）；仅值为 `1` 时只读。公开回测时后端与夹具跨进程只读同一行情库，后端须以只读启动。实际写 DuckDB 的夹具须先停服，见 [E2E 指南](../e2e-automation/guide.md) | 仅 E2E 临时使用；生产/日常保持缺省读写。回归结束后重启后端移除 |
+| `AI_STOCKS_DUCKDB_READ_ONLY` | `backend/storage/duckdb_client.py::get_client()`、`backend/storage/ddl.py::init_db()` | 后端以只读模式连接 DuckDB（不持单文件写锁、跳过 DDL/sequence 初始化） | 默认未启用（读写）；仅值为 `1` 时只读。公开回测时后端与夹具跨进程只读同一行情库，后端须以只读启动。实际写 DuckDB 的夹具须先停服，见 [E2E 指南](../testing/e2e-automation.md) | 仅 E2E 临时使用；生产/日常保持缺省读写。回归结束后重启后端移除 |
 | `AI_STOCKS_DUCKDB_READ_POOL_SIZE` | `backend/storage/duckdb_client.py::get_read_client()` | 覆盖 DuckDB 逻辑只读连接池大小 | `0..32`；缺省读 `duckdb.read_pool_size=4`，设 `0` 会回退到专用写连接串行查询 | 启动时读取，修改后重启 |
 | `AI_STOCKS_TASK_STORAGE_BACKEND` | `backend/storage/task_runtime.py` | 选择任务/日志/调度运行态存储 | `auto`（默认）只在 PG 存在 `migration.task_runtime_pg_v1` applied 标记后使用 PG；标记不可读时 fail-closed，不猜测切库；`duckdb` 仅用于已执行受控回退后的紧急切回；`postgres` 缺标记也会 fail-closed | 启动时读取，禁止运行中切换或双写 |
 | `AI_STOCKS_ENV_FILE` | `scripts/load-local-env.sh` | 覆盖后端和 Playwright 启动器要读取的变量文件路径 | 仅自动化验证变量加载器时使用；日常缺省为仓库根目录 `.env.local` | `start.sh` 及 `scripts/run-playwright.sh` 启动子进程前 |
@@ -257,9 +255,9 @@ localStorage 不作为登录用户配置或偏好权威。在配置与偏好链�
 | 离线/接口失败 fallback | 页面可继续使用旧本地值渲染，不能宣称云端已保存 |
 | 旧偏好迁移源 | 登录后由前端迁移器一次性迁到 PG，并写迁移 marker |
 
-公开外观目录可用于登录前首屏缓存。当前实现还将视觉预设选择 key 保存在本地，该选择尚未接入 PG 同步，属于现有持久化边界，不能据此扩大其他登录用户偏好的本地权威范围；见[前端布局实现](frontend-layout.md#视觉预设明暗模式与比例装配)。
+公开外观目录可用于登录前首屏缓存。当前实现还将视觉预设选择 key 保存在本地，该选择尚未接入 PG 同步，属于现有持久化边界，不能据此扩大其他登录用户偏好的本地权威范围；见[前端布局实现](../configurable-layout-system/frontend-layout.md#视觉预设明暗模式与比例装配)。
 
-临时搜索、查询现场和当次运行参数不属于 localStorage 持久偏好；按 DESIGN 的状态生命周期选择实例会话、URL 或统一的返回现场 sessionStorage 入口。页面设置折叠属于已声明的持久偏好，按 DESIGN“设置抽屉”执行。各本地 fallback 的身份隔离现状见[前端布局实现](frontend-layout.md#权限兼容与变更影响)，不能把允许回退解释为已满足全部身份隔离要求。
+临时搜索、查询现场和当次运行参数不属于 localStorage 持久偏好；按 DESIGN 的状态生命周期选择实例会话、URL 或统一的返回现场 sessionStorage 入口。页面设置折叠属于已声明的持久偏好，按 DESIGN“设置抽屉”执行。各本地 fallback 的身份隔离现状见[前端布局实现](../configurable-layout-system/frontend-layout.md#权限兼容与变更影响)，不能把允许回退解释为已满足全部身份隔离要求。
 
 `stockSet` 这类“当前股票集合/工作上下文”不是配置项，也不按用户偏好权威处理；如果后续要云端化，应按用户资产或工作集单独设计。
 

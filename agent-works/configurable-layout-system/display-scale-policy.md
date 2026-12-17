@@ -2,8 +2,6 @@
 
 本文维护自动/自定义比例的适用边界、偏好归属及缩放坐标契约；公式、常量和匹配算法见对应实现，不在消费页面复制。
 
-参考：[设计规范](../../DESIGN.md) · [前端布局实现](../architecture/frontend-layout.md) · [环境配置](../architecture/environment-configuration.md) · [页面检查](responsive-pages.md) · [组件清单](responsive-components.md)。
-
 ## 自动比例
 
 自动缩放指数使用系统外观配置 `ui.display.auto_scale_exponent`；后端默认与值域以 [app_config.py](../../backend/storage/app_config.py) 元数据为准，前端非法值回退由 [displayScalePolicy.ts](../../frontend/src/layout/displayScalePolicy.ts) 承接。
@@ -35,6 +33,8 @@
 Tooltip、Popover、Select、DatePicker 等 Popper 浮层通过应用级唯一容器入口挂入 `#app`，与触发器共用原生 `zoom` 坐标系；依赖层可通过锁版本补丁将视口裁剪边界换入布局坐标，页面不得增加私有补偿、二次缩放或逐个关闭 Teleport。Dialog、Drawer、MessageBox 的 body 级遮罩复用整体 `zoom`，内部面板不重复缩放，全屏抽屉高度与弹窗上限服从该画布。Message、Notification 按浏览器视口堆叠并保持自身 100% 比例。股票图表的 HTML 行情浮层使用独立的 body 浮层适配。
 
 ## 验证
+
+比例或断点变化时按[响应式规则](../../DESIGN.md#8-响应式行为)定位[受影响的组件](responsive-components.md)，将实际验证覆盖记入[页面矩阵](responsive-pages.md)。
 
 - 前端覆盖自动比例、非法值回退、手动模式隔离、尺寸档案匹配与首屏缓存恢复。
 - 后端覆盖元数据默认值、值域校验、公开读取白名单和旧预设迁移。

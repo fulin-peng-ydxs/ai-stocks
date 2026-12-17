@@ -33,7 +33,7 @@
 - **异步任务**：[async_task.py](../../../backend/services/async_task.py) 已注册 `board` 任务类型并纳入写任务互斥、取消/续跑能力；checkpoint 覆盖字典类型、成分/指数板块代码和资金流类型+周期。
 - **采集编排**：[IngestionService](../../../backend/services/ingest.py) 已实现板块四阶段编排，[DailyPipeline](../../../backend/services/pipeline.py) 已把板块作为默认步骤接入每日流程，并保持失败后继续质检、最终 `ok=false` 的真实状态。
 - **数据概览**：[ddl.py](../../../backend/storage/ddl.py) 已注册 `board` 维度；[data_admin.py](../../../backend/api/data_admin.py) 除维度行外还返回板块 4 表行数、类型数、三类覆盖、最新日期、活跃问题分类和最近更新状态。
-- **配置覆盖层**：[environment-configuration.md](../../architecture/environment-configuration.md) YAML 基线 ⊕ `app_config` PG 覆盖，消费端用 `get_effective_settings()`。
+- **配置覆盖层**：[environment-configuration.md](../../platform/environment-configuration.md) YAML 基线 ⊕ `app_config` PG 覆盖，消费端用 `get_effective_settings()`。
 - **数据源抽象**：[base.py](../../../backend/datasource/base.py) `DataSource` + `rate_limited`/`with_retry` 装饰器。板块数据是关系型（非个股时间序列），已按 research.md 附录**单独封装 `ThsBoardSource`**，不进 `_source_for` 选源链。
 
 ### 2.3 页面与权限基座
