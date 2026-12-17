@@ -312,7 +312,15 @@ def test_startup_uses_complete_initializer(databases, monkeypatch):
     from backend.main import _check_storages
 
     monkeypatch.setattr(storage, "get_redis_client", lambda: SimpleNamespace(ping=lambda: True))
+    assert lifecycle.lifecycle_plan(duck, pg)["mode"] == "init"
     _check_storages()
+    assert lifecycle.verify_database(duck, pg, require_pg_routes=True)["ok"]
+    # 已验收库的自动路径也叫 upgrade；正常恢复必须保留已有数据和管理员配置。
+    plan = lifecycle.lifecycle_plan(duck, pg)
+    assert plan["mode"] == "upgrade" and plan["completion_marker"]
+    pg.execute("UPDATE sys_menu SET title='恢复前标题' WHERE id='/board'")
+    _check_storages()
+    assert pg.query_df("SELECT title FROM sys_menu WHERE id='/board'").iloc[0, 0] == "恢复前标题"
     assert lifecycle.verify_database(duck, pg, require_pg_routes=True)["ok"]
 
 

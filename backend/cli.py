@@ -215,7 +215,37 @@ def _code_list(value: str) -> list[str]:
 
 
 def _stock_codes(value: str) -> list[str]:
-    return [code.upper() for code in _code_list(value)]
+    from backend.services.stock_ingest import normalize_ingest_codes
+
+    try:
+        return normalize_ingest_codes(value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _stock_scope(parser: argparse.ArgumentParser, *, offline: bool = False) -> None:
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--codes", type=_stock_codes, help="逗号分隔的股票代码（如 600000.SH,000001.SZ）")
+    scope.add_argument("--limit", type=_positive_int,
+                       help="按代码顺序取本地日线前 N 只" if offline else "只取股票名册前 N 只")
+
+
+def _history_years(value: str) -> int:
+    from backend.services.stock_ingest import normalize_history_years
+
+    try:
+        return normalize_history_years(int(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _ingest_concurrency(value: str) -> int:
+    from backend.services.stock_ingest import normalize_ingest_concurrency
+
+    try:
+        return normalize_ingest_concurrency(int(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def _print_ingest_result(label: str, result: dict) -> int:
@@ -279,8 +309,7 @@ def cmd_valuation(args: argparse.Namespace) -> int:
 def cmd_rebuild_price_factors(args: argparse.Namespace) -> int:
     from backend.services import IngestionService
 
-    codes = _resolve_codes(args)
-    result = IngestionService().rebuild_price_factors(codes=codes)
+    result = IngestionService().rebuild_price_factors(codes=args.codes, limit=args.limit)
     return _print_ingest_result("干净复权因子/前收盘重算", result)
 
 
@@ -767,49 +796,43 @@ def build_parser() -> argparse.ArgumentParser:
     p_database.set_defaults(func=cmd_database)
 
     p_bf = sub.add_parser("backfill", help="全量回填数据")
-    p_bf.add_argument("--codes", type=_stock_codes, help="逗号分隔的代码子集（如 600000.SH,000001.SZ）")
-    p_bf.add_argument("--limit", type=_positive_int, help="只取列表前 N 只（小批量验证）")
-    p_bf.add_argument("--years", type=_positive_int, default=None, help="历史年数（默认按生效配置）")
-    p_bf.add_argument("--concurrency", type=_positive_int, default=None, help="并发线程数，多个线程共享来源限流")
+    _stock_scope(p_bf)
+    p_bf.add_argument("--years", type=_history_years, help="历史年数 1～30（默认按生效配置）")
+    p_bf.add_argument("--concurrency", type=_ingest_concurrency, help="并发线程数 1～16，多个线程共享来源限流")
     p_bf.set_defaults(func=cmd_backfill)
 
     p_up = sub.add_parser("update", help="增量更新数据")
-    p_up.add_argument("--codes", type=_stock_codes, help="逗号分隔的代码子集")
-    p_up.add_argument("--limit", type=_positive_int, help="只取列表前 N 只")
-    p_up.add_argument("--concurrency", type=_positive_int, default=None, help="并发线程数，默认按配置，多个线程共享来源限流")
+    _stock_scope(p_up)
+    p_up.add_argument("--concurrency", type=_ingest_concurrency, help="并发线程数 1～16，默认按配置，多个线程共享来源限流")
     p_up.set_defaults(func=cmd_update)
 
     p_dl = sub.add_parser("delisted", help="灌入退市股历史（baostock，防幸存者偏差）")
     p_dl.add_argument("--enrich", action="store_true", help="同时用 baostock 补全全市场上市/退市日")
     p_dl.add_argument("--limit", type=_positive_int, help="只灌前 N 只退市股（小批量验证）")
-    p_dl.add_argument("--years", type=_positive_int, default=None, help="历史年数（默认按生效配置）")
+    p_dl.add_argument("--years", type=_history_years, help="历史年数 1～30（默认按生效配置）")
     p_dl.set_defaults(func=cmd_delisted)
 
     p_val = sub.add_parser("valuation", help="补采历史估值与股本数据")
-    p_val.add_argument("--codes", type=_stock_codes, help="逗号分隔代码子集")
-    p_val.add_argument("--limit", type=_positive_int, help="只取前 N 只")
-    p_val.add_argument("--years", type=_positive_int, default=None, help="历史年数（默认按生效配置）")
-    p_val.add_argument("--concurrency", type=_positive_int, default=None, help="并发线程数，多个线程共享来源限流")
+    _stock_scope(p_val)
+    p_val.add_argument("--years", type=_history_years, help="历史年数 1～30（默认按生效配置）")
+    p_val.add_argument("--concurrency", type=_ingest_concurrency, help="并发线程数 1～16，多个线程共享来源限流")
     p_val.add_argument("--fill-gaps", action="store_true", dest="fill_gaps",
                        help="一次性历史回补：补在市股 total_mv 缺口（逐缺口驱动，不受整股断点跳过限制）")
     p_val.set_defaults(func=cmd_valuation)
 
     p_pf = sub.add_parser("rebuild-price-factors", help="全序列重算 adj_factor_clean/pre_close/涨跌停标记（不联网，不改源 adj_factor）")
-    p_pf.add_argument("--codes", type=_stock_codes, help="逗号分隔代码子集")
-    p_pf.add_argument("--limit", type=_positive_int, help="只取列表前 N 只")
+    _stock_scope(p_pf, offline=True)
     p_pf.set_defaults(func=cmd_rebuild_price_factors)
 
     p_rf = sub.add_parser("refetch-daily", help="重新联网拉取日线并覆盖入库（恢复源 adj_factor）")
-    p_rf.add_argument("--codes", type=_stock_codes, help="逗号分隔代码子集")
-    p_rf.add_argument("--limit", type=_positive_int, help="只取列表前 N 只")
+    _stock_scope(p_rf)
     p_rf.add_argument("--start", help="开始日 YYYY-MM-DD（默认取目标股票已入库最早日）")
     p_rf.add_argument("--end", help="结束日 YYYY-MM-DD（默认今天）")
-    p_rf.add_argument("--concurrency", type=_positive_int, help="并发线程数，多个线程共享来源限流")
+    p_rf.add_argument("--concurrency", type=_ingest_concurrency, help="并发线程数 1～16，多个线程共享来源限流")
     p_rf.set_defaults(func=cmd_refetch_daily)
 
     p_ind = sub.add_parser("indicators", help="兼容入口，指标已动态计算，不写库")
-    p_ind.add_argument("--codes", help="逗号分隔代码子集")
-    p_ind.add_argument("--limit", type=int, help="只取前 N 只")
+    _stock_scope(p_ind)
     p_ind.add_argument("--incremental", action="store_true", help="兼容参数，不触发预计算")
     p_ind.set_defaults(func=cmd_indicators)
 
@@ -854,7 +877,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_daily = sub.add_parser("daily", help="一键日常流程：更新行情(含补市值)→板块采集→数据质检→（可选）数据体检")
     p_daily.add_argument("--skip-update", action="store_true", help="跳过增量更新（数据已最新时，最省时）")
     p_daily.add_argument("--skip-board", action="store_true", help="跳过板块采集步骤（板块独立于行情更新）")
-    p_daily.add_argument("--verify", action="store_true", help="末尾跑数据体检")
+    p_daily.add_argument("--verify", action="store_true", help="末尾跑本地数据体检，未通过时返回非零")
     p_daily.set_defaults(func=cmd_daily)
 
     p_board = sub.add_parser("board", help="板块采集（板块概念）：全量回填/增量/分表")
@@ -870,12 +893,13 @@ def build_parser() -> argparse.ArgumentParser:
                          help="只采板块指数（board_bar）")
     p_board.add_argument("--fund", action="store_true", dest="only_fund",
                          help="只采板块资金流（board_fund_flow）")
-    p_board.add_argument("--codes", type=_code_list, help="逗号分隔板块代码子集（如 309121,881121）")
+    board_scope = p_board.add_mutually_exclusive_group()
+    board_scope.add_argument("--codes", type=_code_list, help="逗号分隔板块代码子集（如 309121,881121）")
     p_board.add_argument("--type", dest="board_type", choices=("concept", "industry"),
                          help="只采概念或行业板块")
-    p_board.add_argument("--limit", type=_positive_int, help="只取字典前 N 个板块（小批量验证）")
-    p_board.add_argument("--concurrency", type=_positive_int, choices=range(1, 17),
-                         help="成分/指数工作并发数，默认读取各阶段专属配置；不改变来源总频率")
+    board_scope.add_argument("--limit", type=_positive_int, help="只取字典前 N 个板块（小批量验证）")
+    p_board.add_argument("--concurrency", type=_ingest_concurrency,
+                         help="成分/指数工作并发数 1～16，默认读取各阶段专属配置；不改变来源总频率")
     p_board.add_argument("--start", help="指数采集开始日 YYYY-MM-DD（仅增量模式；留空按最新水位）")
     p_board.add_argument("--end", help="指数采集结束日 YYYY-MM-DD（留空=开始日）")
     p_board.add_argument("--force-members", action="store_true",

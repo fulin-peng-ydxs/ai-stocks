@@ -17,6 +17,8 @@ class CollectionQualityBatch:
     def __init__(self, ctx=None):
         self.scopes: dict[str, set[str] | None] = {}
         self.ctx = ctx
+        # 指数取源失败与落库质检分开统计。嵌套采集仍返回行数，外层任务统一发布失败范围。
+        self.failed_indices: dict[str, list[str]] = {}
 
     def include(self, domain: str, codes) -> None:
         if codes is None:
@@ -122,6 +124,10 @@ def checked_collection(method):
             if ctx and hasattr(ctx, "set_checkpoint"):
                 ctx.set_checkpoint(collection_quality_pending={})
             if isinstance(result, dict):
+                if batch.failed_indices:
+                    result.setdefault("stage_failures", {})["market_index"] = {
+                        "failed": len(batch.failed_indices), "codes": sorted(batch.failed_indices),
+                    }
                 result["quality"] = quality
                 result["quality_scopes"] = batch.payload()
             elif quality:

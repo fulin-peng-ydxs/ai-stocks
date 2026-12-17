@@ -50,6 +50,23 @@ _BAR_READY_SAMPLE = 10
 _BAR_READY_RATIO = 0.5
 
 
+def normalize_board_scope(codes, limit: int | None) -> list[str] | None:
+    """沿用板块代码数组和逗号分隔字符串，显式空范围不能退化为全量。"""
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise ValueError("板块采集 limit 必须是正整数")
+    if codes is None:
+        return None
+    if limit is not None:
+        raise ValueError("板块采集不能同时指定 codes 和 limit")
+    raw = codes.split(",") if isinstance(codes, str) else codes
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError("板块代码必须是数组或逗号分隔字符串")  # noqa: TRY004  任务参数统一映射为 400
+    result = list(dict.fromkeys(str(x).strip() for x in raw if x is not None and str(x).strip()))
+    if not result:
+        raise ValueError("指定板块时 codes 不能为空")
+    return result
+
+
 def normalize_board_stages(value) -> list[str] | None:
     """规范化板块采集阶段；None 表示默认全阶段，显式空数组属于非法配置。"""
     if value is None:

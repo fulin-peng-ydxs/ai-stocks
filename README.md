@@ -24,7 +24,7 @@ cp -n .env.local.example .env.local
 
 1. 运行 `./start.sh database plan`，确认 `ok=true`，核对 PG 实例、DuckDB 路径和安装类型。预检不会写入目标库。
 2. 按[数据库操作步骤](agent-works/platform/database-lifecycle.md#机制新装升级验收与失败恢复)选择新库 `init` 或旧库 `upgrade`。写入时必须同时传 `--apply` 和 `--expected-target-fingerprint`，后者取本次计划的 `target_fingerprint`。换库或改路径后重新预检。
-3. 执行 `./start.sh database check`，确认退出码为 0、报告 `ok=true` 且结构和基础数据符合预期。失败时保持停服，按报告排查，勿继续写入。服务启动也会调用统一初始化与验收入口。
+3. 执行 `./start.sh database check`，确认退出码为 0、报告 `ok=true` 且结构和基础数据符合预期。失败时保持停服，按报告排查，勿继续写入。常规启动也会执行初始化与验收。首次建库或升级须提前确认写入范围和备份，不能靠启动服务试探目标库。
 
 旧版 DuckDB 部署升级前，先核对[用户资产](agent-works/platform/system-rbac-tenant.md#旧版用户资产的一次性迁移)、[任务运行态](agent-works/platform/task-runtime.md#一次性升级与受控回滚)和[平台配置](agent-works/platform/environment-configuration.md#旧版平台配置迁移)的迁移条件与备份要求。三类专项按需执行。
 
@@ -64,7 +64,7 @@ cp -n .env.local.example .env.local
 )
 ```
 
-3. 首次成功应看到 `target=1`、`ok=1`、`fail=0` 且 `rows` 大于 0。已有完整行情时重跑可能跳过。若失败，先查看来源、代码和写入结果，勿直接扩大采集范围。完成、失败或中断后都要恢复原服务状态，示例中的开发后端用 `./start.sh` 启动，再用 `./start.sh status` 确认就绪。
+3. 新库首次回填须正常退出，个股结果应为 `target=1`、`ok=1`、`fail=0` 且 `rows` 大于 0。另查 `stage_failures`，应缺省或为空。若 `market_index` 有失败项，个股可能已入库，按失败代码核查指数后重试。已有完整行情时重跑可能跳过。若失败，先查看来源、代码和写入结果，勿直接扩大采集范围。完成、失败或中断后都要恢复原服务状态，示例中的开发后端用 `./start.sh` 启动，再用 `./start.sh status` 确认就绪。
 4. 用具备 `stocks:view` 和对应菜单权限的账号打开[个股行情](http://localhost:5173/stocks)，搜索 `600000`，核对代码、实际交易日和收盘价，并进入详情查看日 K 线。若提示 ST 数据未就绪，按[ST 发布与修复](agent-works/architecture/st-status.md)排查。
 
 ### 扩大到历史数据
@@ -76,7 +76,7 @@ cp -n .env.local.example .env.local
 | `python -m backend.cli backfill` | 按配置回填全市场日线，检查目标、成功、跳过、失败和写入行数 |
 | `python -m backend.cli delisted --enrich` | 先更新全市场上市和退市日期，再补退市股历史，检查日期更新数和退市股覆盖 |
 | `python -m backend.cli valuation` | 补采历史估值和股本数据，核对市值写入行数。已有行情的市值缺口按需用 `--fill-gaps` 修复 |
-| `python -m backend.cli rebuild-price-factors` | 离线重算清洗因子、前收盘和涨跌停标记，保留原始因子。日常已自动维护，历史清洗或规则变化时再执行 |
+| `python -m backend.cli rebuild-price-factors` | 从本地日线离线重算清洗因子、前收盘和涨跌停标记，保留原始因子。`--limit N` 按代码顺序取前 N 只，不能与 `--codes` 同用。日常已自动维护，历史清洗或规则变化时再执行 |
 | `python -m backend.cli verify-data` | 检查结构、数据覆盖和正确性，默认进行跨源核验。查看通过、提醒和未通过项 |
 
 退出码非零或报告含失败项时，先核对已落库范围，修复后重试，避免把部分结果用于研究。即使退出码为 0，也须核实目标范围和质量报告。[逐日股本](agent-works/architecture/stock-collection.md)、[板块](agent-works/architecture/board-collection.md)和[分时](agent-works/architecture/stock-intraday.md)按专题补采。

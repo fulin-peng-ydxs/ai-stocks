@@ -552,3 +552,131 @@ def test_legacy_collection_partial_failure_is_resumable_failure(monkeypatch, han
     payload = getattr(async_task, handler)({"date": "2024-01-03", "ingest_delisted": True}, ctx)
     assert payload["ok"] is False
     assert "quality_scopes" not in payload["message"]
+
+
+def test_rebuild_limit_uses_local_bars_without_fetching_listing(market, monkeypatch):
+    from backend import cli
+    from backend.datasource.akshare_source import AKShareSource
+
+    service = IngestionService.__new__(IngestionService)
+    service.c, service.repo = market, MarketRepository(market)
+    monkeypatch.setattr("backend.services.IngestionService", lambda: service)
+    monkeypatch.setattr(AKShareSource, "get_stock_list", lambda _: pytest.fail("不应联网读取名册"))
+    market.execute("UPDATE daily_bar SET adj_factor=1")
+    market.execute("INSERT INTO stock_basic(code) VALUES ('000001.SZ')")
+    assert cli.main(["rebuild-price-factors", "--limit", "1"]) == 0
+    rows = market.query_df("SELECT DISTINCT code FROM daily_bar WHERE adj_factor_clean IS NOT NULL")
+    assert rows.code.tolist() == ["600001.SH"]
+    with pytest.raises(ValueError, match="不能为空"):
+        service.rebuild_price_factors(codes=[])
+    market.execute("DELETE FROM daily_bar")
+    with pytest.raises(ValueError, match="本地日线为空"):
+        cli.main(["rebuild-price-factors", "--limit", "1"])
+
+
+@pytest.mark.parametrize("failure", ["exception", "empty"])
+def test_first_backfill_does_not_mask_index_failures(market, monkeypatch, capsys, failure):
+    from backend import cli
+    from backend.services.market_benchmark import configured_benchmark_codes
+
+    service, _, _, _ = _backfill_service(market, monkeypatch)
+
+    def unavailable(*args):
+        if failure == "empty":
+            return pd.DataFrame()
+        raise RuntimeError("index unavailable")
+
+    monkeypatch.setattr(service.src, "get_index_bar", unavailable)
+    monkeypatch.setattr("backend.services.IngestionService", lambda: service)
+    assert cli.main(["backfill", "--codes", "600000.SH", "--years", "1"]) == 1
+    output = capsys.readouterr().out
+    assert "存在失败项" in output and "stage_failures" in output and "market_index" in output
+    assert all(code in output for code in configured_benchmark_codes())
+    assert market.query_df("SELECT count(*) FROM index_bar").iloc[0, 0] == 0
+    assert market.query_df("SELECT count(*) FROM daily_bar").iloc[0, 0] == 100
+
+
+@pytest.mark.parametrize("entry", ["backfill", "range", "update"])
+def test_index_retry_only_replays_failed_window(market, monkeypatch, entry):
+    from backend.services.collection_quality import collection_failed
+
+    service, _, _, ctx = _backfill_service(market, monkeypatch)
+    start, end = service._history_window(1)
+    original = service.src.get_index_bar
+    failed_code = "000300.SH"
+    calls = []
+
+    def fetch(code, lo, hi):
+        calls.append((code, lo, hi))
+        if code == failed_code and not ctx.checkpoint.get("index_retry"):
+            raise RuntimeError("source unavailable")
+        return original(code, lo, hi)
+
+    monkeypatch.setattr(service.src, "get_index_bar", fetch)
+    if entry != "backfill":
+        service.ingest_stock_basic(["600000.SH"])
+    if entry == "update":
+        monkeypatch.setattr(service, "_resolve_update_end", lambda *a, **kw: end)
+        monkeypatch.setattr(service, "ingest_valuation_latest", lambda **kw: {})
+        monkeypatch.setattr(service, "ingest_valuation", lambda **kw: {})
+        monkeypatch.setattr(service, "review_capital_history", lambda **kw: {})
+
+    def run():
+        kwargs = {"codes": ["600000.SH"], "ctx": ctx, "concurrency": 1}
+        if entry == "range":
+            return service.ingest_date(start, end, **kwargs)
+        if entry == "update":
+            return service.update(**kwargs)
+        return service.backfill(**kwargs)
+
+    first = run()
+    assert first["stage_failures"]["market_index"] == {"failed": 1, "codes": [failed_code]}
+    assert collection_failed(first)
+    assert first["fail"] == 0 and first["rows"] > 0
+    failed = [c for c in calls if c[0] == failed_code]
+    assert len(failed) == 1
+    assert ctx.checkpoint["index_retry"] == {failed_code: [d.isoformat() for d in failed[0][1:]]}
+    calls.clear()
+    assert not collection_failed(run())
+    assert calls == failed and ctx.checkpoint["index_retry"] == {}
+    assert market.query_df("SELECT count(*) FROM index_bar WHERE index_code=?", [failed_code]).iloc[0, 0] > 0
+
+
+def test_index_cancel_is_not_a_source_failure(market, monkeypatch):
+    service, _, _, ctx = _backfill_service(market, monkeypatch)
+
+    def cancel(*args):
+        raise TaskCancelled()
+
+    monkeypatch.setattr(service.src, "get_index_bar", cancel)
+    with pytest.raises(TaskCancelled):
+        service.backfill(["600000.SH"], ctx=ctx)
+    assert not ctx.checkpoint.get("prep_done")
+    assert market.query_df("SELECT count(*) FROM daily_bar").iloc[0, 0] == 0
+
+
+def test_daily_and_async_propagate_index_failure_and_keep_quality(market, monkeypatch):
+    from backend.services.async_task import _h_update
+    from backend.services.pipeline import DailyPipeline
+
+    error = {"market_index": {"failed": 1, "codes": ["000300.SH"]}}
+    monkeypatch.setattr(IngestionService, "__init__", lambda self: None)
+    monkeypatch.setattr(IngestionService, "update", lambda *a, **kw: {
+        "ok": 1, "fail": 0, "stage_failures": error, "end": "2024-01-03",
+    })
+    payload = _h_update({}, ProgressContext())
+    assert payload["ok"] is False and payload["ingest"]["stage_failures"] == error
+    result = DailyPipeline(market).run(board=False)
+    assert result["ok"] is False
+    assert [step["status"] for step in result["steps"]] == ["failed", "ok"]
+
+
+@pytest.mark.parametrize("passed", [True, False])
+def test_daily_explicit_verification_controls_exit_status(market, monkeypatch, passed):
+    from backend import cli
+    from backend.services import pipeline
+    from backend.services.data_verify import DataVerifier
+
+    monkeypatch.setattr(pipeline, "get_client", lambda: market)
+    monkeypatch.setattr(DataVerifier, "run", lambda self, cross: passed)
+    assert cli.main(["daily", "--skip-update", "--skip-board", "--verify"]) == (0 if passed else 1)

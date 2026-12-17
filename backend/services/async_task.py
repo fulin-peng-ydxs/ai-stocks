@@ -33,6 +33,7 @@ from backend.services.quality_repair_feedback import (
     repair_failure_reason,
 )
 from backend.services.quality_repair_sources import repair_source_scope
+from backend.services.stock_ingest import normalize_ingest_concurrency, normalize_stock_task_params
 from backend.services.task_progress import TaskProgressScope
 from backend.storage.duckdb_client import get_client
 from backend.storage.task_runtime import (
@@ -412,16 +413,16 @@ class AsyncTaskService:
         if task_type == "intraday_ingest":
             from backend.services.intraday_contract import normalize_intraday_params
             params = normalize_intraday_params(params)
-        if task_type == "stock_ingest":
-            from backend.services.stock_ingest import normalize_stock_ingest_params
-
-            params = normalize_stock_ingest_params(params)
+        params = normalize_stock_task_params(task_type, params)
         if task_type == "board":
             from backend.services.board_ingest import (
                 normalize_board_date_range,
                 normalize_board_force_current_day,
+                normalize_board_scope,
             )
 
+            normalize_board_scope(params.get("codes"), params.get("limit"))
+            _concurrency(params)
             mode = str(params.get("mode") or "update")
             force_current_day = normalize_board_force_current_day(
                 mode, params.get("force_current_day"),
@@ -493,7 +494,7 @@ class AsyncTaskService:
             if isinstance(t.get("result"), dict) else None
         if t["status"] == "failed" and not checkpoint:
             raise ValueError("失败任务没有可用 checkpoint，请重新创建任务")
-        params = t.get("params") or {}
+        params = normalize_stock_task_params(task_type, t.get("params") or {})
         pending_message = "重试未完成项排队…" if t["status"] == "failed" else "继续任务排队…"
         storage_lock = (
             self.c.task_create_transaction()
@@ -851,14 +852,8 @@ def _mark_snapshots_stale() -> int:
 
 
 def _concurrency(params: dict) -> int | None:
-    """从 params 读「采集并发数」并钳到 1~16；缺省返回 None（落回全局默认并发）。
-
-    定时任务可按任务覆盖全局 datasource.update_concurrency；手动任务也能带此参数。
-    """
-    c = params.get("concurrency")
-    if c in (None, "", 0):
-        return None
-    return max(1, min(int(c), 16))
+    value = params.get("concurrency")
+    return None if value in (None, "") else normalize_ingest_concurrency(value)
 
 
 def _call_with_ctx(fn, *args, ctx: TaskContext, **kwargs):
@@ -2310,14 +2305,11 @@ def _h_board(params: dict, ctx: TaskContext) -> dict:
     from backend.services.board_ingest import (
         normalize_board_date_range,
         normalize_board_force_current_day,
+        normalize_board_scope,
         normalize_board_stages,
     )
     from backend.services.ingest import IngestionService
-    # codes 兼容数组与逗号分隔字符串（对齐 only 参数的处理，避免字符串被逐字符拆散）
-    raw_codes = params.get("codes") or []
-    if isinstance(raw_codes, str):
-        raw_codes = [x for x in raw_codes.split(",") if x.strip()]
-    spec_codes = [str(x).strip() for x in raw_codes if str(x).strip()]
+    spec_codes = normalize_board_scope(params.get("codes"), params.get("limit"))
     if spec_codes:
         ctx.log(f"板块采集指定 {len(spec_codes)} 个板块：{spec_codes[:5]}{'…' if len(spec_codes) > 5 else ''}")
     else:

@@ -176,7 +176,8 @@ class DailyPipeline:
         if verify:
             def _verify(stage_ctx):
                 from backend.services.data_verify import DataVerifier
-                return {"passed": DataVerifier(self.c).run(cross=False)}
+                passed = DataVerifier(self.c).run(cross=False)
+                return {"passed": passed, "ok": passed}
             step("数据体检", _verify)
 
         ok = all(s["status"] == "ok" for s in steps)
