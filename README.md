@@ -8,22 +8,9 @@
 
 ## 可以完成什么
 
-| 研究任务 | 入口与产出 | 技术正文 |
-| --- | --- | --- |
-| 找当日强势股票 | 每日榜单：按可见评分方案排序，查看综合分、评级与分项解释 | [选股与榜单](agent-works/architecture/screening-and-board.md) |
-| 复盘涨停梯队 | 连板天梯：按交易日查看板位、活跃度和走势相关热点，进入个股分析 | [连板天梯](agent-works/architecture/limit-ladder.md) |
-| 验证选股条件 | 策略筛选：组合指标或表达式，保存方案并查看候选池 | [选股与榜单](agent-works/architecture/screening-and-board.md) |
-| 验证策略与评分 | 策略回测／评分验证：净值、绩效、逐笔成交、分层与超额命中率 | [回测](agent-works/architecture/backtest.md) |
-| 跟踪个股和股票篮子 | 个股查询／详情／分组：走势对比、K 线/量能/MACD、买卖信号和已归档分时 | [个股与分组](agent-works/architecture/stocks-and-groups.md)、[分时归档](agent-works/architecture/stock-intraday.md) |
-| 理解股票与板块同步性 | 个股、榜单、筛选和天梯中的走势关联：冠军板块、相关度、样本和截止日 | [走势关联](agent-works/architecture/stock-board-correlation.md) |
-| 研究行业与概念 | 板块工作台／详情：指数对比、资金流及成分股钻取 | [板块采集与消费](agent-works/architecture/board-collection.md) |
-| 配置研究方法 | 配置管理：技术指标、评分方案和买卖方案；方案支持版本、可见范围及复制 | [配置定义](agent-works/architecture/config-definitions.md)、[技术指标](agent-works/architecture/technical-indicators.md) |
-| 检查与修复数据 | 数据管理：概览、采集、质量台账、修复复检及定时调度 | [数据管理](agent-works/architecture/data-management.md) |
-| 记录交易纪律 | 私人规则、真实持仓和成交、自动履约判断、最新日修正及历史修订 | [交易纪律](agent-works/architecture/trade-discipline.md) |
-| 练习盘感 | 随机股票盲测、逐日揭示与 T+1 撮合，查看结算和成长记录 | [盘感训练](agent-works/architecture/market-sense-training.md) |
-| 管理平台 | 用户、角色、菜单/功能点、租户、系统参数和布局配置 | [权限与租户](agent-works/architecture/system-rbac-tenant.md)、[环境配置](agent-works/architecture/environment-configuration.md)、DESIGN |
+收盘后先检查数据质量，用每日榜单、连板天梯或策略筛选找候选，再结合个股和板块走势复盘。可以用历史回测验证方案，将股票加入分组跟踪，或通过盘感训练和交易纪律记录练习与实际成交。
 
-一条日常使用路径是：**更新收盘数据 → 处理质量问题 → 查看榜单或筛选候选 → 回测验证 → 放入分组跟踪**。技术指标是统一原子定义，下游方案组合引用；需要授权的入口以当前账号菜单和功能码为准。
+可用入口取决于账号的菜单和功能授权。各模块的依赖和技术文档见[系统架构](agent-works/architecture/system-architecture.md#业务能力与模块依赖)。
 
 ## 从环境准备到首次访问
 
@@ -97,7 +84,7 @@ python -m backend.cli verify-data
 3. 打开每日榜单或策略筛选，选择方案并查看分项及候选；需要验证时进入回测。
 4. 将重点股票加入分组跟踪，或在交易纪律记录真实持仓和成交。
 
-应急批处理可在满足相同环境、文件锁和服务恢复要求后运行 `python -m backend.cli daily`。任务的互斥、取消、续跑、依赖和重试解释见 [任务运行态](agent-works/architecture/task-runtime.md)，页面使用和质量口径见 [数据管理](agent-works/architecture/data-management.md)。
+应急批处理可在满足相同环境、文件锁和服务恢复要求后运行 `python -m backend.cli daily`。任务的互斥、取消、续跑、依赖和重试解释见 [任务运行态](agent-works/architecture/task-runtime.md)，覆盖统计和质量口径见 [数据管理](agent-works/architecture/data-management.md)。
 
 榜单与天梯按各自版本协议读取或自愈，走势关联缺失快照时发起首次计算；采集不会自动批量重算所有研究结果。需要提前维护或指定范围重算时，使用数据管理的结果维护或显式调度，详见所属模块正文。
 

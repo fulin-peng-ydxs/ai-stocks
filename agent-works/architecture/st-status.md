@@ -1,10 +1,10 @@
 # ST 点时事实模块架构
 
-本文说明「复盘啦」中 ST 点时事实从采集、存储、发布、质检到业务消费的当前实现，面向开发、数据运维和需要判断结果是否可信的产品使用者。代码范围主要包括 `backend/datasource/baostock_source.py`、`backend/services/ingest.py`、`backend/services/stock_st_status.py`、数据管理任务入口及榜单、回测、天梯等消费者。
+ST 点时事实用于判定历史股票池、涨跌停和业务结果能否发布。
 
 参考：[个股采集](stock-collection.md) · [设计规范](../../DESIGN.md)。
 
-当前架构结论如下：
+## 事实来源与消费边界
 
 - Baostock `query_history_k_data_plus` 的逐股逐日 `isST` 是本系统唯一结构化 ST 事实源；它是统一的可执行口径，不等同于交易所法律文件。
 - 已核实的证券更码按 `backend/market_identity.py` 的官方生效日分段查询真实旧/新代码，逐段裁剪日期；以请求代码保存连续事实，并在旧码取源行的 `source_ref` 保留实际查询代码及官方身份出处。日常采集与专项刷新均保留该溯源；不能把新代码漏返推断为停牌，也不能从相邻 ST 值补齐。
@@ -130,20 +130,9 @@ flowchart LR
     FACT --> CONSUMER
 ```
 
-## 使用与运行方式
+## 刷新范围与发布风险
 
-### 页面与调度入口
-
-| 场景 | 页面入口 | `stock_ingest` 参数 | 使用时机 |
-| --- | --- | --- | --- |
-| 日常同步 | 数据采集 → 个股采集 → 日常同步 | `recipe=daily_update` | 每个交易日收盘后更新行情；已同步本次新增行情日期的 ST |
-| 历史行情补全 | 数据采集 → 历史行情补全 | `recipe=history_backfill` | 初始化或补行情；不能替代已存在准确 ST 的源端纠错校准 |
-| 日期区间重采 | 数据采集/质量恢复跳转 → 日期区间重采 | `recipe=range_refetch` | 覆盖行情区间；已有准确 ST 默认复用，不代表强制重抓 ST |
-| ST 专项刷新 | 数据概览“ST 点时事实”卡片，或数据采集 → ST状态刷新 | `recipe=st_status_refresh`，可选 `codes/date_start/date_end` | 首次迁移、源端纠错、批量校准和指定问题恢复 |
-| ST 质量恢复 | 数据质量页恢复 ST 问题 | `task_type=fix`、问题 id | 内部调用指定股票专项刷新后复检 |
-| 定时校准 | 数据调度新增“个股采集”，选择 ST状态刷新 | 与手动专项入口相同 | 按运维需要配置；不要求每天额外跑全历史 |
-
-统一 API 为 `POST /api/data/tasks`。任务中心从 PostgreSQL `async_task/task_log` 展示状态、进度、检查点和结果；旧 `update/backfill/ingest_date/ingest_codes` 只作历史任务兼容。
+[个股采集方案](stock-collection.md#统一采集方案)通过 `POST /api/data/tasks` 进入[任务运行态](task-runtime.md)。日常同步只补新增行情日期的 ST，历史补全或区间重采默认复用已有准确事实。源端纠错须用 `st_status_refresh`，可限定股票和日期。质量恢复通过 `fix` 按问题 ID 定向刷新后复检。调度与手动刷新遵守同一发布门。
 
 ### 运维选择
 
@@ -278,16 +267,14 @@ ST 采集自身不调用 `ScoreSnapshotRepo.mark_stale_dates()`，也不调用 `
 
 ## 验证与测试入口
 
-下列为可复用验证入口；“静态确认”表示已从当前测试源码确认入口和覆盖目标存在，不代表每次文档变更都执行了该测试，具体执行结果以当次交付报告为准：
-
-| 状态 | 入口 | 覆盖目标 |
-| --- | --- | --- |
-| 静态确认 | `backend/tests/test_st_status_pipeline.py` | Baostock ST 字段、停牌行、事实复用/强刷、检查点、发布门、目标集合和不自动失效 |
-| 静态确认 | `backend/tests/test_limit_ladder_rules.py`、`backend/tests/test_quality.py` | 主板 ST 截止点、IPO 规则、分价与异常涨跌质检 |
-| 静态确认 | `backend/tests/test_limit_ladder_t3.py`、`test_limit_ladder_t4.py` | 事实审计、完整性门禁、失效和原子发布 |
-| 静态确认 | `backend/tests/test_data_mgmt_c.py` | ST 质量问题发现、恢复与复检 |
-| 静态确认 | `backend/tests/test_screening.py`、`test_pit.py`、`test_backtest.py` | 筛选、点时股票池与回测消费 |
-| 静态确认 | `frontend/src/utils/__tests__/stockIngest.spec.ts` | ST 专项入口参数和用户可见来源边界说明 |
+| 入口 | 覆盖目标 |
+| --- | --- |
+| `backend/tests/test_st_status_pipeline.py` | Baostock ST 字段、停牌行、事实复用/强刷、检查点、发布门、目标集合和不自动失效 |
+| `backend/tests/test_limit_ladder_rules.py`、`backend/tests/test_quality.py` | 主板 ST 截止点、IPO 规则、分价与异常涨跌质检 |
+| `backend/tests/test_limit_ladder_t3.py`、`test_limit_ladder_t4.py` | 事实审计、完整性门禁、失效和原子发布 |
+| `backend/tests/test_data_mgmt_c.py` | ST 质量问题发现、恢复与复检 |
+| `backend/tests/test_screening.py`、`test_pit.py`、`test_backtest.py` | 筛选、点时股票池与回测消费 |
+| `frontend/src/utils/__tests__/stockIngest.spec.ts` | ST 专项入口参数和用户可见来源边界说明 |
 
 涉及项目 DuckDB 的后端测试按[服务保护要求](../testing/guide.md#环境数据与服务保护)检查文件锁、安全停服并恢复原状态。任务说明纯函数使用定向 Vitest。文档调整按[开发验证规范](../testing/guide.md#验证选择与完成条件)核对差异、引用和事实。
 

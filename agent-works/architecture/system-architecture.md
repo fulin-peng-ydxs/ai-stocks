@@ -123,7 +123,7 @@ flowchart TB
 
 ## 变更与验证入口
 
-装配变化回查 `backend/main.py`、`backend/cli.py`、启动脚本和前端代理；持久层变化回查双库 DDL、仓储和目录；共享机制变化同步对应专题与消费方摘要。开发阶段材料保留其形成时的范围和状态，不纳入当前事实的双向同步。
+装配变化回查 `backend/main.py`、`backend/cli.py`、启动脚本和前端代理；持久层变化回查双库 DDL、仓储和目录；共享机制变化核对上下游消费者，按[架构文档维护条件](../testing/guide.md#架构文档维护条件)更新所属专题。
 
 相关验证入口为 `backend/tests/test_duckdb_read_pool.py`、`test_task_runtime_storage.py`、`test_data_catalog_dual.py`，以及各模块测试；前端注册和布局契约在 `frontend/src/layout/__tests__/`。这些入口用于定位存储和装配覆盖，不代表已经执行服务或业务验收。
 

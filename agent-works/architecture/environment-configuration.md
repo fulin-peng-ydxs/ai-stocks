@@ -80,7 +80,7 @@ flowchart TD
 
 后端 pytest 会在 `backend/tests/conftest.py` 模块导入期用 `os.environ.setdefault("AI_STOCKS_JWT_SECRET", "...")` 注入测试默认密钥，部分用例再用 `monkeypatch` 覆盖或删除环境变量。该默认值只服务测试进程，不代表应用运行有默认 JWT 密钥。
 
-## 运维与开发说明书
+## 配置来源与生效范围
 
 ### 1. 变量文件
 

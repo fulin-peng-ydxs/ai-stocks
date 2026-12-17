@@ -78,134 +78,36 @@
 - 内置默认「趋势买卖」方案：买入条件为多头排列 `bull_arrange == true` 且放量突破 `is_vol_breakout == true`；卖出条件为跌破 20 日均线；兜底为止盈 20%、止损 8%、最长持仓 30 日。
 - 买卖方案本身只定义买入/卖出信号，不保存独立股票池。预览接口按运行日全市场 `wide_snapshot` 评估条件，并按 `stock_st_status_daily` 准确点时事实强制排除当日 ST；事实未就绪时拒绝预览。市值、板块、上市天数、一字涨停等过滤需要写入买入条件或由回测筛选方案承接。
 
-### 涉及的 API
+### 方案试算与跨用户复制
 
-| 模块 | 文件 | 关键端点 |
-|------|------|---------|
-| 技术指标 | `backend/api/indicators.py` | `GET /api/indicators/registry`、`POST /api/indicators/def`、`PATCH .../enabled`、`PATCH .../categories`、`DELETE .../{key}` |
-| 评分方案 | `backend/api/score_profiles.py` | `GET/POST /api/score-profiles`、`GET .../{pid}`、`GET .../{pid}/versions`、`DELETE .../{pid}`、`POST .../{pid}/visibility`、`POST .../{pid}/copy`、`POST /api/score-profiles/run`（试算榜单） |
-| 买卖方案 | `backend/api/trade_profiles.py` | `GET/POST /api/trade-profiles`、`GET .../{pid}`、`GET .../{pid}/versions`、`DELETE .../{pid}`、`POST .../{pid}/visibility`、`POST .../{pid}/copy`、`POST /api/trade-profiles/preview`（条件命中预览） |
-| 筛选方案 | `backend/api/profiles.py` | `GET/POST /api/profiles`、`GET .../{pid}`、`GET .../{pid}/versions`、`DELETE .../{pid}`、`POST .../{pid}/visibility`、`POST .../{pid}/copy`、`POST /api/screen/run` |
-| 配置生效 | `backend/api/config.py`、`backend/api/data_admin.py` | YAML 基线 reload 与 Web 系统设置；加载优先级见 [environment-configuration.md](environment-configuration.md) |
+接口定义见[指标](../../backend/api/indicators.py)、[评分](../../backend/api/score_profiles.py)、[买卖](../../backend/api/trade_profiles.py)和[筛选](../../backend/api/profiles.py)。跨模块调用需遵守以下约束。
 
 - 评分试算 `/api/score-profiles/run`（`backend/api/score_profiles.py::run_score_profile`）：已保存方案走**评分快照层**（`ScoreSnapshotRepo.get_board`，命中即用/失效重算），未保存的 inline 方案当场 `score_day` 实时算不入库。
 - 已保存评分方案的缓存 owner、物化键、综合指纹和 ST 输入版本由 [选股与榜单](screening-and-board.md) 维护；配置页只消费试算结果。
 - 三类方案 `/copy` 请求体可传 `version`；后端在可见性校验后按来源真实 `tenant_id + owner_user_id + id + version` 读取版本快照，副本固定从 v1、private 开始。只读公开方案的历史版本操作只能“复制此版本为我的”，不得把历史内容载入为可写原方案。
-- 配置页移除当前预览时，`onScoreTempRemoved/onTradeTempRemoved` 先使在途详情失效，清空对应方案身份、评分项或买卖树及兜底、只读态、试算结果和错误，再刷新 mine；刷新失败仍保持空白新建态。筛选页的清理对象见[选股与榜单](screening-and-board.md#2-策略筛选页)。
+- 配置页移除当前预览时，`onScoreTempRemoved/onTradeTempRemoved` 先使在途详情失效，清空对应方案身份、评分项或买卖树及兜底、只读态、试算结果和错误，再刷新 mine；刷新失败仍保持空白新建态。筛选页的清理对象见[选股与榜单](screening-and-board.md#策略筛选与编辑身份)。
 
-### 前端配置中心
+## 指标与配置的变更边界
 
-`frontend/src/views/ConfigView.vue` 是统一配置入口，四个 Tab：
+- 内置指标不可删除，停用后不再作为新方案候选。分类只影响组织方式，不改变计算。引用中的 key 必须稳定。
+- 指标启动校准、公式创建、参数 schema、引用锁定与删除保护统一见 [技术指标](technical-indicators.md)。配置中心的指标页只是该能力的管理入口；方案保存稳定 key 和引用参数，不复制指标定义或重写 seed 流程。
+- 临时条件可用筛选 `expr`，跨方案复用的公式由指标注册表提供。
 
-- **评分规则**（score）：编辑 `items`（指标+打分方式+权重）、试算榜单预览；
-- **技术指标**（tech）：展示统一业务计算周期与指标目录表（名称/标识/分类/类型/来源/参数/表达式/启用/操作），可启停、改分类、新建自定义；
-- **买卖**（trade）：买/卖条件树 + 兜底；
-- **系统**（system）：白名单系统参数表单（懒加载 `loadSystem`）。
+### 变更影响核对
 
-## 页面使用说明书
-
-配置管理是全系统的"定义中心"。它不直接产生榜单或回测收益，但它定义了其它模块使用的原子指标、评分规则和买卖信号。
-
-### 1. 技术指标管理
-
-| 能做什么 | 说明 | 下游影响 |
-|----------|------|----------|
-| 查看指标注册表 | 包含内置指标、表达式指标、中文名、分类、参数 | 策略筛选、评分方案、买卖方案都引用这里的 key |
-| 启用/停用指标 | 内置指标不可删除，但可控制是否展示/可选 | 停用后前端不应再作为新方案候选 |
-| 调整分类 | 便于前端按趋势、量能、强弱、风险等分组 | 改善配置体验，不改变计算口径 |
-| 新建表达式指标 | 用 DSL 封装可复用条件或数值 | 可在评分/筛选/买卖方案里复用 |
-
-**指标设计建议**：
-
-- 能用内置指标就优先用内置指标，性能和口径更稳定。
-- 表达式指标适合沉淀常用逻辑，不适合临时试验；临时试验可先在策略筛选页用 `expr`。
-- 指标 key 一旦被方案引用，不要随意改名；新增指标比改旧 key 更安全。
-
-### 2. 评分方案管理
-
-评分方案回答"一只股票强不强、强在哪里"。
-
-| 配置项 | 含义 | 示例 |
-|--------|------|------|
-| 指标项 | 引用指标 key + 参数 | `rs_pct`、`is_bull_arrange` |
-| 打分方式 | `bool` / `band` / `linear` | 布尔达标、区间分段、线性映射 |
-| 权重 | 综合分贡献比例 | 趋势 30%、强弱 25%、量能 20% |
-| 分档阈值 | 综合分对应中文评级 | 观察、龙头候选、主升浪核心 |
-
-```mermaid
-flowchart LR
-  A["配置评分项和权重"] --> B["保存 score_profile\n生成版本"]
-  B --> C["每日榜单按方案排序"]
-  C --> D["回测页做评分验证"]
-  D --> E["根据分层命中率调整权重/阈值"]
-```
-
-### 3. 买卖方案管理
-
-买卖方案回答"什么时候允许买、什么时候卖、兜底怎么退出"。
-
-| 配置项 | 说明 | 下游 |
-|--------|------|------|
-| 买入条件树 | AND/OR 组合多个指标条件 | 回测买入过滤、个股详情买入信号 |
-| 卖出条件树 | AND/OR 组合多个退出信号 | 回测卖出原因、个股详情卖出信号 |
-| 兜底止盈 | 达到收益率后卖出 | 回测撮合 |
-| 兜底止损 | 亏损达到阈值后卖出 | 回测风控 |
-| 最大持仓天数 | 到期退出 | 防止长时间无卖点悬空 |
-
-```mermaid
-flowchart LR
-  A["配置买入/卖出树"] --> B["个股详情查看逐条命中"]
-  B --> C["回测验证成交与卖出原因"]
-  C --> D["按逐笔交易复盘条件有效性"]
-  D --> A
-```
-
-### 4. 系统参数与环境配置
-
-环境变量、变量文件、YAML 基线和数据库覆盖层的加载生效规则只维护在 [environment-configuration.md](environment-configuration.md)。本页的系统参数说明只关注“哪些配置服务于指标、评分、买卖、筛选和回测定义”。
-
-系统参数界面由后端白名单元数据驱动；股票池过滤、市值边界、TopN 和指标全局周期等默认值按环境配置规定归入 YAML 或方案。涉及采集压力或回测口径的变更，须复核其实际消费者，不能将系统配置保存误认为研究方案版本已更新。
-
-### 5. 与其它模块的关联关系
-
-| 下游模块 | 使用哪些配置 |
-|----------|--------------|
-| 每日榜单 | 评分方案、指标注册表、YAML/effective 系统参数 |
-| 策略筛选 | 指标注册表、筛选方案、表达式 DSL |
-| 回测验证 | 筛选方案、评分方案、买卖方案、成本参数 |
-| 个股与分组 | 买卖方案用于详情页信号，指标引擎用于快照 |
-| 数据管理 | 数据源限流/并发、路径、审计保留期等系统参数 |
-
-### 6. 配置变更检查清单
+数据源限流、并发、路径和审计保留期影响数据管理。评分、筛选与买卖方案共享指标定义，具体消费见[榜单与筛选](screening-and-board.md)、[回测](backtest.md)和[个股信号](stocks-and-groups.md)。
 
 | 改动类型 | 保存后要检查 |
 |----------|--------------|
 | 新增指标 | 策略筛选页是否可选；表达式是否合法；缺数股票表现 |
-| 改评分方案 | 每日榜单分布是否合理；回测评分验证是否有超额 |
+| 改评分方案 | 每日榜单分布是否合理；分档样本、同期全市场基准与超额命中率是否一致 |
 | 改买卖方案 | 个股详情逐条命中是否符合预期；回测卖出原因是否可解释 |
-| 改系统参数 | 数据任务是否正常；回测口径是否需要重新说明 |
+| 改系统参数 | 数据任务是否正常；实际消费的回测参数是否生效，研究方案版本不应随系统配置变化 |
 
----
+## 保存与下游执行
 
-## 业务流程
-
-### 指标定义接入
-
-指标启动校准、公式创建、参数 schema、引用锁定与删除保护统一见 [技术指标](technical-indicators.md)。配置中心的指标页只是该能力的管理入口；方案保存稳定 key 和引用参数，不复制指标定义或重写 seed 流程。
-
-### 配置买卖方案
-
-1. 前端编辑买/卖条件树（选指标 key + 参数 + 比较符 + 阈值）与可选兜底 → `POST /api/trade-profiles`。
-2. `TradeProfileRepo.save`（`backend/signals/trade_profile.py`）取已知指标 key 校验树合法性 → 比对是否实质变更 → 变更则 `version+1`，写主表 + version 表。
-3. 试算：`POST /api/trade-profiles/preview`（`backend/api/trade_profiles.py::preview_conditions`）对某交易日全市场（排除 ST）`wide_snapshot` + `attach_columns` + `eval_conditions`，返回命中数与样例。
-4. 回测引用 `trade_profile_id`/opaque `profile_ref` + 运行时版本（`backtest_run` 记录版本与签名）做买/卖/兜底信号；公开买卖方案按可见性解析，不写入方案 owner 的运行结果。
-
-### 配置评分方案
-
-1. 前端编辑指标项（indicator + params + weight + scoring）与分档阈值 → `POST /api/score-profiles`。
-2. `ScoreProfileRepo.save`（`backend/scoring/score_profile.py`）`validate_profile` 校验（权重为正、打分方式合法、指标可解析或为已知自定义）→ 版本递增 → 写主表 + version 表。
-3. 试算：`POST /api/score-profiles/run`（已保存走快照层、未保存实时算）→ 返回 Top N（含分项达标分 `sub_scores`）。
-4. 每日榜单复用 `ScoreSnapshotRepo`；回测排名与评分验证按区间动态计算，但复用同一 `wide_snapshot`、表达式补列和 `ScoreProfileModel` 口径，不重复读取已完成的同区间指标快照。
+- 买卖方案保存前按已知指标校验条件树，实质变化才递增版本并同时写入主表与历史。试算用 `attach_columns` 补齐指标后按 `eval_conditions` 返回命中数和样例。回测按可见性解析 `profile_ref`、锁定版本并记入签名，引用公开方案不把运行结果写给方案所有者。
+- 评分方案校验权重为正、打分方式合法且指标可解析或为已知自定义。试算返回 Top N 和分项得分 `sub_scores`。回测排名与评分验证按区间计算，复用 `wide_snapshot`、表达式补列和 `ScoreProfileModel`，不直接套用单日榜单。
 
 ### 配置变更的消费链
 

@@ -1,15 +1,8 @@
 # CI 编排与持续维护
 
-## 用途与范围
+常用与专项 CI 的触发、隔离、执行和报告验收，由 `.github/workflows/ci*.yml`、`backend/devtools/ci*.py`、`isolated_environment.py` 和 `config/ci-suites.json` 共同实现。新增页面或契约变更时，沿视图和共享组件、前端 API、后端路由核对影响登记。CI 不部署或升级业务实例，远端执行和分支保护须在 GitHub 核实。
 
-- 读者与技术问题：
-
-  开发者在这里维护常用/专项 CI 的触发、选择、隔离、报告验收及新增测试接入。日常按改动选择验证和本地命令见[开发验证规范](../testing/guide.md)，浏览器准入与原生 runner 见 [E2E 指南](../e2e-automation/guide.md)，数据库验收语义见[数据库专题](database-lifecycle.md)。
-
-- 依据范围与当前结论：
-
-  实现以 `.github/workflows/ci*.yml`、`backend/devtools/ci*.py`、`isolated_environment.py` 和 `config/ci-suites.json` 为准。规划器、原执行器和结果对账形成同一闭环；路径规则和需求覆盖仍须维护者按实际消费审查；新增页面或契约变更时沿视图/共享组件、前端 API 和实际后端路由同步影响登记。CI 不部署或升级业务实例，远端运行及分支保护须在 GitHub 核实。
-
+本地验证选择与命令见[开发验证规范](../testing/guide.md)，浏览器准入与原生 runner 见 [E2E 指南](../e2e-automation/guide.md)，数据库验收见[数据库专题](database-lifecycle.md)。
 ## 技术全景与边界
 
 - 输入输出与调用者：

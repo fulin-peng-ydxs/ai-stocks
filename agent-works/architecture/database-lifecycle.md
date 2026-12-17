@@ -2,10 +2,7 @@
 
 数据库结构和初始化数据只维护在 [统一初始化入口](../../backend/storage/database_lifecycle.py) 调用的正式 DDL、升级逻辑和 seed 中。启动和部署不扫描开发过程目录。
 
-## 用途与范围
-
-- 读者与技术问题：开发者和部署维护者在这里统一确定数据库实例、结构、初始化数据、升级与回退边界，以及每次数据库改动必须执行的门禁。
-- 依据范围与当前结论：以 `backend/storage/ddl.py`、`pg_ddl.py`、`database_lifecycle.py`、`schema_contract.py`、`backend/cli.py` 和数据库 CI 为事实源。完整初始化只有在实例、结构、必需基础数据和目录全部通过后才登记完成；目标实例是否达标必须实际执行检查，不能由本文推断。
+完整初始化须通过实例、结构、必需基础数据和目录验收后才登记完成。目标实例是否达标以该实例的实际检查为准。
 
 参考：[环境配置](environment-configuration.md) · [项目命令与服务保护](../../AGENTS.md) · [开发验证规范](../testing/guide.md) · [CI 编排与持续维护](continuous-integration.md)。
 

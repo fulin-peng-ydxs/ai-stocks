@@ -4,29 +4,9 @@
 
 参考：[环境配置](environment-configuration.md) · [数据管理](data-management.md) · [板块采集](board-collection.md) · [分时归档](stock-intraday.md) · [ST 事实](st-status.md) · [项目命令与服务保护](../../AGENTS.md)。
 
-核心结论：
+## 采集职责与边界
 
-- Web 新建个股采集统一使用 `stock_ingest` 任务，并通过 10 类受约束方案分派既有采集能力。
-- “最近开市日”来自 `trade_calendar`，是截止日候选；日常同步遇到今天为交易日时，还会探测行情源是否已发布当日数据，未就绪则整体回退到上一开市日。
-- 行情拉取可并发，DuckDB 写入受单写锁串行保护；任务支持协作式终止、断点续跑和幂等重试。
-- 历史行情、市值、ST 状态是不同采集链路。历史行情补全不会自动补齐全历史市值，ST 的权威事实也不能由当前名称反推。
-
-## 模块定位与职责边界
-
-本模块负责：
-
-- 维护股票名册、上市退市日期和板块涨跌停基础属性；
-- 维护交易日历、市场指数、个股日线和估值市值；
-- 采集并发布逐日 ST 权威事实，再重建 `daily_bar` 的消费投影；
-- 提供日常同步、历史补全、区间重采、估值修复、基础资料刷新和退市股补全入口；
-- 记录任务进度、来源、更新日志和质量问题，供数据管理页面复核与修复。
-
-本模块不负责：
-
-- 板块字典、板块指数、成分和板块资金流；
-- 盘中分时的长期持久化；
-- 指标、评分、筛选、榜单和回测结果的自动重算。采集改变原始数据后，下游派生结果按各自失效与重算机制处理；
-- 跨 DuckDB 与 PostgreSQL 的数据库 JOIN。
+个股采集维护名册与上市退市日期、交易日历、板块限幅属性、市场指数、日线与估值，并通过[点时 ST](st-status.md)发布事实和兼容投影。历史日线补全不保证补齐全历史市值。行情可并发获取，DuckDB 串行写入，来源、检查点和问题留痕。板块与分时由各自链路采集，下游指标、评分、筛选、榜单和回测按各自机制失效或重算。
 
 ## 核心技术与实现机制
 
@@ -97,18 +77,9 @@
 
 单股失败不会抹掉已成功数据。返回结果存在 `fail > 0` 时，任务标记为部分失败并保留 checkpoint，用户可继续未完成项；源端未就绪导致的整体跳过会在结果和日志中明确说明。
 
-## 架构组成与调用关系
+## 任务分派与独立运行
 
-| 层级 | 主要实现 | 职责 |
-|---|---|---|
-| 页面 | `frontend/src/views/data/IngestView.vue`、`ScheduleView.vue` | 选择方案、约束参数、创建和查看任务 |
-| API | `backend/api/data_tasks.py` | 创建、查询、终止、续跑任务，执行 system 权限守卫 |
-| 任务编排 | `backend/services/async_task.py` | 状态机、日志、checkpoint、写任务互斥和方案分派 |
-| 参数契约 | `backend/services/stock_ingest.py` | 10 类方案与参数白名单 |
-| 采集服务 | `backend/services/ingest.py` | 日期收敛、数据源调用、并发、清洗、落库和收尾校验 |
-| 数据源 | `backend/datasource/` | AKShare、baostock 等能力适配、限流和源端响应规范化 |
-| 存储与质量 | `backend/storage/`、`backend/services/data_report.py` | DuckDB DDL、仓储、质量扫描和修复任务 |
-
+系统管理员手动或调度新建个股任务时统一使用 `stock_ingest`。[任务路由](../../backend/api/data_tasks.py)执行权限检查，[方案契约](../../backend/services/stock_ingest.py)限定参数，[采集服务](../../backend/services/ingest.py)收敛日期、取数、清洗和落库。旧原子任务只做历史兼容。互斥、终止、续跑和日志见[任务运行态](task-runtime.md)。
 ```mermaid
 flowchart LR
   UI[数据采集/调度页面] --> API[数据任务 API]
@@ -125,37 +96,7 @@ flowchart LR
 
 批次采集的收尾检查通过 `backend/services/collection_quality.py` 统一承接，合并嵌套阶段后按实际对象复用既有质检规则；范围隔离、任务失败与主动全量质检的契约以 [数据管理](data-management.md) 为准。
 
-## 使用与运行方式
-
-系统管理员可在“数据管理 → 数据采集”手动执行，在“定时调度”创建 `stock_ingest` 调度。Web 统一调用 `POST /api/data/tasks`，请求示例：
-
-```json
-{
-  "task_type": "stock_ingest",
-  "params": {
-    "recipe": "range_refetch",
-    "codes": ["600000.SH"],
-    "date_start": "2026-09-01",
-    "date_end": "2026-09-10",
-    "concurrency": 2
-  }
-}
-```
-
-任务详情、增量日志、终止和续跑分别由 `/api/data/tasks/{id}` 及其 `logs`、`cancel`、`resume` 子路径承接。历史 CLI 入口仍保留，用于运维和兼容；Web 新建任务不再组合旧原子任务类型。
-
-CLI 接入由 `backend/cli.py` 定义：`update/backfill` 对应日常增量与历史补全，`refetch-daily` 联网重采区间日线，`delisted --enrich` 补退市资料与历史，`valuation` 补估值、`valuation --fill-gaps` 按已有库缺口补采，`rebuild-price-factors` 使用已有事实重建干净因子与标记。原始因子与清洗因子不可混写；历史股本和跨源核验仍按本模块的统一逐日事实链处理。完整日常编排使用 `daily`，还包含板块采集及质量扫描，不能与仅执行个股日常任务混为一谈。
-
-以上为 CLI 能力定位，不是要求逐条执行的日常命令表；精确参数取对应子命令 `--help`；普通后台任务从数据管理发起并查看结果。
-
-常用校验入口：
-
-```bash
-python -m backend.cli verify-data
-python -m backend.cli verify-catalog
-```
-
-服务启停使用仓库 `./start.sh`。执行上述命令前核对[独立 CLI 前提](../../AGENTS.md#独立-cli)。测试按[服务保护要求](../testing/guide.md#环境数据与服务保护)判断是否可能访问项目 DuckDB，隔离 CI 使用自身的存储和服务编排。
+独立运行先核对[CLI 前提](../../AGENTS.md#独立-cli)和[服务保护要求](../testing/guide.md#环境数据与服务保护)，初始化顺序见[首次准备行情](../../README.md#首次准备行情)。`update` 仅做个股日常增量，`daily` 默认还包括板块和质量扫描。`refetch-daily` 联网重采区间日线，`valuation --fill-gaps` 按库内缺口补采，`rebuild-price-factors` 从已有事实重建清洗因子与标记，不得改写原始因子。具体参数见 [CLI 定义](../../backend/cli.py)。
 
 ## 核心流程与状态变化
 
